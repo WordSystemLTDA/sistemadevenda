@@ -287,11 +287,19 @@ void main() {
 
       await abrir(tester, paginaLeitor(tipo));
       expect(inicios, 1);
-      final tag = tester.getRect(find.byType(FloatingActionButton));
-      final impressao = tester.getRect(
-          find.byKey(ValueKey('botao_pendencias_impressao_${tipo.name}')));
+      final botaoTag = find.byType(FloatingActionButton);
+      final botaoImpressao =
+          find.byKey(ValueKey('botao_pendencias_impressao_${tipo.name}'));
+      final materialTag =
+          find.descendant(of: botaoTag, matching: find.byType(Material));
+      final tag = tester.getRect(materialTag);
+      final impressao = tester.getRect(botaoImpressao);
+      expect(tester.getSize(materialTag).height,
+          tester.getSize(botaoImpressao).height);
+      expect(tester.widget<Material>(materialTag).color!.a,
+          tester.widget<Material>(botaoImpressao).color!.a);
       expect(tag.right, closeTo(393 - 16, 1));
-      expect(tag.bottom, closeTo(impressao.bottom, 2));
+      expect(tag.bottom, closeTo(impressao.bottom, 0.01));
       expect(tag.width, greaterThan(100));
       expect(impressao.left, closeTo(16, 1));
       sessao!.complete('004');
@@ -400,8 +408,11 @@ void main() {
     await abrir(tester, paginaLeitor(TipoCardapio.comanda),
         tela: const Size(320, 568), escala: 2);
     expect(inicios, 1);
-    final botao = tester.getRect(find.byType(FloatingActionButton));
-    expect(botao.right, closeTo(304, 1));
+    final botao = find.byType(FloatingActionButton);
+    final impressao =
+        find.byKey(const ValueKey('botao_pendencias_impressao_comanda'));
+    expect(tester.getSize(botao).height, tester.getSize(impressao).height);
+    expect(tester.getRect(botao).right, closeTo(304, 1));
     expect(tester.takeException(), isNull);
     sessao!.completeError(PlatformException(code: '409'));
     await tester.pumpAndSettle();

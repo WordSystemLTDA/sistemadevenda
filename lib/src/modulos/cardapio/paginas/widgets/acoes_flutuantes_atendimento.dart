@@ -14,10 +14,13 @@ class AcoesFlutuantesAtendimento extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fundo = VisualAtendimento.verde(context);
-    final texto = ThemeData.estimateBrightnessForColor(fundo) == Brightness.dark
-        ? Colors.white
-        : Colors.black;
+    final fundo = VisualAtendimento.verde(context).withValues(
+      alpha: BotaoFlutuantePendenciasImpressao.opacidadePadrao,
+    );
+    final fundoComposto =
+        Color.alphaBlend(fundo, VisualAtendimento.fundo(context));
+    final texto =
+        fundoComposto.computeLuminance() > 0.18 ? Colors.black : Colors.white;
     return SafeArea(
       top: false,
       bottom: false,
@@ -31,25 +34,29 @@ class AcoesFlutuantesAtendimento extends StatelessWidget {
             children: [
               BotaoFlutuantePendenciasImpressao(tag: tagImpressao),
               if (lerTag != null)
-                if (mostrarRotulo)
-                  FloatingActionButton.extended(
-                    heroTag: null,
-                    tooltip: 'Ler tag NFC',
-                    onPressed: lerTag,
-                    backgroundColor: fundo,
-                    foregroundColor: texto,
-                    icon: const Icon(Icons.nfc_rounded),
-                    label: const Text('Ler tag'),
-                  )
-                else
-                  FloatingActionButton(
-                    heroTag: null,
-                    tooltip: 'Ler tag NFC',
-                    onPressed: lerTag,
-                    backgroundColor: fundo,
-                    foregroundColor: texto,
-                    child: const Icon(Icons.nfc_rounded),
-                  ),
+                SizedBox(
+                  height: BotaoFlutuantePendenciasImpressao.tamanho,
+                  child: mostrarRotulo
+                      ? FloatingActionButton.extended(
+                          heroTag: null,
+                          tooltip: 'Ler tag NFC',
+                          onPressed: lerTag,
+                          backgroundColor: fundo,
+                          foregroundColor: texto,
+                          elevation: 3,
+                          icon: const Icon(Icons.nfc_rounded),
+                          label: const Text('Ler tag'),
+                        )
+                      : FloatingActionButton(
+                          heroTag: null,
+                          tooltip: 'Ler tag NFC',
+                          onPressed: lerTag,
+                          backgroundColor: fundo,
+                          foregroundColor: texto,
+                          elevation: 3,
+                          child: const Icon(Icons.nfc_rounded),
+                        ),
+                ),
             ],
           );
         },

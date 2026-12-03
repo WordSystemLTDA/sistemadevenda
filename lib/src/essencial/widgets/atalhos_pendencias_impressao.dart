@@ -251,6 +251,9 @@ class BotaoFlutuantePendenciasImpressao extends StatefulWidget {
     this.onAbrir,
   });
 
+  static const double tamanho = 58;
+  static const double opacidadePadrao = 0.52;
+
   final String tag;
   final FilaImpressao? fila;
   final void Function(BuildContext context)? onAbrir;
@@ -318,7 +321,11 @@ class _BotaoFlutuantePendenciasImpressaoState
         final quantidade = _quantidade;
         final temPendencia = quantidade > 0;
         final corFundo = temPendencia ? cs.error : cs.primary;
-        final corBotao = corFundo.withValues(alpha: temPendencia ? 0.62 : 0.52);
+        final corBotao = corFundo.withValues(
+          alpha: temPendencia
+              ? 0.62
+              : BotaoFlutuantePendenciasImpressao.opacidadePadrao,
+        );
 
         return Semantics(
           button: true,
@@ -340,8 +347,8 @@ class _BotaoFlutuantePendenciasImpressaoState
                     onTap: () => _abrirPendencias(context),
                     borderRadius: BorderRadius.circular(18),
                     child: const SizedBox(
-                      width: 58,
-                      height: 58,
+                      width: BotaoFlutuantePendenciasImpressao.tamanho,
+                      height: BotaoFlutuantePendenciasImpressao.tamanho,
                       child: Icon(Icons.print_outlined,
                           color: Colors.white, size: 30),
                     ),
