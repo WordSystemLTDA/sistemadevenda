@@ -93,7 +93,16 @@ class ModeloOpcoesPacotes {
   });
 
   bool get ehCategoriaOpcoes => id == 13;
-  String get tituloNaVenda => tituloEtapa ?? titulo;
+  String get tituloNaVenda => tituloExibido();
+
+  String tituloExibido({Map<int, String>? titulosEtapas, String? padrao}) {
+    if (tipo == 7) return padrao ?? titulo;
+    final personalizado =
+        (titulosEtapas == null ? tituloEtapa : titulosEtapas[id])?.trim();
+    return personalizado != null && personalizado.isNotEmpty
+        ? personalizado
+        : padrao ?? titulo;
+  }
   int get limiteOpcoes => limiteSelecao ?? 1;
 
   void registrarAcompanhamentosRetirados(
@@ -112,6 +121,8 @@ class ModeloOpcoesPacotes {
     return ModeloOpcoesPacotes(
       id: id,
       titulo: titulo,
+      tituloEtapa: tituloEtapa,
+      ordemEtapa: ordemEtapa,
       obrigatorio: obrigatorio,
       tipo: tipo,
       retirarAcompanhamentos: retirarAcompanhamentos,

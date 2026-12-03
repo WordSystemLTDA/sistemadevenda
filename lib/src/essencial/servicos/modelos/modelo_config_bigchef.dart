@@ -44,6 +44,7 @@ class ModeloConfigBigchef {
   final String imprimirpreparocomprovanteconsumacao;
   final String imprimircodigoprodutopreparo;
   final String tipoImpressaoAcompanhamento;
+  final String? etapasPersonalizacao;
   final String aumentarfontenumeropedidoentregador;
   final String aumentarfontetotaisentregador;
   final String aumentarfontepagamentoentregador;
@@ -90,6 +91,7 @@ class ModeloConfigBigchef {
     this.imprimirpreparocomprovanteconsumacao = 'Não',
     this.imprimircodigoprodutopreparo = 'Não',
     this.tipoImpressaoAcompanhamento = 'mostrar',
+    this.etapasPersonalizacao,
     this.aumentarfontenumeropedidoentregador = 'Não',
     this.aumentarfontetotaisentregador = 'Não',
     this.aumentarfontepagamentoentregador = 'Não',
@@ -146,6 +148,25 @@ class ModeloConfigBigchef {
   bool get imprimeCodigoSaboresPizza => _sim(imprimircodigoprodutopreparo);
   bool get imprimirAcompanhamentosRetirados => tipoImpressaoAcompanhamento == 'retirar';
 
+  late final Map<int, String>? titulosEtapasVenda = _lerTitulosEtapas();
+
+  Map<int, String>? _lerTitulosEtapas() {
+    final etapas = etapasPersonalizacao;
+    if (etapas == null) return null;
+    if (etapas.isEmpty) return const {};
+    try {
+      final dados = jsonDecode(etapas);
+      if (dados is! List) return null;
+      return Map.unmodifiable({
+        for (final etapa in dados)
+          if (etapa is Map && etapa['id'] is int && etapa['titulo'] is String)
+            etapa['id'] as int: (etapa['titulo'] as String).trim(),
+      });
+    } on FormatException {
+      return null;
+    }
+  }
+
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
       'clientecompedidosdecorrentes': clientecompedidosdecorrentes,
@@ -187,6 +208,8 @@ class ModeloConfigBigchef {
           imprimirpreparocomprovanteconsumacao,
       'imprimircodigoprodutopreparo': imprimircodigoprodutopreparo,
       'tipo_impressao_acompanhamento': tipoImpressaoAcompanhamento,
+      if (etapasPersonalizacao != null)
+        'etapas_personalizacao': etapasPersonalizacao,
       'modelo_valor_adicional_pizza': modeloValorAdicionalPizza,
       'permitireditarquantidadeappaposfinalizar':
           permitireditarquantidadeappaposfinalizar,
@@ -271,6 +294,7 @@ class ModeloConfigBigchef {
           'imprimircodigoprodutopreparo', 'imprimir_codigo_produto_preparo'),
       tipoImpressaoAcompanhamento:
           map['tipo_impressao_acompanhamento'] == 'retirar' ? 'retirar' : 'mostrar',
+      etapasPersonalizacao: map['etapas_personalizacao']?.toString(),
       modeloValorAdicionalPizza: (map['modelo_valor_adicional_pizza'] ??
               map['modelovaloradicionalpizza'])
           ?.toString(),

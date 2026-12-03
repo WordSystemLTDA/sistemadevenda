@@ -1,6 +1,7 @@
 import 'package:app/src/essencial/api/dio_cliente.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
+import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
@@ -21,12 +22,14 @@ class DioClienteTeste extends Fake implements DioCliente {}
 
 class ModuloCarrinhoTeste extends Module {
   final ProvedorCarrinho carrinho;
+  final UsuarioProvedor? usuario;
 
-  ModuloCarrinhoTeste(this.carrinho);
+  ModuloCarrinhoTeste(this.carrinho, {this.usuario});
 
   @override
   void binds(Injector i) {
     i.addInstance<ProvedorCarrinho>(carrinho);
+    if (usuario != null) i.addInstance<UsuarioProvedor>(usuario!);
   }
 }
 
@@ -82,6 +85,40 @@ void main() {
   });
 
   tearDown(Modular.destroy);
+
+  testWidgets('detalhes do carrinho usam o nome atual da etapa para itens salvos',
+      (tester) async {
+    final usuario = UsuarioProvedor()
+      ..setUsuario(UsuarioModelo(empresa: '32'));
+    final carrinho =
+        ProvedorCarrinho(ServicosItensComanda(DioClienteTeste(), usuario));
+    addTearDown(carrinho.dispose);
+    Modular.init(ModuloCarrinhoTeste(carrinho, usuario: usuario));
+    final item = produtoCarrinho()
+      ..opcoesPacotesListaFinal = [
+        ModeloOpcoesPacotes.fromMap({
+          'id': 13,
+          'titulo': 'Opções',
+          'tituloEtapa': 'Título anterior',
+          'dados': [{'id': '1', 'nome': 'Abacaxi', 'valor': '0'}],
+        }),
+      ];
+    await carregarCard(tester, item: item, setarQuantidade: (_) async => false);
+    await tester.tap(find.text(item.nome));
+    await tester.pumpAndSettle();
+    expect(find.text('Título anterior'), findsOneWidget);
+    usuario.setConfigBigChef(ModeloConfigBigchef.fromMap({
+      'etapas_personalizacao': '[{"id":13,"titulo":"Selecione o Sabor"}]',
+    }));
+    await tester.pumpAndSettle();
+    expect(find.text('Selecione o Sabor'), findsOneWidget);
+    expect(find.textContaining('Abacaxi'), findsOneWidget);
+    expect(item.opcoesPacotesListaFinal!.single.titulo, 'Opções');
+    usuario.setConfigBigChef(ModeloConfigBigchef.fromMap({'etapas_personalizacao': ''}));
+    await tester.pumpAndSettle();
+    expect(find.text('Opções'), findsOneWidget);
+    expect(find.text('Título anterior'), findsNothing);
+  });
 
   testWidgets('confirma antes de aumentar e diminuir quantidade',
       (tester) async {

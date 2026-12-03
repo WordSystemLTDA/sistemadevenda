@@ -21,9 +21,10 @@ bool _grupoMontagemCardapio(ModeloOpcoesPacotes grupo) =>
 class TituloOpcoesCarrinho extends StatelessWidget {
   final Modelowordprodutos item;
   final ModeloOpcoesPacotes grupo;
+  final Map<int, String>? titulosEtapas;
 
   const TituloOpcoesCarrinho(
-      {super.key, required this.item, required this.grupo});
+      {super.key, required this.item, required this.grupo, this.titulosEtapas});
 
   @override
   Widget build(BuildContext context) {
@@ -34,11 +35,14 @@ class TituloOpcoesCarrinho extends StatelessWidget {
     final adicionaisCardapio =
         produtoCardapio && (grupo.tipo == 3 || grupo.id == 7);
     final titulo = _TituloGrupoCarrinho(
-      titulo: montagemCardapio
-          ? 'Cardápio:'
-          : adicionaisCardapio
-              ? 'Adicionais:'
-              : grupo.titulo,
+      titulo: grupo.tituloExibido(
+        titulosEtapas: titulosEtapas,
+        padrao: montagemCardapio
+            ? 'Cardápio:'
+            : adicionaisCardapio
+                ? 'Adicionais:'
+                : null,
+      ),
       meiaBorda: grupo.id == 6 &&
           (grupo.dados ?? []).any((dado) => dado.somenteMetadeBorda),
     );

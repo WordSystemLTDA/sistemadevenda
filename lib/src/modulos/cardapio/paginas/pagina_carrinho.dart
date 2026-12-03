@@ -13,6 +13,7 @@ import 'package:app/src/essencial/utils/feedback_usuario.dart';
 
 import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
+import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
 import 'package:app/src/essencial/utils/impressao.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
@@ -142,6 +143,8 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
         ? provedorCardapio.tipo
         : TipoCardapio.values.byName(_contextoCarrinho!.tipo);
     _tipoDeEntrega = provedorCardapio.tipodeentrega;
+    unawaited(Modular.tryGet<ServicoConfigBigchef>()
+        ?.listar(forcarAtualizacao: true));
     unawaited(_carregarDisponibilidadeVoz());
     listar();
   }

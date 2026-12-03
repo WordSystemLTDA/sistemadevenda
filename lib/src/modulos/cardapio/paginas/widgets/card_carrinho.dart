@@ -1,4 +1,5 @@
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
+import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/essencial/widgets/linha_valor.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
@@ -342,11 +343,21 @@ class _CardCarrinhoState extends State<CardCarrinho>
 
   @override
   Widget build(BuildContext context) {
+    final usuario = Modular.tryGet<UsuarioProvedor>();
+    if (usuario == null) return _buildComConfiguracao(context, null);
+    return ListenableBuilder(
+      listenable: usuario,
+      builder: (context, _) =>
+          _buildComConfiguracao(context, usuario.configbigchef),
+    );
+  }
+
+  Widget _buildComConfiguracao(BuildContext context, ModeloConfigBigchef? config) {
     var item = widget.item;
     final nomeExibicao = nomeExibicaoProduto(item);
-    final retirarAcompanhamentos = Modular.tryGet<UsuarioProvedor>()
-            ?.configbigchef?.imprimirAcompanhamentosRetirados ==
-        true;
+    final retirarAcompanhamentos =
+        config?.imprimirAcompanhamentosRetirados == true;
+    final titulosEtapas = config?.titulosEtapasVenda;
     final opcoesComDetalhes = (item.opcoesPacotesListaFinal ?? [])
         .map((grupo) => grupo.paraExibicao(retirar: retirarAcompanhamentos))
         .where((grupo) => !grupoObservacaoProduto(grupo))
@@ -525,7 +536,11 @@ class _CardCarrinhoState extends State<CardCarrinho>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (dadosVisiveis.isNotEmpty) ...[
-                        TituloOpcoesCarrinho(item: item, grupo: e),
+                        TituloOpcoesCarrinho(
+                          item: item,
+                          grupo: e,
+                          titulosEtapas: titulosEtapas,
+                        ),
                         ListView.builder(
                           padding: const EdgeInsets.only(
                               left: 10, top: 5, right: 10, bottom: 5),
@@ -568,7 +583,7 @@ class _CardCarrinhoState extends State<CardCarrinho>
                           e.produtos!.isNotEmpty) ...[
                         Padding(
                           padding: const EdgeInsets.only(left: 10, top: 10),
-                          child: Text(e.titulo,
+                          child: Text(e.tituloExibido(titulosEtapas: titulosEtapas),
                               style: const TextStyle(
                                   fontSize: 16, fontWeight: FontWeight.bold)),
                         ),
@@ -582,7 +597,11 @@ class _CardCarrinhoState extends State<CardCarrinho>
                             final produto = e.produtos![index];
 
                             return CardPedidoKit(
-                                item: produto, somarValores: false, retirarAcompanhamentos: retirarAcompanhamentos);
+                              item: produto,
+                              somarValores: false,
+                              retirarAcompanhamentos: retirarAcompanhamentos,
+                              titulosEtapas: titulosEtapas,
+                            );
                           },
                         ),
                       ],

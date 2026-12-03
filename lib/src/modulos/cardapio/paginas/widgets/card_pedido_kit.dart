@@ -6,12 +6,14 @@ class CardPedidoKit extends StatefulWidget {
   final Modelowordprodutos item;
   final bool somarValores;
   final bool retirarAcompanhamentos;
+  final Map<int, String>? titulosEtapas;
 
   const CardPedidoKit({
     super.key,
     required this.item,
     required this.somarValores,
     this.retirarAcompanhamentos = false,
+    this.titulosEtapas,
   });
 
   @override
@@ -188,7 +190,8 @@ class _CardPedidoKitState extends State<CardPedidoKit>
                     children: [
                       Padding(
                         padding: const EdgeInsets.only(left: 10, top: 10),
-                        child: Text(e.titulo,
+                        child: Text(
+                            e.tituloExibido(titulosEtapas: widget.titulosEtapas),
                             style: const TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
@@ -233,7 +236,11 @@ class _CardPedidoKitState extends State<CardPedidoKit>
                             final produto = e.produtos![index];
 
                             return CardPedidoKit(
-                                item: produto, somarValores: false, retirarAcompanhamentos: widget.retirarAcompanhamentos);
+                              item: produto,
+                              somarValores: false,
+                              retirarAcompanhamentos: widget.retirarAcompanhamentos,
+                              titulosEtapas: widget.titulosEtapas,
+                            );
                           },
                         ),
                       ],
