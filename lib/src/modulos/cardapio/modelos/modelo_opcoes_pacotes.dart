@@ -65,6 +65,8 @@ List<Modelowordprodutos>? _produtos(Object? valor) {
 class ModeloOpcoesPacotes {
   final int id;
   final String titulo;
+  final String? tituloEtapa;
+  final int? ordemEtapa;
   final bool obrigatorio;
   final int? tipo;
   final int? limiteSelecao;
@@ -77,6 +79,8 @@ class ModeloOpcoesPacotes {
   ModeloOpcoesPacotes({
     required this.id,
     required this.titulo,
+    this.tituloEtapa,
+    this.ordemEtapa,
     required this.obrigatorio,
     this.tipo,
     this.limiteSelecao,
@@ -88,6 +92,7 @@ class ModeloOpcoesPacotes {
   });
 
   bool get ehCategoriaOpcoes => id == 13;
+  String get tituloNaVenda => tituloEtapa ?? titulo;
   int get limiteOpcoes => limiteSelecao ?? 1;
 
   void registrarAcompanhamentosRetirados(
@@ -156,6 +161,8 @@ class ModeloOpcoesPacotes {
     return <String, dynamic>{
       'id': id,
       'titulo': titulo,
+      if (tituloEtapa != null) 'tituloEtapa': tituloEtapa,
+      if (ordemEtapa != null) 'ordemEtapa': ordemEtapa,
       'obrigatorio': obrigatorio,
       'tipo': tipo,
       if (limiteSelecao != null) 'limiteSelecao': limiteSelecao,
@@ -174,8 +181,16 @@ class ModeloOpcoesPacotes {
   factory ModeloOpcoesPacotes.fromMap(Map<String, dynamic> map) {
     final id = _inteiro(map['id']);
     final dados = _dados(map['dados']);
+    final ordem = _inteiro(map['ordemEtapa'], -1);
+    final tituloEtapa = map['tituloEtapa'] is String
+        ? (map['tituloEtapa'] as String).trim()
+        : '';
     return ModeloOpcoesPacotes(
       id: id,
+      ordemEtapa: const {5, 13, 7}.contains(id) && ordem >= 0 && ordem <= 2
+          ? ordem
+          : null,
+      tituloEtapa: tituloEtapa.isEmpty ? null : tituloEtapa,
       limiteSelecao:
           map['limiteSelecao'] == null ? null : _inteiro(map['limiteSelecao']),
       idCategoriaOpcoes: map['idCategoriaOpcoes']?.toString(),

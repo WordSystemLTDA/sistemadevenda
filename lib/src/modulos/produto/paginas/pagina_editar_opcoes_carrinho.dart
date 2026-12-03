@@ -374,13 +374,14 @@ class _PaginaEditarOpcoesCarrinhoState
                 backgroundColor: cs.inversePrimary,
                 title: Text(sabores
                     ? 'Cardápio'
-                    : switch (opcao.id) {
-                        _ when _grupoMontagemCardapio(opcao) => 'Montagem',
-                        6 => 'Bordas',
-                        7 => 'Adicionais',
-                        8 => 'Itens para retirar',
-                        _ => opcao.titulo,
-                      }),
+                    : opcao.tituloEtapa ??
+                        switch (opcao.id) {
+                          _ when _grupoMontagemCardapio(opcao) => 'Montagem',
+                          6 => 'Bordas',
+                          7 => 'Adicionais',
+                          8 => 'Itens para retirar',
+                          _ => opcao.titulo,
+                        }),
                 bottom: sabores
                     ? TabBar(
                         isScrollable: true,
@@ -580,7 +581,7 @@ class _PaginaEditarOpcoesCarrinhoState
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: Text(
-                '${opcao.titulo} (${opcao.dados?.length ?? opcao.produtos?.length ?? 0})',
+                '${opcao.tituloNaVenda} (${opcao.dados?.length ?? opcao.produtos?.length ?? 0})',
                 style: const TextStyle(fontSize: 16)),
           ),
           if (opcao.id == 6 && edicao.pizza)

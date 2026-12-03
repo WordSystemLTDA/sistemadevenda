@@ -183,6 +183,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('usa a ordem e os títulos da empresa sem perder escolhas', (tester) async {
+    produtos.acai.opcoesPacotes = [
+      for (final grupo in produtos.acai.opcoesPacotes!)
+        ModeloOpcoesPacotes.fromMap({
+          ...grupo.toMap(),
+          if (grupo.id == 7) ...{'ordemEtapa': 0, 'tituloEtapa': 'Coberturas'},
+          if (grupo.id == 5) ...{'ordemEtapa': 2, 'tituloEtapa': 'Complementos da casa'},
+        }),
+      ModeloOpcoesPacotes.fromMap({
+        'id': 13,
+        'tipo': 9,
+        'titulo': 'Opções',
+        'ordemEtapa': 1,
+        'tituloEtapa': 'Selecione um sabor',
+        'obrigatorio': true,
+        'limiteSelecao': 1,
+        'dados': [{'id': 'chocolate', 'nome': 'Chocolate', 'valor': '0'}],
+      }),
+    ];
+    await abrir(tester, tamanho: const Size(360, 720), escala: 1.4);
+    await tocar(tester, find.text('Copo 500ml'));
+    await avancar(tester);
+    expect(find.text('Coberturas'), findsWidgets);
+    expect(find.text('Creme'), findsOneWidget);
+    await tocar(tester, find.byTooltip('Aumentar Creme'));
+    await avancar(tester);
+    expect(find.text('Selecione um sabor'), findsWidgets);
+    await tocar(tester, find.text('Chocolate'));
+    await avancar(tester);
+    expect(find.text('Complementos da casa'), findsWidgets);
+    expect(find.text('Leite Condensado'), findsOneWidget);
+    final provedor = Modular.get<ProvedorProduto>();
+    expect(provedor.retornarDadosPorID([7], false, '0').single.id, 'creme');
+    expect(provedor.retornarDadosPorID([13], false, '0').single.id, 'chocolate');
+    expect(provedor.valorVenda, 38);
+    expect(produtos.consultasPorId, hasLength(1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('separa etapas, conserva escolhas ao voltar e salva uma vez',
       (tester) async {
     await abrir(tester);

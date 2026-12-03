@@ -190,7 +190,7 @@ class _CardKitState extends State<CardKit> with TickerProviderStateMixin {
                                       Padding(
                                         padding: const EdgeInsets.only(left: 10),
                                         child: Text(
-                                          '${opcoesPacote.titulo} ($quantidade)',
+                                          '${opcoesPacote.tituloNaVenda} ($quantidade)',
                                           style: const TextStyle(fontSize: 13),
                                         ),
                                       ),

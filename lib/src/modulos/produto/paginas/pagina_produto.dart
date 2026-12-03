@@ -771,6 +771,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
         .toList();
     const ordem = [4, 11, 1, 2, 5, 13, 7, 8];
     int prioridade(ModeloOpcoesPacotes grupo) {
+      if (grupo.ordemEtapa case final ordemEmpresa?) return 4 + ordemEmpresa;
       final index = ordem.indexOf(grupo.id);
       return index < 0 ? ordem.length : index;
     }
@@ -779,7 +780,9 @@ class _PaginaProdutoState extends State<PaginaProduto>
     return etapas.length > 1 ? etapas : const [];
   }
 
-  String _nomeEtapa(ModeloOpcoesPacotes grupo) => switch (grupo.id) {
+  String _nomeEtapa(ModeloOpcoesPacotes grupo) =>
+      grupo.tituloEtapa ??
+      switch (grupo.id) {
         4 => 'Tamanho',
         5 => 'Acompanhamentos',
         13 => 'Opções',
@@ -802,6 +805,8 @@ class _PaginaProdutoState extends State<PaginaProduto>
     final mensagem = switch (grupo.id) {
       4 => 'Selecione um tamanho antes de continuar.',
       11 => 'Selecione um sabor antes de continuar.',
+      _ when grupo.tituloEtapa != null =>
+        'Confira a seleção em ${grupo.tituloNaVenda}.',
       _ =>
         'Selecione uma opção de ${_nomeEtapa(grupo).toLowerCase()} antes de continuar.',
     };
@@ -1232,7 +1237,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
                             padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
                             child: _SecaoProduto(
                               icon: _iconePorTipo(opcoesPacote.id),
-                              titulo: opcoesPacote.titulo,
+                              titulo: opcoesPacote.tituloNaVenda,
                               contagem: count,
                               obrigatorio: opcoesPacote.obrigatorio,
                               child: count == 0 &&
