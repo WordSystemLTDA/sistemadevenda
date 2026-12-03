@@ -37,6 +37,24 @@ class AtendimentosLocais {
     return null;
   }
 
+  Future<({String id, String idCliente})?> aberturaPendenteDoRecurso(
+      String tipo, String idRecurso) async {
+    final pendentes = await banco.db.query('operacoes',
+        columns: ['atendimento', 'dados'],
+        where: 'escopo = ? AND acao = ? AND estado = ? AND resposta IS NULL',
+        whereArgs: [escopo, 'abertura', 'pendente']);
+    for (final abertura in pendentes) {
+      final campos = dados(abertura);
+      if (campos['id_$tipo']?.toString() == idRecurso) {
+        return (
+          id: abertura['atendimento'] as String,
+          idCliente: campos['id_cliente']?.toString() ?? '0',
+        );
+      }
+    }
+    return null;
+  }
+
   static Map<String, dynamic> dados(Map<String, Object?> op) =>
       jsonDecode(op['dados'] as String) as Map<String, dynamic>;
 

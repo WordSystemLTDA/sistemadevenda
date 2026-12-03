@@ -1076,6 +1076,40 @@ void main() {
   });
 
   for (final tipo in ['mesa', 'comanda']) {
+    test('tag encontra $tipo aberta no aparelho antes da sincronização',
+        () async {
+      Sincronizador.instancia = sync;
+      final id = await sync.abrirAtendimento(
+        tipo: tipo,
+        idMesa: tipo == 'mesa' ? '5' : '0',
+        idComanda: tipo == 'comanda' ? '5' : '0',
+        idCliente: '8',
+      );
+      api.cliente.interceptors.insert(0,
+          InterceptorsWrapper(onRequest: (opcoes, handler) {
+        if (CacheConsultas.caminho(opcoes) !=
+            'cardapio/listar_id_por_codigo.php') {
+          return handler.next(opcoes);
+        }
+        handler
+            .resolve(Response(requestOptions: opcoes, statusCode: 200, data: {
+          'sucesso': true,
+          'ocupado': false,
+          'fechamento': false,
+          'id': opcoes.queryParameters['codigoQrcode'],
+        }));
+      }));
+      final servico = ServicoCardapio(api, usuario);
+      final tipoCardapio = TipoCardapio.values.byName(tipo);
+      final leitura = await servico.listarIdCodigoQrcode(tipoCardapio, '5');
+      expect(leitura.ocupado, isTrue);
+      expect(leitura.idComandaPedido, id);
+      expect(leitura.idCliente, '8');
+      final livre = await servico.listarIdCodigoQrcode(tipoCardapio, '6');
+      expect(livre.ocupado, isFalse);
+      expect(livre.idComandaPedido, '0');
+    });
+
     test('leitura do código de $tipo preserva o carrinho da abertura local',
         () async {
       Sincronizador.instancia = sync;

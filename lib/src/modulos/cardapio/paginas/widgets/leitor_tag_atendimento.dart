@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
+import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_detalhes_pedidos.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
@@ -22,11 +23,13 @@ class LeitorTagAtendimento extends StatefulWidget {
     required this.tipo,
     required this.builder,
     this.iniciarAutomaticamente = false,
+    this.idAtendimentoNaLista,
   });
 
   final TipoCardapio tipo;
   final Widget Function(BuildContext context, VoidCallback? lerTag) builder;
   final bool iniciarAutomaticamente;
+  final String? Function(String codigo)? idAtendimentoNaLista;
 
   @override
   State<LeitorTagAtendimento> createState() => _LeitorTagAtendimentoState();
@@ -47,7 +50,6 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
   late bool _pausado = !widget.iniciarAutomaticamente;
   int _revisao = 0;
   Timer? _inicio;
-  Completer<void>? _retornoAoApp;
   Future<void>? _encerramento;
   String? _ultimaTag;
   DateTime? _ultimaLeitura;
@@ -122,23 +124,16 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _liberarRetornoAoApp();
       _agendar();
     } else if (!_ios || state != AppLifecycleState.inactive) {
       _interromper();
     }
   }
 
-  void _liberarRetornoAoApp() {
-    _retornoAoApp?.complete();
-    _retornoAoApp = null;
-  }
-
   void _interromper() {
     _revisao++;
     _inicio?.cancel();
     _inicio = null;
-    _liberarRetornoAoApp();
     if (_lendo) unawaited(_encerrar());
   }
 
@@ -249,15 +244,41 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
   Future<void> _abrirAtendimento(
       String codigo, int revisao, Future<void>? encerramento) async {
     final tipo = widget.tipo;
-    final dados =
-        await Modular.get<ServicoCardapio>().listarIdCodigoQrcode(tipo, codigo);
-    if (encerramento != null) await encerramento;
+    final servico = Modular.get<ServicoCardapio>();
+    final idPrevisto = widget.idAtendimentoNaLista?.call(codigo);
+    final consulta = servico.listarIdCodigoQrcode(tipo, codigo);
+    final prevista =
+        idPrevisto == null || idPrevisto.isEmpty || idPrevisto == '0'
+            ? null
+            : servico.listarPorId(idPrevisto, tipo, 'Não',
+                sincronizarCarrinho: false);
+    prevista?.ignore();
+    final dados = await consulta;
     if (!_valida(revisao)) return;
-    if (!_appAtivo) {
-      // No iPhone a janela do leitor pode estar terminando de desaparecer.
-      await (_retornoAoApp ??= Completer<void>()).future;
+    final mesa = tipo == TipoCardapio.mesa;
+    Future<Modeloworddadoscardapio> carregarDetalhe() async {
+      if (idPrevisto == dados.idComandaPedido && prevista != null) {
+        final antecipado = await prevista.then<Modeloworddadoscardapio?>(
+            (valor) => valor,
+            onError: (Object _, StackTrace __) => null);
+        final recurso = mesa ? antecipado?.idMesa : antecipado?.idComanda;
+        final status = dados.fechamento ? 'Fechamento' : 'Andamento';
+        if (antecipado != null &&
+            antecipado.id == dados.idComandaPedido &&
+            recurso == dados.id &&
+            antecipado.status == status) {
+          return antecipado;
+        }
+      }
+      return servico.listarPorId(dados.idComandaPedido, tipo, 'Não');
     }
-    if (!mounted || !_valida(revisao) || !_appAtivo) return;
+
+    final detalhe = dados.sucesso && dados.ocupado ? carregarDetalhe() : null;
+    detalhe?.ignore();
+    if (encerramento != null) await encerramento;
+    // O iOS pode continuar inativo durante a animação de saída do NFC.
+    // Se foi para segundo plano, a revisão da leitura já mudou.
+    if (!mounted || !_valida(revisao)) return;
     if (!dados.sucesso) {
       if (_ios) _pausado = true;
       _mensagem(tipo == TipoCardapio.mesa
@@ -266,28 +287,22 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
       return;
     }
 
-    final mesa = tipo == TipoCardapio.mesa;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) {
         if (!dados.ocupado) {
           return PaginaComandaDesocupada(
-              id: dados.id, nome: dados.nome, tipo: tipo);
-        }
-        if (dados.fechamento) {
-          return PaginaDetalhesPedido(
-            idComandaPedido: dados.idComandaPedido,
-            idMesa: mesa ? dados.id : '0',
-            idComanda: mesa ? '0' : dados.id,
+            id: dados.id,
+            nome: dados.nome,
             tipo: tipo,
+            mostrarDetalhesAposAbrir: true,
           );
         }
-        return PaginaCardapio(
-          nomeAtendimento: dados.nome,
+        return PaginaDetalhesPedido(
+          idComandaPedido: dados.idComandaPedido,
           tipo: tipo,
           idMesa: mesa ? dados.id : '0',
           idComanda: mesa ? '0' : dados.id,
-          idCliente: dados.idCliente,
-          id: dados.idComandaPedido,
+          consultaInicialTag: detalhe,
         );
       },
     ));

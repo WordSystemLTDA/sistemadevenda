@@ -40,6 +40,7 @@ class PaginaDetalhesPedido extends StatefulWidget {
   final String? idMesa;
   final bool? abrirModalFecharDireto;
   final TipoCardapio tipo;
+  final Future<Modeloworddadoscardapio>? consultaInicialTag;
 
   const PaginaDetalhesPedido({
     super.key,
@@ -48,6 +49,7 @@ class PaginaDetalhesPedido extends StatefulWidget {
     this.idComandaPedido,
     this.idMesa,
     this.abrirModalFecharDireto,
+    this.consultaInicialTag,
     required this.tipo,
   });
 
@@ -74,6 +76,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
   int _tentativasAutomaticas = 0;
   bool _fechamentoDiretoExibido = false;
   bool _permiteFinalizarConta = false;
+  late var _consultaInicialTag = widget.consultaInicialTag;
   String idComanda = '0';
   String idComandaPedido = '0';
   String idMesa = '0';
@@ -259,10 +262,20 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
     final primeiraCarga = dados == null;
     setState(() => carregando = true);
     try {
-      final value = await servicoCardapio.listarPorId(
-          widget.idComandaPedido ?? '0', widget.tipo, 'Não',
-          codigoQrcode: widget.codigoQrcode, cachePrimeiro: primeiraCarga);
+      final consultaTag = _consultaInicialTag;
+      _consultaInicialTag = null;
+      final value = await (consultaTag ??
+          servicoCardapio.listarPorId(
+              widget.idComandaPedido ?? '0', widget.tipo, 'Não',
+              codigoQrcode: widget.codigoQrcode, cachePrimeiro: primeiraCarga));
       if (!mounted) return;
+      if (widget.consultaInicialTag != null &&
+          (value.id != widget.idComandaPedido ||
+              (widget.tipo == TipoCardapio.mesa
+                  ? value.idMesa != widget.idMesa
+                  : value.idComanda != widget.idComanda))) {
+        throw StateError('O atendimento da tag mudou.');
+      }
       erroConsulta = null;
       _recuperandoDadosLocais = false;
       _tentativasAutomaticas = 0;

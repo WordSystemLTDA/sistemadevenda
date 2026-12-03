@@ -58,7 +58,8 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
       String id, TipoCardapio tipo, String mostraritens,
       {String? codigoQrcode,
       bool semCache = false,
-      bool cachePrimeiro = false}) async {
+      bool cachePrimeiro = false,
+      bool sincronizarCarrinho = true}) async {
     leituras++;
     consultasItens.add(mostraritens);
     consultasCachePrimeiro.add(cachePrimeiro);

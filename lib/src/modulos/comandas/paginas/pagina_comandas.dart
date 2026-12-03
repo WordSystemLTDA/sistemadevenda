@@ -120,6 +120,12 @@ class _PaginaComandasState extends State<PaginaComandas> {
         tipo: TipoCardapio.comanda,
         builder: _construirPagina,
         iniciarAutomaticamente: widget.iniciarTagAutomaticamente,
+        idAtendimentoNaLista: (codigo) => provedor.comandas
+            .expand((grupo) => grupo.comandas ?? [])
+            .where(
+                (comanda) => comanda.comandaOcupada && comanda.codigo == codigo)
+            .map((comanda) => comanda.idComandaPedido)
+            .firstOrNull,
       );
 
   Widget _construirPagina(BuildContext context, VoidCallback? lerTag) {

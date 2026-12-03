@@ -133,7 +133,8 @@ class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
       String id, TipoCardapio tipo, String mostraritens,
       {String? codigoQrcode,
       bool semCache = false,
-      bool cachePrimeiro = false}) async {
+      bool cachePrimeiro = false,
+      bool sincronizarCarrinho = true}) async {
     return _atendimento(id: id, tipo: tipo, status: statusInicial);
   }
 

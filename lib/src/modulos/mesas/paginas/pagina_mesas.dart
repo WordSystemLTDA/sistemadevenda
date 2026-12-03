@@ -117,6 +117,11 @@ class _PaginaMesasState extends State<PaginaMesas> {
         tipo: TipoCardapio.mesa,
         builder: _construirPagina,
         iniciarAutomaticamente: widget.iniciarTagAutomaticamente,
+        idAtendimentoNaLista: (codigo) => provedor.mesas
+            .expand((grupo) => grupo.mesas ?? [])
+            .where((mesa) => mesa.mesaOcupada && mesa.codigo == codigo)
+            .map((mesa) => mesa.idComandaPedido)
+            .firstOrNull,
       );
 
   Widget _construirPagina(BuildContext context, VoidCallback? lerTag) {

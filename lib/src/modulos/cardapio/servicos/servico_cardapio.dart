@@ -94,7 +94,8 @@ class ServicoCardapio {
       String id, TipoCardapio tipo, String mostraritens,
       {String? codigoQrcode,
       bool semCache = false,
-      bool cachePrimeiro = false}) async {
+      bool cachePrimeiro = false,
+      bool sincronizarCarrinho = true}) async {
     if (tipo == TipoCardapio.delivery) {
       return ServicoDelivery(dio, usuarioProvedor).dadosCardapio(id);
     }
@@ -125,11 +126,15 @@ class ServicoCardapio {
           !['conflito', 'arquivado'].contains(abertura!['estado'])) {
         try {
           final remoto = await listarPorId(real.toString(), tipo, mostraritens,
-              semCache: semCache, cachePrimeiro: cachePrimeiro);
+              semCache: semCache,
+              cachePrimeiro: cachePrimeiro,
+              sincronizarCarrinho: sincronizarCarrinho);
           if (remoto.id == real.toString()) {
             remoto.id = id;
-            await ArmazenamentoCarrinhos.instancia
-                .atualizarStatus(empresa ?? '', id, remoto.status);
+            if (sincronizarCarrinho) {
+              await ArmazenamentoCarrinhos.instancia
+                  .atualizarStatus(empresa ?? '', id, remoto.status);
+            }
             return remoto;
           }
         } catch (erro, stack) {
@@ -180,8 +185,10 @@ class ServicoCardapio {
         if (dados.id != id) {
           throw StateError('O servidor retornou outro atendimento.');
         }
-        await ArmazenamentoCarrinhos.instancia
-            .atualizarStatus(empresa ?? '', id, dados.status);
+        if (sincronizarCarrinho) {
+          await ArmazenamentoCarrinhos.instancia
+              .atualizarStatus(empresa ?? '', id, dados.status);
+        }
       }
       return dados;
     } catch (erro, stack) {
@@ -200,8 +207,10 @@ class ServicoCardapio {
         if (salvo != null) {
           log('Consulta online indisponivel; usando atendimento sincronizado',
               name: 'ServicoCardapio', error: erro, stackTrace: stack);
-          await ArmazenamentoCarrinhos.instancia
-              .atualizarStatus(empresa ?? '', id, salvo.status);
+          if (sincronizarCarrinho) {
+            await ArmazenamentoCarrinhos.instancia
+                .atualizarStatus(empresa ?? '', id, salvo.status);
+          }
           return salvo;
         }
       }
@@ -376,15 +385,25 @@ class ServicoCardapio {
     final nome = jsonData['nome']?.toString() ?? '';
     final idServidor = jsonData['idComandaPedido']?.toString() ?? '0';
     var idComandaPedido = idServidor;
-    final idCliente = jsonData['idCliente']?.toString() ?? '0';
+    var idCliente = jsonData['idCliente']?.toString() ?? '0';
     bool fechamento = jsonData['fechamento'];
 
     if (sucesso &&
         (tipo == TipoCardapio.comanda || tipo == TipoCardapio.mesa)) {
-      if (ocupado && escopo.isNotEmpty && idServidor != '0') {
-        idComandaPedido = await AtendimentosLocais(sincronizador!.banco, escopo)
-                .idLocalConfirmado(idServidor) ??
-            idServidor;
+      if (escopo.isNotEmpty && id != '0') {
+        final locais = AtendimentosLocais(sincronizador!.banco, escopo);
+        if (ocupado && idServidor != '0') {
+          idComandaPedido =
+              await locais.idLocalConfirmado(idServidor) ?? idServidor;
+        } else if (!ocupado) {
+          final abertura =
+              await locais.aberturaPendenteDoRecurso(tipo.name, id);
+          if (abertura != null) {
+            ocupado = true;
+            idComandaPedido = abertura.id;
+            idCliente = abertura.idCliente;
+          }
+        }
       }
       if (!identical(conta, usuarioProvedor.usuario) ||
           (sincronizador != null && sincronizador.escopo != escopo)) {
@@ -397,7 +416,9 @@ class ServicoCardapio {
         idAtendimento: idComandaPedido,
         aberto: ocupado,
         bloqueado: fechamento,
-        idServidorDaAbertura: idComandaPedido == idServidor ? null : idServidor,
+        idServidorDaAbertura: idServidor == '0' || idComandaPedido == idServidor
+            ? null
+            : idServidor,
       );
     }
 

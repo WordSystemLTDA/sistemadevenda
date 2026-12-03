@@ -49,6 +49,7 @@ class _ServicoCardapioAgrupamento extends Fake implements ServicoCardapio {
     String? codigoQrcode,
     bool semCache = false,
     bool cachePrimeiro = false,
+      bool sincronizarCarrinho = true,
   }) async {
     return Modeloworddadoscardapio(
       id: '138',

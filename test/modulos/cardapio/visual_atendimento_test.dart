@@ -50,6 +50,7 @@ class DadosVisual extends Fake implements ServicoCardapio {
   TipoCardapio? consultado;
   Completer<Modeloworddadoscardapio>? pendente;
   final tags = <(TipoCardapio, String?)>[];
+  final consultasDetalhes = <(String, bool)>[];
   Completer<void>? esperarTag;
   bool ocupadoTag = false;
   bool fechamentoTag = false;
@@ -85,8 +86,10 @@ class DadosVisual extends Fake implements ServicoCardapio {
       String id, TipoCardapio tipo, String mostraritens,
       {String? codigoQrcode,
       bool semCache = false,
-      bool cachePrimeiro = false}) async {
+      bool cachePrimeiro = false,
+      bool sincronizarCarrinho = true}) async {
     consultado = tipo;
+    consultasDetalhes.add((id, sincronizarCarrinho));
     if (falhar) throw StateError('Sem conexao');
     return pendente == null
         ? Modeloworddadoscardapio(
@@ -243,10 +246,11 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   Widget paginaLeitor(TipoCardapio tipo,
-          {bool iniciarAutomaticamente = true}) =>
+          {bool iniciarAutomaticamente = true, String? idPrevisto}) =>
       LeitorTagAtendimento(
         tipo: tipo,
         iniciarAutomaticamente: iniciarAutomaticamente,
+        idAtendimentoNaLista: (_) => idPrevisto,
         builder: (context, ler) => Scaffold(
           appBar: AppBar(title: const Text('Lista NFC')),
           floatingActionButton:
@@ -308,6 +312,13 @@ void main() {
       expect(find.byType(PaginaComandaDesocupada), findsOneWidget);
       expect(inicios, 1);
       expect(encerramentos, 0);
+      await tester.tap(find.text('Abrir ${tipo.nome.toLowerCase()}'));
+      await tester.pumpAndSettle();
+      final detalhes = tester.widget<PaginaDetalhesPedido>(
+          find.byType(PaginaDetalhesPedido));
+      expect(detalhes.tipo, tipo);
+      expect(detalhes.idComandaPedido, 'local:${tipo.name}-teste');
+      expect(find.byType(PaginaCardapio), findsNothing);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -360,11 +371,16 @@ void main() {
       expect(inicios, antes);
     }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
-    testWidgets('tag abre o cardápio de ${tipo.nome} e aguarda ao voltar',
+    testWidgets('tag abre os detalhes de ${tipo.nome} e aguarda ao voltar',
         (tester) async {
-      modulo.configBigchef.resposta =
-          ModeloConfigBigchef.fromMap({'autenticarcomtag': 'Sim'});
+      modulo.configBigchef.resposta = ModeloConfigBigchef.fromMap({
+        'autenticarcomtag': 'Sim',
+        'permitirfinalizarmesa': 'Sim',
+        'permitirfinalizarcomanda': 'Sim',
+      });
       modulo.dados.ocupadoTag = true;
+      modulo.dados.esperarTag = Completer<void>();
+      final idPrevisto = tipo == TipoCardapio.mesa ? '103' : '104';
       mensageiro.setMockMethodCallHandler(canalNfc, (_) async => 'available');
       final leitura = Completer<String?>();
       var inicios = 0;
@@ -377,17 +393,28 @@ void main() {
         mensageiro.setMockMethodCallHandler(canalNfc, null);
         mensageiro.setMockMethodCallHandler(canalAndroid, null);
       });
-      await abrir(tester, paginaLeitor(tipo));
+      await abrir(tester, paginaLeitor(tipo, idPrevisto: idPrevisto));
       leitura.complete('004');
       await tester.pumpAndSettle();
-      final cardapio =
-          tester.widget<PaginaCardapio>(find.byType(PaginaCardapio));
-      expect(cardapio.id, '104');
-      expect(cardapio.tipo, tipo);
-      expect(tipo == TipoCardapio.mesa ? cardapio.idMesa : cardapio.idComanda,
+      expect(modulo.dados.consultasDetalhes, [(idPrevisto, false)]);
+      expect(find.byType(PaginaDetalhesPedido), findsNothing);
+      modulo.dados.esperarTag!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(PaginaCardapio), findsNothing);
+      final tela = find.byType(PaginaDetalhesPedido);
+      final detalhes = tester.widget<PaginaDetalhesPedido>(tela);
+      expect(detalhes.idComandaPedido, '104');
+      expect(detalhes.tipo, tipo);
+      expect(tipo == TipoCardapio.mesa ? detalhes.idMesa : detalhes.idComanda,
           '4');
+      expect(find.text('Adicionar produtos'), findsOneWidget);
+      expect(find.text('Finalizar Conta'), findsOneWidget);
+      expect(modulo.dados.consultasDetalhes, [
+        (idPrevisto, false),
+        if (idPrevisto != '104') ('104', true),
+      ]);
       expect(tester.takeException(), isNull);
-      Navigator.of(tester.element(find.byType(PaginaCardapio))).pop();
+      Navigator.of(tester.element(tela)).pop();
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byTooltip('Ler tag NFC'), findsOneWidget);
@@ -441,6 +468,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(inicios, 2);
     fecharJanela = Completer<void>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     sessao!.complete(
         '{"type":"mifare_ultralight","id":"01","standard":"ISO 14443-3 (Type A)","ndefAvailable":true}');
     await tester.pumpAndSettle();
@@ -449,6 +477,7 @@ void main() {
     fecharJanela.complete();
     await tester.pumpAndSettle();
     expect(find.byType(PaginaComandaDesocupada), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     expect(inicios, 2);
     await tester.pageBack();
     await tester.pumpAndSettle();

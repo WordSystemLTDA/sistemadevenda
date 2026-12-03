@@ -9,6 +9,7 @@ import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/cardapio/paginas/pagina_detalhes_pedidos.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
 import 'package:app/src/modulos/comandas/paginas/inserir_cliente.dart';
 import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
@@ -22,6 +23,7 @@ class PaginaComandaDesocupada extends StatefulWidget {
   final String? codigoQrcode;
   final String nome;
   final TipoCardapio tipo;
+  final bool mostrarDetalhesAposAbrir;
 
   const PaginaComandaDesocupada({
     super.key,
@@ -30,6 +32,7 @@ class PaginaComandaDesocupada extends StatefulWidget {
     this.codigoQrcode,
     required this.nome,
     required this.tipo,
+    this.mostrarDetalhesAposAbrir = false,
   });
 
   @override
@@ -215,7 +218,16 @@ class _PaginaComandaDesocupadaState extends State<PaginaComandaDesocupada> {
         }));
       }
       if (!mounted) return;
-      if (!editando && configBigchef?.abrircomandadireto == 'Sim') {
+      if (!editando && widget.mostrarDetalhesAposAbrir) {
+        Navigator.of(context).pushReplacement(MaterialPageRoute(
+          builder: (_) => PaginaDetalhesPedido(
+            tipo: widget.tipo,
+            idComanda: mesa ? '0' : id,
+            idMesa: mesa ? id : '0',
+            idComandaPedido: novoAtendimento,
+          ),
+        ));
+      } else if (!editando && configBigchef?.abrircomandadireto == 'Sim') {
         Navigator.of(context).pushReplacement(MaterialPageRoute(
           builder: (_) => PaginaCardapio(
             nomeAtendimento: widget.nome,
