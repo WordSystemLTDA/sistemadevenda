@@ -243,8 +243,11 @@ void main() {
   final mensageiro =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  Widget paginaLeitor(TipoCardapio tipo) => LeitorTagAtendimento(
+  Widget paginaLeitor(TipoCardapio tipo,
+          {bool iniciarAutomaticamente = true}) =>
+      LeitorTagAtendimento(
         tipo: tipo,
+        iniciarAutomaticamente: iniciarAutomaticamente,
         builder: (context, ler) => Scaffold(
           appBar: AppBar(title: const Text('Lista NFC')),
           floatingActionButton:
@@ -262,7 +265,7 @@ void main() {
       );
 
   for (final tipo in [TipoCardapio.comanda, TipoCardapio.mesa]) {
-    testWidgets('NFC Android abre ${tipo.nome} livre e volta a ler na lista',
+    testWidgets('NFC Android abre ${tipo.nome} livre e aguarda ao voltar',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -312,6 +315,9 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
+      expect(inicios, 1);
+      await tester.tap(find.byTooltip('Ler tag NFC'));
+      await tester.pumpAndSettle();
       expect(inicios, 2);
       await tester.tap(find.text('Abrir outra tela'));
       await tester.pumpAndSettle();
@@ -320,6 +326,10 @@ void main() {
       expect(inicios, 2);
 
       await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(inicios, 2);
+      await tester.tap(find.byTooltip('Ler tag NFC'));
       await tester.pumpAndSettle();
       expect(inicios, 3);
       modulo.dados.esperarTag = Completer<void>();
@@ -335,6 +345,9 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
+      expect(inicios, 3);
+      await tester.tap(find.byTooltip('Ler tag NFC'));
+      await tester.pumpAndSettle();
       final antesDeSuspender = inicios;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
@@ -350,7 +363,7 @@ void main() {
       expect(inicios, antes);
     });
 
-    testWidgets('tag abre o cardápio direto para ${tipo.nome} em andamento',
+    testWidgets('tag abre o cardápio de ${tipo.nome} e aguarda ao voltar',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -359,8 +372,12 @@ void main() {
       modulo.dados.ocupadoTag = true;
       mensageiro.setMockMethodCallHandler(canalNfc, (_) async => 'available');
       final leitura = Completer<String?>();
-      mensageiro.setMockMethodCallHandler(canalAndroid,
-          (chamada) async => chamada.method == 'ler' ? leitura.future : null);
+      var inicios = 0;
+      mensageiro.setMockMethodCallHandler(canalAndroid, (chamada) async {
+        if (chamada.method != 'ler') return null;
+        inicios++;
+        return leitura.future;
+      });
       addTearDown(() {
         mensageiro.setMockMethodCallHandler(canalNfc, null);
         mensageiro.setMockMethodCallHandler(canalAndroid, null);
@@ -375,12 +392,17 @@ void main() {
       expect(tipo == TipoCardapio.mesa ? cardapio.idMesa : cardapio.idComanda,
           '4');
       expect(tester.takeException(), isNull);
+      Navigator.of(tester.element(find.byType(PaginaCardapio))).pop();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byTooltip('Ler tag NFC'), findsOneWidget);
+      expect(inicios, 1);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
   }
 
-  testWidgets('iPhone respeita Cancelar e rearma depois de uma tag lida',
+  testWidgets('iPhone aguarda o botão de tag no retorno e após Cancelar',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -405,15 +427,19 @@ void main() {
       return null;
     });
     addTearDown(() => mensageiro.setMockMethodCallHandler(canalNfc, null));
-    await abrir(tester, paginaLeitor(TipoCardapio.comanda),
+    await abrir(tester,
+        paginaLeitor(TipoCardapio.comanda, iniciarAutomaticamente: false),
         tela: const Size(320, 568), escala: 2);
-    expect(inicios, 1);
+    expect(inicios, 0);
     final botao = find.byType(FloatingActionButton);
     final impressao =
         find.byKey(const ValueKey('botao_pendencias_impressao_comanda'));
     expect(tester.getSize(botao).height, tester.getSize(impressao).height);
     expect(tester.getRect(botao).right, closeTo(304, 1));
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Ler tag NFC'));
+    await tester.pumpAndSettle();
+    expect(inicios, 1);
     sessao!.completeError(PlatformException(code: '409'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
@@ -434,6 +460,9 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 500));
+    expect(inicios, 2);
+    await tester.tap(find.byTooltip('Ler tag NFC'));
+    await tester.pumpAndSettle();
     expect(inicios, 3);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

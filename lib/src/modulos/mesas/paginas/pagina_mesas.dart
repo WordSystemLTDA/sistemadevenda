@@ -20,7 +20,9 @@ import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 class PaginaMesas extends StatefulWidget {
-  const PaginaMesas({super.key});
+  const PaginaMesas({super.key, this.iniciarTagAutomaticamente = false});
+
+  final bool iniciarTagAutomaticamente;
 
   @override
   State<PaginaMesas> createState() => _PaginaMesasState();
@@ -114,6 +116,7 @@ class _PaginaMesasState extends State<PaginaMesas> {
   Widget build(BuildContext context) => LeitorTagAtendimento(
         tipo: TipoCardapio.mesa,
         builder: _construirPagina,
+        iniciarAutomaticamente: widget.iniciarTagAutomaticamente,
       );
 
   Widget _construirPagina(BuildContext context, VoidCallback? lerTag) {

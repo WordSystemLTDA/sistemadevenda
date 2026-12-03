@@ -21,10 +21,12 @@ class LeitorTagAtendimento extends StatefulWidget {
     super.key,
     required this.tipo,
     required this.builder,
+    this.iniciarAutomaticamente = false,
   });
 
   final TipoCardapio tipo;
   final Widget Function(BuildContext context, VoidCallback? lerTag) builder;
+  final bool iniciarAutomaticamente;
 
   @override
   State<LeitorTagAtendimento> createState() => _LeitorTagAtendimentoState();
@@ -42,7 +44,7 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
   bool _disponivel = false;
   bool _lendo = false;
   bool _processando = false;
-  bool _pausado = false;
+  late bool _pausado = !widget.iniciarAutomaticamente;
   int _revisao = 0;
   Timer? _inicio;
   Completer<void>? _retornoAoApp;
@@ -111,6 +113,8 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
     if (ativa) {
       _agendar();
     } else {
+      // Ao voltar de outro fluxo, a próxima leitura depende do botão Ler tag.
+      _pausado = true;
       _interromper();
     }
   }

@@ -370,7 +370,8 @@ class _PaginaInicioState extends State<PaginaInicio>
                         onPressed: () => _abrirAtalho(
                           context,
                           'comandas',
-                          const PaginaComandas(),
+                          const PaginaComandas(
+                              iniciarTagAutomaticamente: true),
                           'PaginaComandas',
                         ),
                       ),
@@ -396,7 +397,7 @@ class _PaginaInicioState extends State<PaginaInicio>
                         onPressed: () => _abrirAtalho(
                           context,
                           'mesas',
-                          const PaginaMesas(),
+                          const PaginaMesas(iniciarTagAutomaticamente: true),
                           'PaginaMesas',
                         ),
                       ),
