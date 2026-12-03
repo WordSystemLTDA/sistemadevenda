@@ -391,10 +391,11 @@ void main() {
       modulo.sync.mostrarEstado(conectado: false);
       modulo.tema.value = ThemeMode.dark;
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Sem conexao com o servidor'), findsOneWidget);
+      expect(find.byTooltip('Sem conexão com o servidor'), findsOneWidget);
       expect(find.byType(PaginaInicio), findsOneWidget);
       await tester.tap(find.text('Comandas'));
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 750));
       expect(
           tester
               .getRect(find.widgetWithIcon(IconButton, Icons.more_horiz))

@@ -25,40 +25,56 @@ class EstadoSincronizacao extends StatelessWidget {
         builder: (context, _) {
           if (sync.escopo.isEmpty) return const SizedBox.shrink();
           final cs = Theme.of(context).colorScheme;
-          final atencao = sync.conflitos > 0 || sync.erro != null;
+          final conflitos = sync.conflitos;
+          final atencao = conflitos > 0 || sync.erro != null;
           final impressoes = sync.impressoesPendentes;
-          final texto = sync.conflitos > 0
-              ? '${sync.conflitos} pedido(s) para conferir'
-              : sync.pendencias.isNotEmpty
-                  ? '${sync.pendencias.length} pedido(s) aguardando envio'
-                  : impressoes > 0
-                      ? '$impressoes impressao(oes) aguardando confirmacao'
-                      : sync.erro != null
-                          ? 'Verificar sincronizacao'
-                          : !sync.online
-                              ? 'Sem conexao com o servidor'
-                              : !sync.socket.connected
-                                  ? 'Canal da cozinha desconectado'
-                                  : sync.sincronizando
-                                      ? 'Sincronizando pedidos e dados'
-                                      : !sync.catalogoPronto
-                                          ? 'Preparando cardapio no aparelho'
-                                          : 'Pedidos sincronizados';
-          final icon = atencao
-              ? Icons.error_outline
-              : !sync.online
-                  ? Icons.cloud_off_outlined
-                  : !sync.socket.connected
-                      ? Icons.print_disabled_outlined
-                      : impressoes > 0
-                          ? Icons.print_outlined
-                          : sync.sincronizando || sync.pendencias.isNotEmpty
-                              ? Icons.sync
-                              : Icons.cloud_done_outlined;
-          final quantidadeAvisos = sync.conflitos > 0
-              ? sync.conflitos
-              : sync.pendencias.isNotEmpty
-                  ? sync.pendencias.length
+          final pedidos = sync.pendencias.length;
+          final tentandoEnviar = sync.pendencias.any((op) =>
+              op['estado'] == 'pendente' &&
+              (op['erro']?.toString().isNotEmpty ?? false));
+          final (icon, texto) = switch ((atencao, sync.online, pedidos)) {
+            (true, _, _) => (
+                Icons.error_outline,
+                conflitos == 0
+                    ? 'Verificar sincronização'
+                    : '$conflitos ${conflitos == 1 ? 'pedido' : 'pedidos'} para conferir'
+              ),
+            (_, _, 0) when sync.aguardandoRespostaServidor => (
+                Icons.sync,
+                'Tentando sincronizar novamente'
+              ),
+            (_, false, 0) => (
+                Icons.cloud_off_outlined,
+                'Sem conexão com o servidor'
+              ),
+            (_, false, _) => (
+                Icons.cloud_off_outlined,
+                'Pedidos salvos no aparelho. Aguardando conexão.'
+              ),
+            _ when tentandoEnviar => (Icons.sync, 'Tentando enviar novamente'),
+            (_, _, > 0) => (Icons.sync, 'Sincronizando pedidos'),
+            _ when !sync.socket.connected => (
+                Icons.print_disabled_outlined,
+                'Canal da cozinha desconectado'
+              ),
+            _ when impressoes > 0 => (
+                Icons.print_outlined,
+                'Impressões aguardando confirmação'
+              ),
+            _ when sync.sincronizando => (
+                Icons.sync,
+                'Sincronizando pedidos e dados'
+              ),
+            _ when !sync.catalogoPronto => (
+                Icons.sync,
+                'Preparando cardápio no aparelho'
+              ),
+            _ => (Icons.cloud_done_outlined, 'Pedidos sincronizados'),
+          };
+          final quantidadeAvisos = conflitos > 0
+              ? conflitos
+              : pedidos > 0
+                  ? pedidos
                   : impressoes;
           void abrirPendencias() => navigatorKey?.currentState?.push(
                 MaterialPageRoute<void>(
@@ -73,7 +89,11 @@ class EstadoSincronizacao extends StatelessWidget {
             return Tooltip(
               message: texto,
               child: Opacity(
-                opacity: atencao || quantidadeAvisos > 0 ? 1 : 0.58,
+                opacity: atencao ||
+                        quantidadeAvisos > 0 ||
+                        sync.aguardandoRespostaServidor
+                    ? 1
+                    : 0.58,
                 child: Stack(clipBehavior: Clip.none, children: [
                   Material(
                     color: corFundo,
@@ -255,13 +275,23 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
                         padding: const EdgeInsets.all(16),
                         children: [
                           _resumo(context, impressoes),
-                          if (sincronizador.erro != null)
+                          if (sincronizador.erro case final erro?)
                             Padding(
                                 padding: const EdgeInsets.only(top: 12),
                                 child: AvisoPainelPendencias(
-                                    texto: sincronizador.erro!,
+                                    texto: erro,
                                     cor: cs.error,
-                                    icone: Icons.error_outline)),
+                                    icone: Icons.error_outline))
+                          else if (sincronizador.aguardandoRespostaServidor)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: AvisoPainelPendencias(
+                                texto:
+                                    'Servidor temporariamente indisponível. O app vai tentar atualizar novamente.',
+                                cor: corAtencaoPendencias(context),
+                                icone: Icons.sync,
+                              ),
+                            ),
                           if (temPedidos) ...[
                             const TituloPainelPendencias('Pedidos'),
                             if (sincronizador.conflitos > 0)
@@ -339,37 +369,39 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
     final cs = Theme.of(context).colorScheme;
     final pedidos = sincronizador.pendencias.length;
     final precisaConferir =
-        pedidos > 0 || impressoes > 0 || sincronizador.conflitos > 0;
-    final tudoConectado = sincronizador.online &&
+        sincronizador.conflitos > 0 || sincronizador.erro != null;
+    final enviosEmDia = !precisaConferir &&
+        pedidos == 0 &&
+        impressoes == 0 &&
+        sincronizador.online &&
         sincronizador.socket.connected &&
         sincronizador.catalogoPronto &&
-        sincronizador.erro == null &&
+        !sincronizador.aguardandoRespostaServidor &&
         !_ocupado;
+    final titulo = switch ((precisaConferir, pedidos, impressoes)) {
+      (true, _, _) => 'Há pendências para conferir',
+      (_, > 0, _) => 'Pedidos aguardando confirmação',
+      (_, _, > 0) => 'Impressões pendentes',
+      _ => enviosEmDia ? 'Envios em dia' : 'Acompanhe os envios',
+    };
     return CartaoPainelPendencias(
         child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           IconePainelPendencias(
-              icone: precisaConferir
+              icone: precisaConferir || impressoes > 0
                   ? Icons.receipt_long_outlined
-                  : tudoConectado
+                  : enviosEmDia
                       ? Icons.cloud_done_outlined
                       : Icons.sync,
-              cor: precisaConferir || !tudoConectado
-                  ? cs.primary
-                  : VisualAtendimento.verde(context)),
+              cor: enviosEmDia ? VisualAtendimento.verde(context) : cs.primary),
           const SizedBox(width: 12),
           Expanded(
               child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                  precisaConferir
-                      ? 'Há pendências para conferir'
-                      : tudoConectado
-                          ? 'Envios em dia'
-                          : 'Acompanhe os envios',
+              Text(titulo,
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
@@ -453,16 +485,21 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _estado(context,
-              icone: sincronizador.online
-                  ? Icons.cloud_done_outlined
-                  : Icons.cloud_off_outlined,
+              icone: sincronizador.aguardandoRespostaServidor
+                  ? Icons.sync
+                  : sincronizador.online
+                      ? Icons.cloud_done_outlined
+                      : Icons.cloud_off_outlined,
               titulo: 'Servidor de dados',
-              subtitulo: sincronizador.online
-                  ? (sincronizador.sincronizando
-                      ? 'Atualizando dados'
-                      : 'Conectado')
-                  : 'Sem conexão',
-              cor: sincronizador.online
+              subtitulo: sincronizador.aguardandoRespostaServidor
+                  ? 'Aguardando nova tentativa'
+                  : sincronizador.online
+                      ? (sincronizador.sincronizando
+                          ? 'Atualizando dados'
+                          : 'Conectado')
+                      : 'Sem conexão',
+              cor: sincronizador.online &&
+                      !sincronizador.aguardandoRespostaServidor
                   ? VisualAtendimento.verde(context)
                   : corAtencaoPendencias(context)),
           const Divider(height: 26),
@@ -602,7 +639,7 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(op['erro'].toString(),
-                      style: TextStyle(color: cs.error)),
+                      style: TextStyle(color: corAtencaoPendencias(context))),
                 ),
               if (definitivo)
                 const Padding(

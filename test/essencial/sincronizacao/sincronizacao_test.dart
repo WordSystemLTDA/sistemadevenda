@@ -879,6 +879,118 @@ void main() {
     expect(sync.sincronizando, isFalse);
   });
 
+  testWidgets('nuvem diferencia oscilação do servidor de acesso recusado',
+      (tester) async {
+    Sincronizador.instancia = sync;
+    conectado = true;
+    socket.connected = true;
+    int? statusConsulta;
+    api.cliente.interceptors.insert(0,
+        InterceptorsWrapper(onRequest: (opcoes, handler) {
+      if (CacheConsultas.caminho(opcoes) != 'sincronizacao/estado.php' ||
+          statusConsulta == null) {
+        return handler.next(opcoes);
+      }
+      handler.reject(DioException.badResponse(
+        statusCode: statusConsulta,
+        requestOptions: opcoes,
+        response: Response(requestOptions: opcoes, statusCode: statusConsulta),
+      ));
+    }));
+    await tester.runAsync(() async {
+      await sync.sincronizar();
+      await sync.aguardarPreparacaoOffline();
+    });
+    final navigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navigatorKey,
+      home: Scaffold(
+        appBar: AppBar(actions: [
+          EstadoSincronizacao(navigatorKey: navigatorKey, flutuante: true),
+        ]),
+      ),
+    ));
+    expect(find.byTooltip('Pedidos sincronizados'), findsOneWidget);
+
+    for (final status in [429, 500]) {
+      statusConsulta = status;
+      await tester.runAsync(sync.sincronizar);
+      await tester.pump();
+      expect(find.byIcon(Icons.error_outline), findsNothing);
+      expect(find.byTooltip('Tentando sincronizar novamente'), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip('Tentando sincronizar novamente'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(
+            'Servidor temporariamente indisponível. O app vai tentar atualizar novamente.'),
+        findsOneWidget);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+
+    statusConsulta = 403;
+    await tester.runAsync(sync.sincronizar);
+    await tester.pump();
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.byTooltip('Verificar sincronização'), findsOneWidget);
+
+    statusConsulta = null;
+    await tester.runAsync(sync.sincronizar);
+    await tester.pump();
+    expect(find.byTooltip('Pedidos sincronizados'), findsOneWidget);
+  });
+
+  testWidgets('pedido aguardando nova tentativa não exibe erro na nuvem',
+      (tester) async {
+    Sincronizador.instancia = sync;
+    conectado = true;
+    socket.connected = true;
+    int? statusEnvio = 500;
+    api.cliente.interceptors.insert(0,
+        InterceptorsWrapper(onRequest: (opcoes, handler) {
+      if (statusEnvio == null ||
+          CacheConsultas.caminho(opcoes) != 'sincronizacao/operacao.php') {
+        return handler.next(opcoes);
+      }
+      handler.reject(DioException.badResponse(
+        statusCode: statusEnvio,
+        requestOptions: opcoes,
+        response: Response(requestOptions: opcoes, statusCode: statusEnvio),
+      ));
+    }));
+    await tester.runAsync(() async {
+      await sync.sincronizar();
+      await sync.aguardarPreparacaoOffline();
+      await guardar();
+    });
+    final id = sync.pendencias.single['id'];
+    expect(sync.pendencias.single['estado'], 'pendente');
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(body: EstadoSincronizacao(flutuante: true))));
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+    expect(find.byTooltip('Tentando enviar novamente'), findsOneWidget);
+
+    statusEnvio = 403;
+    await tester.runAsync(sync.tentarNovamente);
+    await tester.pump();
+    expect(find.byTooltip('Verificar sincronização'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+
+    statusEnvio = null;
+    await tester.runAsync(sync.tentarNovamente);
+    await tester.pump();
+    expect(aplicados, {id});
+    expect(sync.pendencias, isEmpty);
+    expect(find.byTooltip('Tentando enviar novamente'), findsNothing);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+
+    conflito = true;
+    await tester.runAsync(guardar);
+    await tester.pump();
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.byTooltip('1 pedido para conferir'), findsOneWidget);
+  });
+
   test('trocar conta nao mostra horario da sincronizacao anterior', () async {
     sync.ultimaAtualizacao = DateTime(2026, 9, 12);
     usuario.setUsuario(UsuarioModelo(id: '2', empresa: '33'));

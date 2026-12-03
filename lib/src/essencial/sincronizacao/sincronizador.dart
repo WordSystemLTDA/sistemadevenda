@@ -39,9 +39,10 @@ import 'pedidos_compartilhados.dart';
 class Sincronizador extends ChangeNotifier {
   static Sincronizador? instancia;
   static const _falhaEnvio =
-      'Nao foi possivel enviar os pedidos. Verifique o servidor.';
+      'Não foi possível enviar os pedidos. Verifique o servidor.';
   static const _envioPendente =
       'O envio ficou pendente. Os pedidos continuam salvos.';
+  static const _acessoNaoAutorizado = 'Acesso não autorizado. Entre novamente.';
   final DioCliente api;
   final UsuarioProvedor usuario;
   final Server socket;
@@ -68,7 +69,10 @@ class Sincronizador extends ChangeNotifier {
   String servidor = '';
   String destino = '';
   String? _escopoImpressaoOnline;
-  String? erro;
+  String? _erroDaConsulta;
+  String? _erroDeEnvio;
+  String? _erroDeLeituraLocal;
+  bool _aguardandoRespostaServidor = false;
   bool online = false;
   bool catalogoPronto = false;
   bool _descartado = false;
@@ -95,6 +99,8 @@ class Sincronizador extends ChangeNotifier {
 
   bool get sincronizando =>
       _emAndamento != null || _enviando != null || _retentativaManual != null;
+  String? get erro => _erroDeLeituraLocal ?? _erroDaConsulta ?? _erroDeEnvio;
+  bool get aguardandoRespostaServidor => _aguardandoRespostaServidor;
   int get conflitos =>
       _rascunhosParaConferir +
       pendencias.where((e) => e['estado'] == 'conflito').length;
@@ -165,7 +171,7 @@ class Sincronizador extends ChangeNotifier {
     pendencias = [];
     _rascunhosParaConferir = 0;
     online = false;
-    erro = null;
+    _limparAvisos();
     _proximaConsultaEstado = null;
     _consultaEstadoAdiada?.cancel();
     _consultaEstadoAdiada = null;
@@ -199,6 +205,13 @@ class Sincronizador extends ChangeNotifier {
     }
   }
 
+  void _limparAvisos() {
+    _erroDaConsulta = null;
+    _erroDeEnvio = null;
+    _erroDeLeituraLocal = null;
+    _aguardandoRespostaServidor = false;
+  }
+
   bool _socketConectado = false;
   void _socketMudou() {
     _configurarCompartilhamento();
@@ -214,7 +227,7 @@ class Sincronizador extends ChangeNotifier {
   Future<void> retomarEnvios() =>
       _retomandoEnvios ??= _retomarEnvios().catchError((Object falha) {
         if (!_descartado) {
-          erro = _envioPendente;
+          _erroDeEnvio = _envioPendente;
           _notificar();
         }
       }).whenComplete(() => _retomandoEnvios = null);
@@ -309,6 +322,7 @@ class Sincronizador extends ChangeNotifier {
       return;
     }
     escopo = novo;
+    _limparAvisos();
     _proximaPreparacao = null;
     _falhasPreparacao = 0;
     ultimaAtualizacao = null;
@@ -951,23 +965,27 @@ class Sincronizador extends ChangeNotifier {
     try {
       do {
         _envioSolicitado = false;
+        var alvo = escopo;
         try {
           await configurar();
-          if (escopo.isNotEmpty) {
-            final alvo = escopo;
+          alvo = escopo;
+          if (alvo.isNotEmpty) {
             final url = servidor;
             await _operacaoExclusiva(() => ExecucaoSegundoPlano.executar(
                 () => _enviarPendentes(alvo, url)));
           }
         } on DioException catch (e) {
+          if (alvo != escopo || _descartado) continue;
           if (CacheConsultas.falhaDeConexao(e)) {
             online = false;
             _pedidosRede.apiIndisponivel = true;
-          } else {
-            erro = _falhaEnvio;
+          } else if (!_respostaTemporaria(e)) {
+            _erroDeEnvio =
+                _acessoRecusado(e) ? _acessoNaoAutorizado : _falhaEnvio;
           }
         } catch (_) {
-          erro = _envioPendente;
+          if (alvo != escopo || _descartado) continue;
+          _erroDeEnvio = _envioPendente;
         }
       } while (_envioSolicitado && !_descartado);
     } finally {
@@ -986,6 +1004,12 @@ class Sincronizador extends ChangeNotifier {
       }
     }
   }
+
+  static bool _respostaTemporaria(DioException erro) =>
+      const {429, 500}.contains(erro.response?.statusCode);
+
+  static bool _acessoRecusado(DioException erro) =>
+      const {401, 403}.contains(erro.response?.statusCode);
 
   Future<void> _sincronizar() async {
     String? alvo;
@@ -1013,7 +1037,8 @@ class Sincronizador extends ChangeNotifier {
       }
       online = true;
       _pedidosRede.apiIndisponivel = false;
-      erro = null;
+      _erroDaConsulta = null;
+      _aguardandoRespostaServidor = false;
       _registrarSucessoConsultaEstado();
       api.cache?.confirmarConexao();
       final estadoAtual = jsonEncode(estado.data);
@@ -1046,13 +1071,14 @@ class Sincronizador extends ChangeNotifier {
     } on DioException catch (e) {
       if (alvo != escopo) return;
       _registrarFalhaConsultaEstado();
+      _aguardandoRespostaServidor = _respostaTemporaria(e);
       if (CacheConsultas.falhaDeConexao(e)) {
         online = false;
         _pedidosRede.apiIndisponivel = true;
-      } else {
-        erro = e.response?.statusCode == 401 || e.response?.statusCode == 403
-            ? 'Acesso nao autorizado. Entre novamente.'
-            : 'Nao foi possivel sincronizar. Verifique a atualizacao do servidor.';
+      } else if (!_aguardandoRespostaServidor) {
+        _erroDaConsulta = _acessoRecusado(e)
+            ? _acessoNaoAutorizado
+            : 'Não foi possível sincronizar. Verifique a atualização do servidor.';
       }
     } catch (e, pilha) {
       if (alvo != null && alvo != escopo) return;
@@ -1062,9 +1088,10 @@ class Sincronizador extends ChangeNotifier {
           pilha: pilha,
           dados: {'escopo': alvo});
       _registrarFalhaConsultaEstado();
-      erro = e is StateError
+      _aguardandoRespostaServidor = false;
+      _erroDaConsulta = e is StateError
           ? e.message.toString()
-          : 'Nao foi possivel sincronizar.';
+          : 'Não foi possível sincronizar.';
     } finally {
       await _recarregarPendencias();
       _notificar();
@@ -1272,10 +1299,13 @@ class Sincronizador extends ChangeNotifier {
       if (alvo == escopo && !_descartado) {
         pendencias = itensRede;
         _rascunhosParaConferir = rascunhos.length;
+        _erroDeLeituraLocal = null;
       }
     } catch (_) {
-      erro =
-          'Nao foi possivel acessar os pedidos salvos. Verifique o armazenamento do aparelho.';
+      if (alvo == escopo && !_descartado) {
+        _erroDeLeituraLocal =
+            'Não foi possível acessar os pedidos salvos. Verifique o armazenamento do aparelho.';
+      }
     }
   }
 
@@ -1839,7 +1869,7 @@ class Sincronizador extends ChangeNotifier {
           online = true;
           _pedidosRede.apiIndisponivel = false;
           api.cache?.confirmarConexao();
-          if (erro == _falhaEnvio || erro == _envioPendente) erro = null;
+          _erroDeEnvio = null;
         }
       }
       if (alvo != escopo || usuario.usuario == null) return;
@@ -1910,6 +1940,7 @@ class Sincronizador extends ChangeNotifier {
     // Preparos antigos ja persistidos no PC nao atrasam o POST de uma venda
     // nova. Sua etapa segue protegida pelo retrato LAN ate a reconciliacao.
     await _reconciliarPreparosDelivery(alvo, url);
+    if (fila.isEmpty && alvo == escopo && !_descartado) _erroDeEnvio = null;
   }
 
   Map<String, dynamic> _normalizarDadosOperacao(Map<String, dynamic> dados) {
