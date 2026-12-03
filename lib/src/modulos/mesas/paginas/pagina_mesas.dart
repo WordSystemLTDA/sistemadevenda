@@ -6,14 +6,10 @@ import 'package:app/src/modulos/voz/abertura_falada.dart';
 import 'package:app/src/modulos/voz/botao_abertura_voz.dart';
 import 'package:app/src/modulos/voz/configuracao_voz.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
-import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
-import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
 import 'package:app/src/essencial/widgets/atalhos_pendencias_impressao.dart';
 import 'package:app/src/essencial/widgets/qrcode_scanner_com_overlay.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
-import 'package:app/src/modulos/cardapio/paginas/pagina_detalhes_pedidos.dart';
-import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
-import 'package:app/src/modulos/comandas/paginas/pagina_comanda_desocupada.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/leitor_tag_atendimento.dart';
 import 'package:app/src/modulos/comandas/paginas/widgets/modal_digitar_codigo.dart';
 import 'package:app/src/modulos/mesas/paginas/pagina_lista_mesas.dart';
 import 'package:app/src/modulos/mesas/paginas/widgets/card_mesa_ocupada.dart';
@@ -21,9 +17,7 @@ import 'package:app/src/modulos/mesas/provedores/provedor_mesas.dart';
 import 'package:app/src/modulos/transferencias/transferencia_atendimento.dart';
 import 'package:flutter/material.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_modular/flutter_modular.dart';
-import 'package:flutter_nfc_kit/flutter_nfc_kit.dart';
 
 class PaginaMesas extends StatefulWidget {
   const PaginaMesas({super.key});
@@ -33,16 +27,12 @@ class PaginaMesas extends StatefulWidget {
 }
 
 class _PaginaMesasState extends State<PaginaMesas> {
-  ServicoConfigBigchef servicoConfigBigchef =
-      Modular.get<ServicoConfigBigchef>();
   UsuarioProvedor usuarioProvedor = Modular.get<UsuarioProvedor>();
   TextEditingController pesquisaController = TextEditingController();
 
   final ProvedorMesas provedor = Modular.get<ProvedorMesas>();
   bool isLoading = true;
-  bool nfcDisponivel = true;
   bool _vozDisponivel = false;
-  ModeloConfigBigchef? configBigchef;
 
   late final MonitorAtualizacaoTela _monitorAtualizacao;
 
@@ -57,7 +47,6 @@ class _PaginaMesasState extends State<PaginaMesas> {
           ModalRoute.of(context)?.isCurrent != false,
     );
     listarMesas();
-    _carregarConfiguracao();
     unawaited(_carregarDisponibilidadeVoz());
   }
 
@@ -94,136 +83,6 @@ class _PaginaMesasState extends State<PaginaMesas> {
       ));
   }
 
-  Future<void> _carregarConfiguracao() async {
-    try {
-      final config = await servicoConfigBigchef.listar();
-      final disponivel = config?.autenticarcomtag == 'Sim' &&
-          await FlutterNfcKit.nfcAvailability == NFCAvailability.available;
-      if (!mounted) return;
-      setState(() {
-        configBigchef = config;
-        nfcDisponivel = disponivel;
-      });
-      if (disponivel && ModalRoute.of(context)?.isCurrent == true) await nfc();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => nfcDisponivel = false);
-    }
-  }
-
-  Future<void> nfc() async {
-    FlutterNfcKit.finish();
-
-    try {
-      var tag = await FlutterNfcKit.poll(
-        timeout: const Duration(seconds: 10),
-        iosMultipleTagMessage: "Multiplas TAGS Encontradas!",
-        iosAlertMessage: "Escaneie a sua TAG",
-        readIso14443A: true,
-      );
-
-      if (tag.type == NFCTagType.mifare_ultralight) {
-        var ndef = await FlutterNfcKit.readNDEFRecords();
-
-        var payload = ndef.first.toString();
-        var dataText = payload.indexOf('text=');
-        var codigo = payload.substring(dataText + 5);
-
-        final ServicoCardapio servicoCardapio = Modular.get<ServicoCardapio>();
-
-        await servicoCardapio
-            .listarIdCodigoQrcode(TipoCardapio.mesa, codigo)
-            .then((value) {
-          if (value.sucesso == false) {
-            FlutterNfcKit.finish(iosErrorMessage: 'Essa mesa não existe.');
-            return;
-          } else {
-            FlutterNfcKit.finish();
-          }
-
-          if (value.ocupado == true) {
-            if (usuarioProvedor.usuario?.configuracoes?.modaladdmesa == '1') {
-              if (mounted) {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => PaginaDetalhesPedido(
-                      idComandaPedido: value.idComandaPedido,
-                      idMesa: value.id,
-                      tipo: TipoCardapio.mesa,
-                    ),
-                  ),
-                );
-              }
-            } else if (usuarioProvedor.usuario?.configuracoes?.modaladdmesa ==
-                '2') {
-              if (mounted) {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => PaginaDetalhesPedido(
-                      idComandaPedido: value.idComandaPedido,
-                      idMesa: value.id,
-                      tipo: TipoCardapio.mesa,
-                      abrirModalFecharDireto: true,
-                    ),
-                  ),
-                );
-              }
-            } else if (usuarioProvedor.usuario?.configuracoes?.modaladdmesa ==
-                '3') {
-              if (value.fechamento == true) {
-                if (mounted) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => PaginaDetalhesPedido(
-                        idComandaPedido: value.idComandaPedido,
-                        idMesa: value.id,
-                        tipo: TipoCardapio.mesa,
-                      ),
-                    ),
-                  );
-                }
-                return;
-              }
-
-              if (mounted) {
-                Navigator.push(context, MaterialPageRoute(
-                  builder: (context) {
-                    return PaginaCardapio(
-                      nomeAtendimento: value.nome,
-                      tipo: TipoCardapio.mesa,
-                      idComanda: '0',
-                      idMesa: value.id,
-                      idCliente: value.idCliente,
-                      id: value.idComandaPedido,
-                    );
-                  },
-                ));
-              }
-            }
-          } else {
-            if (mounted) {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => PaginaComandaDesocupada(
-                    id: value.id,
-                    nome: value.nome,
-                    tipo: TipoCardapio.mesa,
-                  ),
-                ),
-              );
-            }
-          }
-        });
-      } else {
-        FlutterNfcKit.finish(
-            iosErrorMessage: 'Tipo de TAG não reconhecido: ${tag.type.name}');
-        return;
-      }
-    } on PlatformException catch (e) {
-      FlutterNfcKit.finish(iosErrorMessage: e.details);
-    }
-  }
-
   @override
   void dispose() {
     _monitorAtualizacao.dispose();
@@ -252,7 +111,12 @@ class _PaginaMesasState extends State<PaginaMesas> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LeitorTagAtendimento(
+        tipo: TipoCardapio.mesa,
+        builder: _construirPagina,
+      );
+
+  Widget _construirPagina(BuildContext context, VoidCallback? lerTag) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final corFundo = VisualAtendimento.fundo(context);
 
@@ -344,10 +208,7 @@ class _PaginaMesasState extends State<PaginaMesas> {
                       },
                     ));
                   },
-                  onNfc:
-                      configBigchef?.autenticarcomtag == 'Sim' && nfcDisponivel
-                          ? () async => await nfc()
-                          : null,
+                  onNfc: lerTag,
                 ),
                 _BarraAbas(
                   total: _totalGeral(),

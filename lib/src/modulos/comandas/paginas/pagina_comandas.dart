@@ -6,14 +6,10 @@ import 'package:app/src/modulos/voz/abertura_falada.dart';
 import 'package:app/src/modulos/voz/botao_abertura_voz.dart';
 import 'package:app/src/modulos/voz/configuracao_voz.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
-import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
-import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
 import 'package:app/src/essencial/widgets/atalhos_pendencias_impressao.dart';
 import 'package:app/src/essencial/widgets/qrcode_scanner_com_overlay.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
-import 'package:app/src/modulos/cardapio/paginas/pagina_detalhes_pedidos.dart';
-import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
-import 'package:app/src/modulos/comandas/paginas/pagina_comanda_desocupada.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/leitor_tag_atendimento.dart';
 import 'package:app/src/modulos/comandas/paginas/todas_comandas.dart';
 import 'package:app/src/modulos/comandas/paginas/widgets/card_comanda.dart';
 import 'package:app/src/modulos/comandas/paginas/widgets/modal_digitar_codigo.dart';
@@ -21,9 +17,7 @@ import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
 import 'package:app/src/modulos/transferencias/transferencia_atendimento.dart';
 import 'package:flutter/material.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_modular/flutter_modular.dart';
-import 'package:flutter_nfc_kit/flutter_nfc_kit.dart';
 
 class PaginaComandas extends StatefulWidget {
   const PaginaComandas({super.key});
@@ -33,16 +27,12 @@ class PaginaComandas extends StatefulWidget {
 }
 
 class _PaginaComandasState extends State<PaginaComandas> {
-  ServicoConfigBigchef servicoConfigBigchef =
-      Modular.get<ServicoConfigBigchef>();
   UsuarioProvedor usuarioProvedor = Modular.get<UsuarioProvedor>();
   TextEditingController pesquisaController = TextEditingController();
 
   final ProvedorComanda provedor = Modular.get<ProvedorComanda>();
   bool isLoading = true;
-  bool nfcDisponivel = true;
   bool _vozDisponivel = false;
-  ModeloConfigBigchef? configBigchef;
 
   late final MonitorAtualizacaoTela _monitorAtualizacao;
 
@@ -57,7 +47,6 @@ class _PaginaComandasState extends State<PaginaComandas> {
           ModalRoute.of(context)?.isCurrent != false,
     );
     listarComandas();
-    _carregarConfiguracao();
     unawaited(_carregarDisponibilidadeVoz());
   }
 
@@ -94,144 +83,6 @@ class _PaginaComandasState extends State<PaginaComandas> {
       ));
   }
 
-  Future<void> _carregarConfiguracao() async {
-    try {
-      final config = await servicoConfigBigchef.listar();
-      final disponivel = config?.autenticarcomtag == 'Sim' &&
-          await FlutterNfcKit.nfcAvailability == NFCAvailability.available;
-      if (!mounted) return;
-      setState(() {
-        configBigchef = config;
-        nfcDisponivel = disponivel;
-      });
-      if (disponivel && ModalRoute.of(context)?.isCurrent == true) await nfc();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => nfcDisponivel = false);
-    }
-  }
-
-  Future<void> nfc() async {
-    FlutterNfcKit.finish();
-
-    try {
-      var tag = await FlutterNfcKit.poll(
-        timeout: const Duration(seconds: 10),
-        iosMultipleTagMessage: "Multiplas TAGS Encontradas!",
-        iosAlertMessage: "Escaneie a sua TAG",
-        readIso14443A: true,
-      );
-
-      if (tag.type == NFCTagType.mifare_ultralight) {
-        var ndef = await FlutterNfcKit.readNDEFRecords();
-        if (ndef.isEmpty) {
-          FlutterNfcKit.finish(
-              iosErrorMessage: 'Essa TAG não tem código Registrado.');
-          return;
-        }
-
-        var payload = ndef.first.toString();
-        var dataText = payload.indexOf('text=');
-        var codigo = payload.substring(dataText + 5);
-
-        final ServicoCardapio servicoCardapio = Modular.get<ServicoCardapio>();
-
-        await servicoCardapio
-            .listarIdCodigoQrcode(TipoCardapio.comanda, codigo)
-            .then((value) {
-          if (value.sucesso == false) {
-            FlutterNfcKit.finish(iosErrorMessage: 'Essa comanda não existe.');
-            return;
-          } else {
-            FlutterNfcKit.finish();
-          }
-
-          if (value.ocupado == true) {
-            if (usuarioProvedor.usuario?.configuracoes?.modaladdcomanda ==
-                '1') {
-              if (mounted) {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => PaginaDetalhesPedido(
-                      idComandaPedido: value.idComandaPedido,
-                      idComanda: value.id,
-                      tipo: TipoCardapio.comanda,
-                    ),
-                  ),
-                );
-              }
-            } else if (usuarioProvedor
-                    .usuario?.configuracoes?.modaladdcomanda ==
-                '2') {
-              if (mounted) {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => PaginaDetalhesPedido(
-                      idComandaPedido: value.idComandaPedido,
-                      idComanda: value.id,
-                      tipo: TipoCardapio.comanda,
-                      abrirModalFecharDireto: true,
-                    ),
-                  ),
-                );
-              }
-            } else if (usuarioProvedor
-                    .usuario?.configuracoes?.modaladdcomanda ==
-                '3') {
-              if (value.fechamento == true) {
-                if (mounted) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (context) => PaginaDetalhesPedido(
-                        idComandaPedido: value.idComandaPedido,
-                        idComanda: value.id,
-                        tipo: TipoCardapio.comanda,
-                      ),
-                    ),
-                  );
-                }
-                return;
-              }
-
-              if (mounted) {
-                Navigator.push(context, MaterialPageRoute(
-                  builder: (context) {
-                    return PaginaCardapio(
-                      nomeAtendimento: value.nome,
-                      tipo: TipoCardapio.comanda,
-                      idComanda: value.id,
-                      idMesa: '0',
-                      idCliente: value.idCliente,
-                      id: value.idComandaPedido,
-                    );
-                  },
-                ));
-              }
-            }
-          } else {
-            if (mounted) {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => PaginaComandaDesocupada(
-                    id: value.id,
-                    nome: value.nome,
-                    tipo: TipoCardapio.comanda,
-                  ),
-                ),
-              );
-            }
-          }
-        });
-      } else {
-        FlutterNfcKit.finish(
-            iosErrorMessage: 'Tipo de TAG não reconhecido: ${tag.type.name}');
-        return;
-      }
-    } on PlatformException catch (e) {
-      FlutterNfcKit.finish(iosErrorMessage: e.details);
-    }
-  }
-
   @override
   void dispose() {
     _monitorAtualizacao.dispose();
@@ -263,7 +114,12 @@ class _PaginaComandasState extends State<PaginaComandas> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LeitorTagAtendimento(
+        tipo: TipoCardapio.comanda,
+        builder: _construirPagina,
+      );
+
+  Widget _construirPagina(BuildContext context, VoidCallback? lerTag) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final corFundo = VisualAtendimento.fundo(context);
 
@@ -355,10 +211,7 @@ class _PaginaComandasState extends State<PaginaComandas> {
                       },
                     ));
                   },
-                  onNfc:
-                      configBigchef?.autenticarcomtag == 'Sim' && nfcDisponivel
-                          ? () async => await nfc()
-                          : null,
+                  onNfc: lerTag,
                 ),
                 _BarraAbas(
                   total: _totalGeral(),

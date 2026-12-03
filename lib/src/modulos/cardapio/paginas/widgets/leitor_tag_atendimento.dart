@@ -1,0 +1,309 @@
+import 'dart:async';
+
+import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
+import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
+import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
+import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/cardapio/paginas/pagina_detalhes_pedidos.dart';
+import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
+import 'package:app/src/modulos/comandas/paginas/pagina_comanda_desocupada.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_modular/flutter_modular.dart';
+import 'package:flutter_nfc_kit/flutter_nfc_kit.dart';
+// ignore: depend_on_referenced_packages
+import 'package:ndef/ndef.dart' as ndef;
+
+/// Ativa o leitor somente enquanto a lista de atendimento está visível.
+class LeitorTagAtendimento extends StatefulWidget {
+  const LeitorTagAtendimento({
+    super.key,
+    required this.tipo,
+    required this.builder,
+  });
+
+  final TipoCardapio tipo;
+  final Widget Function(BuildContext context, VoidCallback? lerTag) builder;
+
+  @override
+  State<LeitorTagAtendimento> createState() => _LeitorTagAtendimentoState();
+}
+
+class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
+    with WidgetsBindingObserver {
+  static const _canalAndroid =
+      MethodChannel('br.com.bigchefgarcom/nfc_atendimento');
+  static const _intervalo = Duration(milliseconds: 400);
+  final _usuarios = Modular.get<UsuarioProvedor>();
+  late final UsuarioModelo? _conta;
+  ModalRoute<dynamic>? _rota;
+  bool _visivel = false;
+  bool _disponivel = false;
+  bool _lendo = false;
+  bool _processando = false;
+  bool _pausado = false;
+  int _revisao = 0;
+  Timer? _inicio;
+  Completer<void>? _retornoAoApp;
+  Future<void>? _encerramento;
+  String? _ultimaTag;
+  DateTime? _ultimaLeitura;
+
+  bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
+  AppLifecycleState? get _estadoApp => WidgetsBinding.instance.lifecycleState;
+  bool get _appAtivo =>
+      _estadoApp == null || _estadoApp == AppLifecycleState.resumed;
+  bool get _podeLer =>
+      mounted &&
+      _visivel &&
+      _rota?.isCurrent == true &&
+      _conta != null &&
+      identical(_conta, _usuarios.usuario) &&
+      _disponivel &&
+      !_pausado;
+
+  @override
+  void initState() {
+    super.initState();
+    // Captura a conta antes da consulta para descartar respostas de outra sessão.
+    _conta = _usuarios.usuario;
+    WidgetsBinding.instance.addObserver(this);
+    _usuarios.addListener(_conferirConta);
+    unawaited(_configurar());
+  }
+
+  Future<void> _configurar() async {
+    if (_conta == null) return;
+    try {
+      final config = await Modular.get<ServicoConfigBigchef>().listar();
+      if (!mounted ||
+          kIsWeb ||
+          (!_ios && defaultTargetPlatform != TargetPlatform.android) ||
+          config?.autenticarcomtag != 'Sim') {
+        return;
+      }
+      final disponivel =
+          await FlutterNfcKit.nfcAvailability == NFCAvailability.available;
+      if (!mounted || !identical(_conta, _usuarios.usuario)) return;
+      setState(() => _disponivel = disponivel);
+      _agendar();
+    } catch (_) {
+      // Busca, QR Code e digitação de código continuam disponíveis.
+    }
+  }
+
+  void _conferirConta() {
+    if (!identical(_conta, _usuarios.usuario)) _interromper();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Também acompanha diálogos, o QR Code e páginas abertas pelo Navigator.
+    // Compatível com o SDK mínimo usado pelo aplicativo.
+    // ignore: deprecated_member_use
+    final tickerAtivo = TickerMode.of(context);
+    final ativa = ModalRoute.isCurrentOf(context) == true && tickerAtivo;
+    _rota = ModalRoute.of(context);
+    if (_visivel == ativa) return;
+    _visivel = ativa;
+    if (ativa) {
+      _agendar();
+    } else {
+      _interromper();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _liberarRetornoAoApp();
+      _agendar();
+    } else if (!_ios || state != AppLifecycleState.inactive) {
+      _interromper();
+    }
+  }
+
+  void _liberarRetornoAoApp() {
+    _retornoAoApp?.complete();
+    _retornoAoApp = null;
+  }
+
+  void _interromper() {
+    _revisao++;
+    _inicio?.cancel();
+    _inicio = null;
+    _liberarRetornoAoApp();
+    if (_lendo) unawaited(_encerrar());
+  }
+
+  void _agendar({Duration atraso = Duration.zero}) {
+    if (!_podeLer || !_appAtivo || _processando || _inicio != null) return;
+    _inicio = Timer(atraso, () {
+      _inicio = null;
+      if (_podeLer && _appAtivo && !_processando) unawaited(_ler());
+    });
+  }
+
+  void _ativar() {
+    _pausado = false;
+    _agendar();
+  }
+
+  Future<String?> _codigoDaTag() async {
+    if (!_ios) return _canalAndroid.invokeMethod<String>('ler');
+    final tag = await FlutterNfcKit.poll(
+      iosMultipleTagMessage: 'Aproxime apenas uma tag.',
+      iosAlertMessage: 'Aproxime a tag do atendimento.',
+    );
+    if (tag.ndefAvailable != true) {
+      throw const FormatException('Tag sem código de atendimento.');
+    }
+    final dados = await FlutterNfcKit.readNDEFRecords();
+    return dados.whereType<ndef.TextRecord>().firstOrNull?.text;
+  }
+
+  Future<void> _encerrar() => _encerramento ??= _encerrarLeitor();
+
+  Future<void> _encerrarLeitor() async {
+    try {
+      if (_ios) {
+        await FlutterNfcKit.finish();
+      } else {
+        await _canalAndroid.invokeMethod<void>('cancelar');
+      }
+    } on PlatformException {
+      // A sessão também pode ter sido encerrada pelo sistema.
+    } on MissingPluginException {
+      // Instaladores antigos podem não ter o leitor Android da lista.
+    } finally {
+      _lendo = false;
+      _encerramento = null;
+    }
+  }
+
+  bool _valida(int revisao) => _podeLer && revisao == _revisao;
+
+  Future<void> _ler() async {
+    _processando = true;
+    final revisao = _revisao;
+    try {
+      _lendo = true;
+      String? codigo;
+      try {
+        codigo = (await _codigoDaTag())?.trim();
+      } finally {
+        if (_lendo) await _encerrar();
+      }
+      if (!_valida(revisao)) return;
+      if (codigo == null) {
+        if (!_ios) return;
+        throw const FormatException('Tag sem código de atendimento.');
+      }
+      if (codigo.isEmpty) {
+        throw const FormatException('Tag sem código de atendimento.');
+      }
+
+      final agora = DateTime.now();
+      if (codigo == _ultimaTag &&
+          agora.difference(_ultimaLeitura!) < const Duration(seconds: 1)) {
+        return;
+      }
+      _ultimaTag = codigo;
+      _ultimaLeitura = agora;
+      await _abrirAtendimento(codigo, revisao);
+    } on PlatformException catch (erro) {
+      if (!_valida(revisao)) return;
+      if (_ios || erro.code != 'tag_invalida') _pausado = true;
+      if (!const {'406', '408', '409'}.contains(erro.code)) {
+        _mensagem(erro.code == 'tag_invalida'
+            ? 'Tag sem código de atendimento.'
+            : 'Leitura da tag interrompida. Toque no botão NFC para retomar.');
+      }
+    } on FormatException catch (erro) {
+      if (!_valida(revisao)) return;
+      if (_ios) _pausado = true;
+      _mensagem(erro.message.toString());
+    } on MissingPluginException {
+      if (_valida(revisao)) _pausado = true;
+    } catch (_) {
+      if (!_valida(revisao)) return;
+      if (_ios) _pausado = true;
+      _mensagem('Não foi possível consultar o atendimento da tag.');
+    } finally {
+      _processando = false;
+      _agendar(atraso: _intervalo);
+    }
+  }
+
+  Future<void> _abrirAtendimento(String codigo, int revisao) async {
+    final tipo = widget.tipo;
+    final dados =
+        await Modular.get<ServicoCardapio>().listarIdCodigoQrcode(tipo, codigo);
+    if (!_valida(revisao)) return;
+    if (!_appAtivo) {
+      // No iPhone a janela do leitor pode estar terminando de desaparecer.
+      await (_retornoAoApp ??= Completer<void>()).future;
+    }
+    if (!mounted || !_valida(revisao) || !_appAtivo) return;
+    if (!dados.sucesso) {
+      if (_ios) _pausado = true;
+      _mensagem(tipo == TipoCardapio.mesa
+          ? 'Nenhuma mesa encontrada para esta tag.'
+          : 'Nenhuma comanda encontrada para esta tag.');
+      return;
+    }
+
+    final mesa = tipo == TipoCardapio.mesa;
+    final preferencias = _conta?.configuracoes;
+    final modo = dados.ocupado
+        ? (mesa ? preferencias?.modaladdmesa : preferencias?.modaladdcomanda)
+        : null;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) {
+        if (!dados.ocupado) {
+          return PaginaComandaDesocupada(
+              id: dados.id, nome: dados.nome, tipo: tipo);
+        }
+        if (dados.fechamento || modo == '1' || modo == '2') {
+          return PaginaDetalhesPedido(
+            idComandaPedido: dados.idComandaPedido,
+            idMesa: mesa ? dados.id : '0',
+            idComanda: mesa ? '0' : dados.id,
+            tipo: tipo,
+            abrirModalFecharDireto: modo == '2',
+          );
+        }
+        return PaginaCardapio(
+          nomeAtendimento: dados.nome,
+          tipo: tipo,
+          idMesa: mesa ? dados.id : '0',
+          idComanda: mesa ? '0' : dados.id,
+          idCliente: dados.idCliente,
+          id: dados.idComandaPedido,
+        );
+      },
+    ));
+    _ultimaLeitura = DateTime.now();
+  }
+
+  void _mensagem(String texto) {
+    if (!mounted || !_visivel || _rota?.isCurrent != true) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(texto)));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _usuarios.removeListener(_conferirConta);
+    _interromper();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _disponivel ? _ativar : null);
+}

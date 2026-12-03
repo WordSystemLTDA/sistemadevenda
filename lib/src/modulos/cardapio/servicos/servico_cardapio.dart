@@ -355,16 +355,23 @@ class ServicoCardapio {
     final idUsuario = usuarioProvedor.usuario!.id;
 
     final response = await dio.cliente.get(
-        'cardapio/listar_id_por_codigo.php?codigoQrcode=$codigoQrcode&empresa=$empresa&id_usuario=$idUsuario&tipo=${tipo.nome}');
+      'cardapio/listar_id_por_codigo.php',
+      queryParameters: {
+        'codigoQrcode': codigoQrcode ?? '',
+        'empresa': empresa,
+        'id_usuario': idUsuario,
+        'tipo': tipo.nome,
+      },
+    );
 
     var jsonData = response.data;
     bool ocupado = jsonData['ocupado'];
     bool sucesso = jsonData['sucesso'];
-    String id = jsonData['id'];
-    String codigo = jsonData['codigo'];
-    String nome = jsonData['nome'];
-    String idComandaPedido = jsonData['idComandaPedido'];
-    String idCliente = jsonData['idCliente'];
+    final id = jsonData['id']?.toString() ?? '0';
+    final codigo = jsonData['codigo']?.toString() ?? '';
+    final nome = jsonData['nome']?.toString() ?? '';
+    final idComandaPedido = jsonData['idComandaPedido']?.toString() ?? '0';
+    final idCliente = jsonData['idCliente']?.toString() ?? '0';
     bool fechamento = jsonData['fechamento'];
 
     if (sucesso &&
