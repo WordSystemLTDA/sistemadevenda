@@ -21,6 +21,22 @@ class AtendimentosLocais {
               limit: 1))
           .firstOrNull;
 
+  Future<List<Map<String, Object?>>> _aberturasAtivas() => banco.db.query(
+        'operacoes',
+        where: "escopo = ? AND acao = 'abertura' "
+            "AND estado NOT IN ('conflito', 'arquivado')",
+        whereArgs: [escopo],
+      );
+
+  Future<String?> idLocalConfirmado(String idServidor) async {
+    for (final abertura in await _aberturasAtivas()) {
+      if (recibo(abertura)['id_comanda_pedido']?.toString() == idServidor) {
+        return abertura['atendimento'] as String;
+      }
+    }
+    return null;
+  }
+
   static Map<String, dynamic> dados(Map<String, Object?> op) =>
       jsonDecode(op['dados'] as String) as Map<String, dynamic>;
 
@@ -178,18 +194,24 @@ class AtendimentosLocais {
     final ocupado = tipo == 'mesa' ? 'mesaOcupada' : 'comandaOcupada';
     final copia =
         List<Map<String, dynamic>>.from(jsonDecode(jsonEncode(grupos)) as List);
-    final aberturas = await banco.db.query('operacoes',
-        where:
-            "escopo = ? AND acao = 'abertura' AND estado NOT IN ('conflito', 'arquivado')",
-        whereArgs: [escopo]);
+    final idsNaLista = {
+      for (final grupo in copia)
+        for (final recurso in grupo[campo] as List? ?? [])
+          recurso['idComandaPedido']?.toString(),
+    };
+    final aberturas = await _aberturasAtivas();
     final estado = jsonDecode(await banco.ler('estado:$escopo') ?? '{}') as Map;
     final projetados = <String>{};
     for (final op in aberturas) {
       final d = dados(op);
-      if (d['tipo'] != tipo) continue;
       final id = d['id_$tipo'];
       final resposta = recibo(op);
       final real = resposta['id_comanda_pedido'];
+      // A mesma conta confirmada pode aparecer na mesa e na comanda vinculada.
+      if (d['tipo'] != tipo &&
+          (real == null || !idsNaLista.contains(real.toString()))) {
+        continue;
+      }
       final localId = op['atendimento'] as String;
       final recebido =
           await banco.ler('recebimento-atendimento:$escopo:$localId');
@@ -209,6 +231,7 @@ class AtendimentosLocais {
         }
         if (encontrado || _encerradaNoServidor(op, estado)) continue;
       }
+      if (d['tipo'] != tipo) continue;
       final detalhe = await this.detalhe(localId);
       if (pesquisa.isNotEmpty &&
           !['nome', 'nomeCliente', 'codigo', 'observacaoDoPedido'].any((c) =>

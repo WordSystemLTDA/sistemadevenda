@@ -351,15 +351,19 @@ class ServicoCardapio {
         String idCliente,
         bool fechamento
       })> listarIdCodigoQrcode(TipoCardapio tipo, String? codigoQrcode) async {
-    final empresa = usuarioProvedor.usuario!.empresa;
-    final idUsuario = usuarioProvedor.usuario!.id;
+    final conta = usuarioProvedor.usuario!;
+    final empresa = conta.empresa;
+    final sync = Sincronizador.instancia;
+    final sincronizador = identical(sync?.api, dio) ? sync : null;
+    await sincronizador?.configurar();
+    final escopo = sincronizador?.escopo ?? '';
 
     final response = await dio.cliente.get(
       'cardapio/listar_id_por_codigo.php',
       queryParameters: {
         'codigoQrcode': codigoQrcode ?? '',
         'empresa': empresa,
-        'id_usuario': idUsuario,
+        'id_usuario': conta.id,
         'tipo': tipo.nome,
       },
     );
@@ -370,12 +374,22 @@ class ServicoCardapio {
     final id = jsonData['id']?.toString() ?? '0';
     final codigo = jsonData['codigo']?.toString() ?? '';
     final nome = jsonData['nome']?.toString() ?? '';
-    final idComandaPedido = jsonData['idComandaPedido']?.toString() ?? '0';
+    final idServidor = jsonData['idComandaPedido']?.toString() ?? '0';
+    var idComandaPedido = idServidor;
     final idCliente = jsonData['idCliente']?.toString() ?? '0';
     bool fechamento = jsonData['fechamento'];
 
     if (sucesso &&
         (tipo == TipoCardapio.comanda || tipo == TipoCardapio.mesa)) {
+      if (ocupado && escopo.isNotEmpty && idServidor != '0') {
+        idComandaPedido = await AtendimentosLocais(sincronizador!.banco, escopo)
+                .idLocalConfirmado(idServidor) ??
+            idServidor;
+      }
+      if (!identical(conta, usuarioProvedor.usuario) ||
+          (sincronizador != null && sincronizador.escopo != escopo)) {
+        throw StateError('A conta mudou durante a consulta do atendimento.');
+      }
       await ArmazenamentoCarrinhos.instancia.sincronizarRecurso(
         empresa: empresa ?? '',
         tipo: tipo.name,
@@ -383,6 +397,7 @@ class ServicoCardapio {
         idAtendimento: idComandaPedido,
         aberto: ocupado,
         bloqueado: fechamento,
+        idServidorDaAbertura: idComandaPedido == idServidor ? null : idServidor,
       );
     }
 

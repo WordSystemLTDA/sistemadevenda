@@ -22,7 +22,6 @@ import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
 import 'package:app/src/modulos/mesas/paginas/pagina_abrir_mesa.dart';
 import 'package:app/src/modulos/mesas/provedores/provedor_mesas.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -267,8 +266,6 @@ void main() {
   for (final tipo in [TipoCardapio.comanda, TipoCardapio.mesa]) {
     testWidgets('NFC Android abre ${tipo.nome} livre e aguarda ao voltar',
         (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       modulo.configBigchef.resposta =
           ModeloConfigBigchef.fromMap({'autenticarcomtag': 'Sim'});
       mensageiro.setMockMethodCallHandler(canalNfc, (_) async => 'available');
@@ -361,12 +358,10 @@ void main() {
       final antes = inicios;
       await tester.pump(const Duration(seconds: 2));
       expect(inicios, antes);
-    });
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
     testWidgets('tag abre o cardápio de ${tipo.nome} e aguarda ao voltar',
         (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       modulo.configBigchef.resposta =
           ModeloConfigBigchef.fromMap({'autenticarcomtag': 'Sim'});
       modulo.dados.ocupadoTag = true;
@@ -399,13 +394,11 @@ void main() {
       expect(inicios, 1);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
-    });
+    }, variant: const TargetPlatformVariant({TargetPlatform.android}));
   }
 
   testWidgets('iPhone aguarda o botão de tag no retorno e após Cancelar',
       (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     modulo.configBigchef.resposta =
         ModeloConfigBigchef.fromMap({'autenticarcomtag': 'Sim'});
     Completer<String>? sessao;
@@ -467,7 +460,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     expect(sessao!.isCompleted, true);
-  });
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
   for (final tipo in [TipoCardapio.mesa, TipoCardapio.comanda]) {
     testWidgets('$tipo transferida nao oferece lancamento ou fechamento',

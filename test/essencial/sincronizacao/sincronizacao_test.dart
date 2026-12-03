@@ -16,6 +16,8 @@ import 'package:app/src/modulos/mesas/servicos/servico_mesas.dart';
 import 'package:app/src/modulos/delivery/servicos/fila_delivery_offline.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
+import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 import 'package:app/src/essencial/sincronizacao/pendencias_sincronizacao.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
@@ -1074,6 +1076,122 @@ void main() {
   });
 
   for (final tipo in ['mesa', 'comanda']) {
+    test('leitura do código de $tipo preserva o carrinho da abertura local',
+        () async {
+      Sincronizador.instancia = sync;
+      final id = await sync.abrirAtendimento(
+        tipo: 'comanda',
+        idMesa: tipo == 'mesa' ? '5' : '0',
+        idComanda: '5',
+      );
+      conectado = true;
+      await sync.enviarPendentes();
+      final armazenamento = ArmazenamentoCarrinhos.instancia;
+      final alvo = ContextoCarrinho(
+          empresa: '32', tipo: tipo, idAtendimento: id, idRecurso: '5');
+      final remoto = ContextoCarrinho(
+          empresa: '32', tipo: tipo, idAtendimento: '201', idRecurso: '5');
+      await armazenamento.alterar(
+          alvo, (itens) => itens.add(produto(id: 'rascunho-local')));
+      await armazenamento.alterar(
+          remoto, (itens) => itens.add(produto(id: 'rascunho-tag')));
+      await armazenamento.alterar(
+          remoto, (itens) => itens.add(produto(id: 'recorrente-tag')),
+          recorrentes: true);
+
+      api.cliente.interceptors.insert(0, InterceptorsWrapper(
+        onRequest: (opcoes, handler) {
+          final rota = CacheConsultas.caminho(opcoes);
+          final campo = tipo == 'mesa' ? 'mesas' : 'comandas';
+          final dados = switch (rota) {
+            'cardapio/listar_id_por_codigo.php' => {
+                'sucesso': true,
+                'ocupado': true,
+                'fechamento': false,
+                'id': 5,
+                'idComandaPedido': 201,
+              },
+            _ when rota == '$campo/listar.php' => [
+                {
+                  'titulo': 'Ocupadas',
+                  campo: [
+                    {
+                      'id': '5',
+                      'codigo': '5',
+                      'nome': '5',
+                      'ativo': 'Sim',
+                      '${tipo}Ocupada': true,
+                      'idComandaPedido': '201'
+                    },
+                  ]
+                },
+              ],
+            _ => null,
+          };
+          if (dados == null) return handler.next(opcoes);
+          handler.resolve(
+              Response(requestOptions: opcoes, statusCode: 200, data: dados));
+        },
+      ));
+      final servico = ServicoCardapio(api, usuario);
+      final tipoCardapio = TipoCardapio.values.byName(tipo);
+      final leitura = await servico.listarIdCodigoQrcode(tipoCardapio, '5');
+
+      final carrinho = ProvedorCarrinho(ServicosItensComanda(api, usuario));
+      addTearDown(carrinho.dispose);
+      await carrinho.selecionarAtendimento(
+          tipo: tipo,
+          idAtendimento: leitura.idComandaPedido,
+          idRecurso: leitura.id);
+      if (tipo == 'mesa') {
+        await ServicoMesas(api, usuario).listar('');
+      } else {
+        await ServicoComandas(api, usuario).listar('');
+      }
+
+      final item = produto(id: 'acai', nome: 'Delícia Tropical II')
+        ..valorVenda = '36.00'
+        ..opcoesPacotesListaFinal = [
+          ModeloOpcoesPacotes(
+              id: 7,
+              titulo: 'Adicionais',
+              obrigatorio: false,
+              dados: [
+                ModeloDadosOpcoesPacotes(
+                    id: 'morango',
+                    nome: 'Morango',
+                    valor: '6.00',
+                    quantidade: 1)
+              ]),
+        ];
+      expect(
+          await carrinho.inserir(
+              item,
+              tipoCardapio.nome,
+              tipo == 'mesa' ? '5' : '0',
+              tipo == 'comanda' ? '5' : '0',
+              item.valorVenda,
+              '',
+              item.id,
+              item.nome,
+              1,
+              '',
+              contextoEsperado: carrinho.contexto),
+          isTrue);
+      expect(leitura.idComandaPedido, id);
+      final itens = await armazenamento.listar(alvo);
+      expect(itens.map((item) => item.id),
+          ['acai', 'rascunho-local', 'rascunho-tag']);
+      expect(itens.first.valorVenda, '36.00');
+      expect(itens.first.opcoesPacotesListaFinal!.single.dados!.single.nome,
+          'Morango');
+      expect(await armazenamento.listar(remoto), isEmpty);
+      final recorrentes = await armazenamento.listar(alvo, recorrentes: true);
+      expect(recorrentes.single.id, 'recorrente-tag');
+      await servico.listarIdCodigoQrcode(tipoCardapio, '5');
+      expect(await armazenamento.listar(alvo), hasLength(3));
+    });
+
     test('servidor antigo ainda permite abertura online de $tipo', () async {
       await banco.gravar('estado:${sync.escopo}', '{}');
       Sincronizador.instancia = sync;

@@ -362,10 +362,22 @@ class ArmazenamentoCarrinhos extends ChangeNotifier {
     required String? idAtendimento,
     required bool aberto,
     bool bloqueado = false,
+    String? idServidorDaAbertura,
   }) =>
       _executar((prefs) async {
         final dados = await _ler(prefs);
-        var mudou = false;
+        var mudou = aberto &&
+            idAtendimento != null &&
+            idServidorDaAbertura != null &&
+            _reunirRascunhosDaAbertura(
+                dados,
+                ContextoCarrinho(
+                  empresa: empresa,
+                  tipo: tipo,
+                  idAtendimento: idAtendimento,
+                  idRecurso: idRecurso,
+                ),
+                idServidorDaAbertura);
         for (final registro in dados.values) {
           if (registro['empresa'] != empresa) continue;
           final mesmoAtendimento = idAtendimento != null &&
@@ -415,6 +427,36 @@ class ArmazenamentoCarrinhos extends ChangeNotifier {
         }
         if (mudou) await _salvar(prefs, dados);
       });
+
+  bool _reunirRascunhosDaAbertura(
+      Map<String, dynamic> dados, ContextoCarrinho local, String idServidor) {
+    final remoto = ContextoCarrinho(
+      empresa: local.empresa,
+      tipo: local.tipo,
+      idAtendimento: idServidor,
+    );
+    if (local.chave == remoto.chave) return false;
+    final origem = dados[remoto.chave] as Map?;
+    final destino = dados[local.chave] as Map? ?? local.toMap();
+    if (origem == null ||
+        origem['encerradoConfirmado'] == true ||
+        destino['encerradoConfirmado'] == true) {
+      return false;
+    }
+    // Versões anteriores podiam gravar rascunhos sob os dois IDs da conta.
+    for (final campo in ['itens', 'recorrentes']) {
+      destino[campo] = [
+        ...?destino[campo] as List?,
+        ...?origem[campo] as List?
+      ];
+    }
+    if (origem['recorrentesImportados'] == true) {
+      destino['recorrentesImportados'] = true;
+    }
+    dados[local.chave] = destino;
+    dados.remove(remoto.chave);
+    return true;
+  }
 
   Future<void> atualizarStatus(
       String empresa, String idAtendimento, String? status) async {
