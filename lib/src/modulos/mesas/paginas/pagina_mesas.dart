@@ -6,9 +6,9 @@ import 'package:app/src/modulos/voz/abertura_falada.dart';
 import 'package:app/src/modulos/voz/botao_abertura_voz.dart';
 import 'package:app/src/modulos/voz/configuracao_voz.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
-import 'package:app/src/essencial/widgets/atalhos_pendencias_impressao.dart';
 import 'package:app/src/essencial/widgets/qrcode_scanner_com_overlay.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/acoes_flutuantes_atendimento.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/leitor_tag_atendimento.dart';
 import 'package:app/src/modulos/comandas/paginas/widgets/modal_digitar_codigo.dart';
 import 'package:app/src/modulos/mesas/paginas/pagina_lista_mesas.dart';
@@ -122,9 +122,11 @@ class _PaginaMesasState extends State<PaginaMesas> {
 
     return Scaffold(
       backgroundColor: corFundo,
-      floatingActionButton:
-          const BotaoFlutuantePendenciasImpressao(tag: 'mesas'),
-      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
+      floatingActionButton: AcoesFlutuantesAtendimento(
+        tagImpressao: 'mesas',
+        lerTag: lerTag,
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       appBar: AppBar(
         title:
             const Text('Mesas', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -208,7 +210,6 @@ class _PaginaMesasState extends State<PaginaMesas> {
                       },
                     ));
                   },
-                  onNfc: lerTag,
                 ),
                 _BarraAbas(
                   total: _totalGeral(),
@@ -333,7 +334,6 @@ class _CabecalhoBusca extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final VoidCallback onAbrirModalCodigo;
   final VoidCallback onAbrirScanner;
-  final VoidCallback? onNfc;
 
   const _CabecalhoBusca({
     required this.pesquisaController,
@@ -342,7 +342,6 @@ class _CabecalhoBusca extends StatelessWidget {
     required this.onChanged,
     required this.onAbrirModalCodigo,
     required this.onAbrirScanner,
-    this.onNfc,
   });
 
   @override
@@ -362,15 +361,6 @@ class _CabecalhoBusca extends StatelessWidget {
             tooltip: 'Digitar código',
             onTap: onAbrirModalCodigo,
           ),
-          if (onNfc != null) ...[
-            const SizedBox(width: 8),
-            _BotaoAcao(
-              icone: Icons.nfc_rounded,
-              cor: const Color(0xFF10B981),
-              tooltip: 'Ler tag NFC',
-              onTap: onNfc!,
-            ),
-          ],
           const SizedBox(width: 8),
           _BotaoAcao(
             icone: Icons.qr_code_scanner_rounded,
@@ -384,7 +374,7 @@ class _CabecalhoBusca extends StatelessWidget {
                 tipo: TipoAberturaVoz.mesa, onAberto: onAbertoPorVoz),
           ],
         ]);
-        if (limites.maxWidth < (onNfc == null ? 360 : 416)) {
+        if (limites.maxWidth < 360) {
           return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

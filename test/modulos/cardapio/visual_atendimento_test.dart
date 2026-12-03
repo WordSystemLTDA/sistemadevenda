@@ -10,8 +10,13 @@ import 'package:app/src/essencial/utils/nome_cliente_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_detalhes_pedidos.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/acoes_flutuantes_atendimento.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/leitor_tag_atendimento.dart';
+import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
+import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
+import 'package:app/src/modulos/cardapio/provedores/provedor_produtos.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
+import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
 import 'package:app/src/modulos/comandas/paginas/pagina_comanda_desocupada.dart';
 import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
 import 'package:app/src/modulos/mesas/paginas/pagina_abrir_mesa.dart';
@@ -25,16 +30,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../suporte/captura_tela.dart';
 import '../atendimento_test.dart' show ConfigBigchefTeste;
-import 'montagem_pizza_test.dart' show ConfiguracoesTeste;
+import 'finalizacao_carrinhos_test.dart' show ApiFinalizacaoTeste;
+import 'montagem_pizza_test.dart'
+    show CategoriasTeste, ConfiguracoesTeste, ProdutosTeste;
 
 class ConfigVisual extends ConfiguracoesTeste {
   ConfigVisual() : super('media');
   @override
   String get habilitarVerValorTotalNoApp => 'Sim';
   @override
-  String get modaladdmesa => '3';
+  String get modaladdmesa => '2';
   @override
-  String get modaladdcomanda => '3';
+  String get modaladdcomanda => '2';
 }
 
 class DadosVisual extends Fake implements ServicoCardapio {
@@ -45,6 +52,7 @@ class DadosVisual extends Fake implements ServicoCardapio {
   Completer<Modeloworddadoscardapio>? pendente;
   final tags = <(TipoCardapio, String?)>[];
   Completer<void>? esperarTag;
+  bool ocupadoTag = false;
   bool fechamentoTag = false;
 
   @override
@@ -65,8 +73,8 @@ class DadosVisual extends Fake implements ServicoCardapio {
       id: '4',
       codigo: codigoQrcode ?? '',
       nome: '${tipo.nome}: 4',
-      idComandaPedido: fechamentoTag ? '104' : '0',
-      ocupado: fechamentoTag,
+      idComandaPedido: ocupadoTag ? '104' : '0',
+      ocupado: ocupadoTag,
       sucesso: true,
       idCliente: '0',
       fechamento: fechamentoTag,
@@ -153,9 +161,14 @@ class ModuloVisual extends Module {
   final comandas = ComandasVisual();
   final server = Server();
   final configBigchef = ConfigBigchefTeste();
+  final api = ApiFinalizacaoTeste();
+  late final carrinho = ProvedorCarrinho(ServicosItensComanda(api, usuario));
   final usuario = UsuarioProvedor()
-    ..setUsuario(
-        UsuarioModelo(nome: 'Atendente', configuracoes: ConfigVisual()));
+    ..setUsuario(UsuarioModelo(
+        id: '1',
+        empresa: '32',
+        nome: 'Atendente',
+        configuracoes: ConfigVisual()));
   @override
   void binds(Injector i) {
     i.addInstance<ServicoCardapio>(dados);
@@ -164,6 +177,10 @@ class ModuloVisual extends Module {
     i.addInstance<Server>(server);
     i.addInstance<UsuarioProvedor>(usuario);
     i.addInstance<ServicoConfigBigchef>(configBigchef);
+    i.addInstance<ProvedorCarrinho>(carrinho);
+    i.addInstance<ProvedorCardapio>(
+        ProvedorCardapio(CategoriasTeste(), usuario));
+    i.add<ProvedorProdutos>(() => ProvedorProdutos(ProdutosTeste()));
   }
 }
 
@@ -179,7 +196,9 @@ void main() {
   });
   tearDown(() {
     modulo.server.dispose();
+    modulo.carrinho.dispose();
     modulo.usuario.dispose();
+    modulo.api.cliente.close();
     Modular.destroy();
   });
 
@@ -228,17 +247,17 @@ void main() {
         tipo: tipo,
         builder: (context, ler) => Scaffold(
           appBar: AppBar(title: const Text('Lista NFC')),
-          body: Column(children: [
-            TextButton(onPressed: ler, child: const Text('Ler tag')),
-            TextButton(
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) =>
-                    Scaffold(appBar: AppBar(title: const Text('Outra tela'))),
-              )),
-              child: const Text('Abrir outra tela'),
-            ),
-          ]),
+          floatingActionButton:
+              AcoesFlutuantesAtendimento(tagImpressao: tipo.name, lerTag: ler),
+          floatingActionButtonLocation:
+              FloatingActionButtonLocation.centerFloat,
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) =>
+                  Scaffold(appBar: AppBar(title: const Text('Outra tela'))),
+            )),
+            child: const Text('Abrir outra tela'),
+          ),
         ),
       );
 
@@ -253,11 +272,13 @@ void main() {
       addTearDown(() => mensageiro.setMockMethodCallHandler(canalNfc, null));
       Completer<String?>? sessao;
       var inicios = 0;
+      var encerramentos = 0;
       mensageiro.setMockMethodCallHandler(canalAndroid, (chamada) async {
         if (chamada.method == 'ler') {
           inicios++;
           return (sessao = Completer<String?>()).future;
         }
+        encerramentos++;
         if (sessao?.isCompleted == false) sessao!.complete(null);
         return null;
       });
@@ -266,11 +287,19 @@ void main() {
 
       await abrir(tester, paginaLeitor(tipo));
       expect(inicios, 1);
+      final tag = tester.getRect(find.byType(FloatingActionButton));
+      final impressao = tester.getRect(
+          find.byKey(ValueKey('botao_pendencias_impressao_${tipo.name}')));
+      expect(tag.right, closeTo(393 - 16, 1));
+      expect(tag.bottom, closeTo(impressao.bottom, 2));
+      expect(tag.width, greaterThan(100));
+      expect(impressao.left, closeTo(16, 1));
       sessao!.complete('004');
       await tester.pumpAndSettle();
       expect(modulo.dados.tags, [(tipo, '004')]);
       expect(find.byType(PaginaComandaDesocupada), findsOneWidget);
       expect(inicios, 1);
+      expect(encerramentos, 0);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -312,6 +341,35 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       expect(inicios, antes);
     });
+
+    testWidgets('tag abre o cardápio direto para ${tipo.nome} em andamento',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      modulo.configBigchef.resposta =
+          ModeloConfigBigchef.fromMap({'autenticarcomtag': 'Sim'});
+      modulo.dados.ocupadoTag = true;
+      mensageiro.setMockMethodCallHandler(canalNfc, (_) async => 'available');
+      final leitura = Completer<String?>();
+      mensageiro.setMockMethodCallHandler(canalAndroid,
+          (chamada) async => chamada.method == 'ler' ? leitura.future : null);
+      addTearDown(() {
+        mensageiro.setMockMethodCallHandler(canalNfc, null);
+        mensageiro.setMockMethodCallHandler(canalAndroid, null);
+      });
+      await abrir(tester, paginaLeitor(tipo));
+      leitura.complete('004');
+      await tester.pumpAndSettle();
+      final cardapio =
+          tester.widget<PaginaCardapio>(find.byType(PaginaCardapio));
+      expect(cardapio.id, '104');
+      expect(cardapio.tipo, tipo);
+      expect(tipo == TipoCardapio.mesa ? cardapio.idMesa : cardapio.idComanda,
+          '4');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
   }
 
   testWidgets('iPhone respeita Cancelar e rearma depois de uma tag lida',
@@ -321,6 +379,7 @@ void main() {
     modulo.configBigchef.resposta =
         ModeloConfigBigchef.fromMap({'autenticarcomtag': 'Sim'});
     Completer<String>? sessao;
+    Completer<void>? fecharJanela;
     var inicios = 0;
     mensageiro.setMockMethodCallHandler(canalNfc, (chamada) async {
       if (chamada.method == 'getNFCAvailability') return 'available';
@@ -334,22 +393,31 @@ void main() {
       if (sessao?.isCompleted == false) {
         sessao!.completeError(PlatformException(code: '406'));
       }
+      await fecharJanela?.future;
       return null;
     });
     addTearDown(() => mensageiro.setMockMethodCallHandler(canalNfc, null));
-    await abrir(tester, paginaLeitor(TipoCardapio.comanda));
+    await abrir(tester, paginaLeitor(TipoCardapio.comanda),
+        tela: const Size(320, 568), escala: 2);
     expect(inicios, 1);
+    final botao = tester.getRect(find.byType(FloatingActionButton));
+    expect(botao.right, closeTo(304, 1));
+    expect(tester.takeException(), isNull);
     sessao!.completeError(PlatformException(code: '409'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 2));
     expect(inicios, 1);
-    await tester.tap(find.text('Ler tag'));
+    await tester.tap(find.byTooltip('Ler tag NFC'));
     await tester.pumpAndSettle();
     expect(inicios, 2);
+    fecharJanela = Completer<void>();
     sessao!.complete(
         '{"type":"mifare_ultralight","id":"01","standard":"ISO 14443-3 (Type A)","ndefAvailable":true}');
     await tester.pumpAndSettle();
     expect(modulo.dados.tags, [(TipoCardapio.comanda, '004')]);
+    expect(find.byType(PaginaComandaDesocupada), findsNothing);
+    fecharJanela.complete();
+    await tester.pumpAndSettle();
     expect(find.byType(PaginaComandaDesocupada), findsOneWidget);
     expect(inicios, 2);
     await tester.pageBack();

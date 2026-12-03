@@ -147,7 +147,11 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
   }
 
   void _ativar() {
+    if (_processando) return;
     _pausado = false;
+    _ultimaTag = null;
+    _inicio?.cancel();
+    _inicio = null;
     _agendar();
   }
 
@@ -190,12 +194,11 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
     final revisao = _revisao;
     try {
       _lendo = true;
-      String? codigo;
-      try {
-        codigo = (await _codigoDaTag())?.trim();
-      } finally {
-        if (_lendo) await _encerrar();
-      }
+      final codigo = (await _codigoDaTag())?.trim();
+      // O leitor nativo do Android já encerra a sessão antes de devolver o
+      // código. No iPhone, a consulta pode começar enquanto a janela fecha.
+      final encerramento = _ios && _lendo ? _encerrar() : null;
+      if (!_ios) _lendo = false;
       if (!_valida(revisao)) return;
       if (codigo == null) {
         if (!_ios) return;
@@ -212,14 +215,14 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
       }
       _ultimaTag = codigo;
       _ultimaLeitura = agora;
-      await _abrirAtendimento(codigo, revisao);
+      await _abrirAtendimento(codigo, revisao, encerramento);
     } on PlatformException catch (erro) {
       if (!_valida(revisao)) return;
       if (_ios || erro.code != 'tag_invalida') _pausado = true;
       if (!const {'406', '408', '409'}.contains(erro.code)) {
         _mensagem(erro.code == 'tag_invalida'
             ? 'Tag sem código de atendimento.'
-            : 'Leitura da tag interrompida. Toque no botão NFC para retomar.');
+            : 'Leitura da tag interrompida. Toque em Ler tag para retomar.');
       }
     } on FormatException catch (erro) {
       if (!_valida(revisao)) return;
@@ -232,15 +235,19 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
       if (_ios) _pausado = true;
       _mensagem('Não foi possível consultar o atendimento da tag.');
     } finally {
+      final encerramento = _lendo ? _encerrar() : _encerramento;
+      if (encerramento != null) await encerramento;
       _processando = false;
       _agendar(atraso: _intervalo);
     }
   }
 
-  Future<void> _abrirAtendimento(String codigo, int revisao) async {
+  Future<void> _abrirAtendimento(
+      String codigo, int revisao, Future<void>? encerramento) async {
     final tipo = widget.tipo;
     final dados =
         await Modular.get<ServicoCardapio>().listarIdCodigoQrcode(tipo, codigo);
+    if (encerramento != null) await encerramento;
     if (!_valida(revisao)) return;
     if (!_appAtivo) {
       // No iPhone a janela do leitor pode estar terminando de desaparecer.
@@ -256,23 +263,18 @@ class _LeitorTagAtendimentoState extends State<LeitorTagAtendimento>
     }
 
     final mesa = tipo == TipoCardapio.mesa;
-    final preferencias = _conta?.configuracoes;
-    final modo = dados.ocupado
-        ? (mesa ? preferencias?.modaladdmesa : preferencias?.modaladdcomanda)
-        : null;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) {
         if (!dados.ocupado) {
           return PaginaComandaDesocupada(
               id: dados.id, nome: dados.nome, tipo: tipo);
         }
-        if (dados.fechamento || modo == '1' || modo == '2') {
+        if (dados.fechamento) {
           return PaginaDetalhesPedido(
             idComandaPedido: dados.idComandaPedido,
             idMesa: mesa ? dados.id : '0',
             idComanda: mesa ? '0' : dados.id,
             tipo: tipo,
-            abrirModalFecharDireto: modo == '2',
           );
         }
         return PaginaCardapio(
