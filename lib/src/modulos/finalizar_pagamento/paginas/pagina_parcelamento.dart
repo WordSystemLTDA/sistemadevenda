@@ -406,6 +406,7 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
               carrinhoProvedor.itensCarrinho.listaComandosPedidos,
               widget.totalReceber, // valorAPagarOriginal,
               provedorBalcao.observacaoDoPedido,
+              nomeForma: widget.nomePagamentoSelecionado,
             );
     if (!mounted) {
       finalizando.value = false;

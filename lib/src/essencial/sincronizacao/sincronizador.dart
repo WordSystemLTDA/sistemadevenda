@@ -9,15 +9,20 @@ import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/essencial/api/socket/canal_atualizacao_online.dart';
 import 'package:app/src/essencial/api/socket/protocolo_pedidos_rede.dart';
 import 'package:app/src/essencial/api/socket/eventos_catalogo.dart';
+import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/essencial/shared_prefs/chaves_sharedpreferences.dart';
+import 'package:app/src/essencial/utils/impressao.dart';
 import 'package:app/src/essencial/utils/numero_pedido_operacional.dart';
 import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
+import 'package:app/src/modulos/cardapio/modelos/modelo_nome_lancamento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/modelos/observacao_produto.dart';
+import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/servicos/armazenamento_carrinhos.dart';
 import 'package:app/src/modulos/delivery/servicos/preparacao_delivery_offline.dart';
 import 'package:app/src/modulos/delivery/servicos/cancelamentos_delivery_offline.dart';
+import 'package:app/src/modulos/finalizar_pagamento/uteis/calculo_finalizacao_atendimento.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -634,7 +639,10 @@ class Sincronizador extends ChangeNotifier {
         contexto: contexto,
         itens: itens,
         dados: payload,
-        impressoes: impressoes,
+        impressoes: [
+          ...impressoes,
+          ..._comprovanteBalcao(itens, [dados], conta, id),
+        ],
         destino: destinoOriginal,
         acao: 'venda',
         idOperacao: id,
@@ -654,43 +662,100 @@ class Sincronizador extends ChangeNotifier {
     if (alvo.isEmpty || conta == null) {
       throw StateError('Entre na conta original da venda.');
     }
-    final origem = (await banco.db.query('operacoes',
-            where: 'escopo = ? AND atendimento = ? AND acao = ?',
-            whereArgs: [alvo, idVenda, 'venda'],
-            orderBy: 'criado, rowid',
-            limit: 1))
-        .firstOrNull;
-    if (origem == null ||
-        ['conflito', 'arquivado'].contains(origem['estado'])) {
-      throw StateError('A venda original precisa de conferencia.');
-    }
-    if (alvo != escopo ||
-        !identical(conta, usuario.usuario) ||
-        dados['empresa'] != conta.empresa ||
-        dados['id_usuario'] != conta.id) {
-      throw StateError('A conta mudou. Confira a venda antes de finalizar.');
-    }
-    final original = AtendimentosLocais.dados(origem);
-    final payload = {
-      ...dados,
-      'id_venda_origem': origem['id'],
-      'caixa_id': original['caixa_id'],
-      'produtos': []
-    };
-    await banco.db.insert('operacoes', {
-      'id': BancoLocal.novoId(),
-      'escopo': alvo,
-      'atendimento': idVenda,
-      'acao': 'venda',
-      'estado': 'pendente',
-      'dados': jsonEncode(payload),
-      'impressoes': '[]',
-      'destino': destinoOriginal,
-      'criado': DateTime.now().millisecondsSinceEpoch,
+    await banco.db.transaction((tx) async {
+      final operacoes = await tx.query('operacoes',
+          where: 'escopo = ? AND atendimento = ? AND acao = ?',
+          whereArgs: [alvo, idVenda, 'venda'],
+          orderBy: 'criado, rowid');
+      final origem = operacoes.firstOrNull;
+      if (origem == null ||
+          ['conflito', 'arquivado'].contains(origem['estado'])) {
+        throw StateError('A venda original precisa de conferencia.');
+      }
+      if (alvo != escopo ||
+          !identical(conta, usuario.usuario) ||
+          dados['empresa'] != conta.empresa ||
+          dados['id_usuario'] != conta.id) {
+        throw StateError('A conta mudou. Confira a venda antes de finalizar.');
+      }
+      final pagamentos = operacoes
+          .where((op) => !['conflito', 'arquivado'].contains(op['estado']))
+          .map(AtendimentosLocais.dados)
+          .toList();
+      final original = pagamentos.first;
+      final produtos = normalizarProdutosParaEnvio(original['produtos'])
+          .map(Modelowordprodutos.fromMap)
+          .toList();
+      final payload = {
+        ...dados,
+        'id_venda_origem': origem['id'],
+        'caixa_id': original['caixa_id'],
+        'produtos': []
+      };
+      await tx.insert('operacoes', {
+        'id': BancoLocal.novoId(),
+        'escopo': alvo,
+        'atendimento': idVenda,
+        'acao': 'venda',
+        'estado': 'pendente',
+        'dados': jsonEncode(payload),
+        'impressoes': jsonEncode(_comprovanteBalcao(
+            produtos, [...pagamentos, dados], conta, origem['id'] as String)),
+        'destino': destinoOriginal,
+        'criado': DateTime.now().millisecondsSinceEpoch,
+      });
     });
     await _recarregarPendencias();
     _notificar();
     unawaited(enviarPendentes());
+  }
+
+  List<String> _comprovanteBalcao(
+    List<Modelowordprodutos> produtos,
+    List<Map<String, dynamic>> pagamentos,
+    UsuarioModelo conta,
+    String idVenda,
+  ) {
+    final ultimo = pagamentos.last;
+    final saldo = centavosMonetarios(ultimo['valor_original']);
+    if (produtos.isEmpty ||
+        saldo <= 0 ||
+        centavosMonetarios(ultimo['valor_lancamento']) < saldo) {
+      return const [];
+    }
+    final lancamentos = <ModeloNomeLancamento>[];
+    var pago = 0;
+    for (final pagamento in pagamentos) {
+      final recebido = centavosMonetarios(pagamento['valor_lancamento']) -
+          centavosMonetarios(pagamento['valortroco']);
+      if (recebido <= 0) continue;
+      pago += recebido;
+      final nome = '${pagamento['nome_forma_comprovante'] ?? ''}'.trim();
+      lancamentos.add(ModeloNomeLancamento(
+        nome: nome.isEmpty ? 'Pagamento' : nome,
+        valor: valorDosCentavos(recebido).toStringAsFixed(2),
+      ));
+    }
+    final original = pagamentos.first;
+    final valorPago = valorDosCentavos(pago).toStringAsFixed(2);
+    final cliente = '${original['nome_cliente_comprovante'] ?? ''}'.trim();
+    return Impressao.prepararComprovanteDeConsumo(
+      autor: conta,
+      idRequisicao: 'consumo-$idVenda',
+      tipoTela: TipoCardapio.balcao,
+      agruparPorDestino: false,
+      produtos: produtos,
+      nomelancamento: lancamentos,
+      nomeEmpresa: conta.nomeEmpresa ?? '',
+      nomeCliente: cliente.isEmpty ? '${original['obs'] ?? ''}' : cliente,
+      observacaoDoPedido: '${original['obs'] ?? ''}',
+      comanda: TipoCardapio.balcao.nome,
+      tipodeentrega: '${original['tipodeentrega'] ?? ''}',
+      valorentrega: '${original['valor_da_entrega'] ?? '0'}',
+      valortroco: '${ultimo['valortroco'] ?? '0'}',
+      somaValorHistorico: valorPago,
+      total: valorPago,
+    );
   }
 
   Future<({bool finalizou, double totalPago})> guardarRecebimentoAtendimento({
@@ -724,6 +789,15 @@ class Sincronizador extends ChangeNotifier {
         campos: campos,
         destino: destinoOriginal,
         nomeForma: nomeForma,
+        montarComprovante: (detalhe) => Impressao.prepararComprovanteDaConta(
+          detalhe,
+          campos['tipo'] == TipoCardapio.mesa.nome
+              ? TipoCardapio.mesa
+              : TipoCardapio.comanda,
+          autor: conta,
+          idRequisicao: 'consumo-${campos['id_operacao']}',
+          troco: '${campos['valortroco'] ?? '0'}',
+        ),
       );
       await _recarregarPendencias();
       _notificar();
@@ -1773,13 +1847,17 @@ class Sincronizador extends ChangeNotifier {
           (await banco.db.query('operacoes', where: 'id = ?', whereArgs: [id]))
               .single;
       final recibo = AtendimentosLocais.recibo(atual);
-      final mensagens =
-          List<String>.from(jsonDecode(op['impressoes'] as String))
-              .where((mensagem) =>
-                  recibo['impressao_persistida'] != true ||
-                  jsonDecode(mensagem)['tipoImpressao']?.toString() != '1')
-              .map((mensagem) {
-        final dados = jsonDecode(mensagem) as Map<String, dynamic>;
+      final mensagens = (jsonDecode(op['impressoes'] as String) as List)
+          .map((mensagem) =>
+              jsonDecode(mensagem as String) as Map<String, dynamic>)
+          .where((dados) {
+        final tipo = dados['tipoImpressao']?.toString();
+        if (tipo == '1') return recibo['impressao_persistida'] != true;
+        if (tipo == '2' && op['acao'] == 'venda') {
+          return recibo['finalizouPedido']?.toString() == '1';
+        }
+        return true;
+      }).map((dados) {
         if (_escopoImpressaoOnline != null) {
           dados[CanalAtualizacaoOnline.chaveEscopo] = _escopoImpressaoOnline;
         }

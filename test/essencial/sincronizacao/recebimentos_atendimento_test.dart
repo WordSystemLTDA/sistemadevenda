@@ -119,7 +119,8 @@ void main() {
                   'somaValorHistorico': (pago / 100).toStringAsFixed(2),
                   'finalizouPedido':
                       pago == offline['total_centavos'] ? '1' : '2',
-                  'idVenda': pago == offline['total_centavos'] ? '301' : '0'
+                  'idVenda': pago == offline['total_centavos'] ? '301' : '0',
+                  'numeroPedido': '31',
                 },
               });
       if (perderResposta && offline != null) {
@@ -242,17 +243,27 @@ void main() {
           Map<String, dynamic>.from(jsonDecode(pendente['dados'] as String));
       expect(dadosOriginais['recebimento_offline']['caixa_id'], '0');
       expect(dadosOriginais['recebimento_offline']['total_centavos'], 5000);
+      final mensagens = jsonDecode(pendente['impressoes'] as String) as List;
+      final comprovante = jsonDecode(mensagens.single as String) as Map;
+      expect(comprovante['tipoImpressao'], '2');
+      expect(comprovante['tipo'], tipo.nome);
+      expect(comprovante['total'], '50.00');
+      expect(sync.socket.filaImpressao.itens, isEmpty);
       conectado = perderResposta = true;
       await banco.db.update('operacoes', {'proxima': 0});
       await sync.enviarPendentes();
       final tentativa = enviados.last;
       expect(tentativa['recebimento_offline']['caixa_id'], '0');
       expect(tentativa['id_operacao'], pendente['id']);
+      expect(sync.socket.filaImpressao.itens, isEmpty);
       await banco.db.update('operacoes', {'proxima': 0});
       await sync.enviarPendentes();
       expect(enviados.last, tentativa);
       expect(await banco.operacoes(sync.escopo), isEmpty);
       expect(recibos.values.last['somaValorHistorico'], '50.00');
+      final impressao = sync.socket.filaImpressao.itens.single.dados;
+      expect(impressao['idRequisicao'], comprovante['idRequisicao']);
+      expect(impressao['numeroPedido'], '31');
     });
 
     test(
@@ -367,6 +378,7 @@ void main() {
       await banco.db.close();
       banco = await BancoLocal.abrir(
           factory: databaseFactoryFfi, path: '${pasta.path}/dados.db');
+      BancoLocal.instancia = banco;
       sync = Sincronizador(api, usuario, SocketOfflineTeste(), banco: banco);
       Sincronizador.instancia = sync;
       await sync.configurar();
@@ -395,6 +407,8 @@ void main() {
       expect(enviados.last['recebimento_offline']['versao_atendimento'],
           'versao-201');
       expect(await banco.operacoes(alvo), isEmpty);
+      expect(
+          sync.socket.filaImpressao.itens.single.dados['valortroco'], '10.00');
       expect(
           (await locais.projetarLista([
             {

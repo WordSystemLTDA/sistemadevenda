@@ -223,7 +223,9 @@ void main() {
           if (pedido['dados']['id_abertura'] != null) 'numeroPedido': '31',
           if (pedido['acao'] == 'venda' && !reciboVendaIncompleto) ...{
             'idVenda': '301',
-            'numeroPedido': '32'
+            'numeroPedido': '32',
+            'finalizouPedido':
+                pedido['dados']['id_venda_origem'] != null ? '1' : '2',
           },
           if (pedido['acao'] == 'delivery' && !reciboDeliveryIncompleto) ...{
             'idDelivery': '401',
@@ -1430,20 +1432,36 @@ void main() {
       'produtos': [item.toMap()],
       'empresa': '32',
       'id_usuario': '1',
-      'valor_lancamento': '10'
+      'valor_lancamento': '10',
+      'valor_original': '30',
+      'nome_forma_comprovante': 'Dinheiro'
     }, impressoes: [
       jsonEncode({'idRequisicao': 'venda-1', 'tipoImpressao': '1'})
     ]);
-    await sync.guardarPagamentoVenda(
-        id, {'empresa': '32', 'id_usuario': '1', 'valor_lancamento': '20'});
+    await sync.guardarPagamentoVenda(id, {
+      'empresa': '32',
+      'id_usuario': '1',
+      'valor_lancamento': '20',
+      'valor_original': '20',
+      'nome_forma_comprovante': 'Pix'
+    });
     await sync.enviarPendentes();
     expect(await ArmazenamentoCarrinhos.instancia.listar(alvo), isEmpty);
     expect(await banco.operacoes(sync.escopo), hasLength(2));
     conectado = true;
     await sync.tentarNovamente();
     expect(aplicados, hasLength(2));
-    expect(socket.filaImpressao.itens.single.dados['numeroPedido'], '32');
-    expect(socket.filaImpressao.itens.single.dados['comanda'], 'Balcão 301');
+    expect(socket.filaImpressao.itens, hasLength(2));
+    final recibo = socket.filaImpressao.itens
+        .singleWhere((item) => item.dados['tipoImpressao'] == '2')
+        .dados;
+    expect(recibo['numeroPedido'], '32');
+    expect(recibo['comanda'], 'Balcão 301');
+    expect(recibo['total'], '30.00');
+    expect(recibo['nomelancamento'], [
+      {'nome': 'Dinheiro', 'valor': '10.00'},
+      {'nome': 'Pix', 'valor': '20.00'},
+    ]);
   });
 
   test('venda sem identidade confirmada nao imprime e repete o mesmo recibo',

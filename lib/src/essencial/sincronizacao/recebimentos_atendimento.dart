@@ -234,6 +234,7 @@ class RecebimentosAtendimento {
     required Map<String, dynamic> campos,
     required String destino,
     required String nomeForma,
+    List<String> Function(Modeloworddadoscardapio)? montarComprovante,
   }) async {
     return banco.db.transaction((tx) async {
       final texto = await BancoLocal.lerDocumento(tx, _chave(id));
@@ -312,17 +313,6 @@ class RecebimentosAtendimento {
         if (snapshot['id_abertura'] != null)
           'id_abertura': snapshot['id_abertura'],
       };
-      await tx.insert('operacoes', {
-        'id': campos['id_operacao'],
-        'escopo': escopo,
-        'atendimento': id,
-        'acao': 'recebimento',
-        'estado': 'pendente',
-        'dados': jsonEncode(payload),
-        'impressoes': '[]',
-        'destino': destino,
-        'criado': DateTime.now().millisecondsSinceEpoch,
-      });
       final pagamentos = List<Map<String, dynamic>>.from(
           detalhe.nomelancamento?.map((p) => p.toMap()) ?? []);
       pagamentos.add({
@@ -353,6 +343,20 @@ class RecebimentosAtendimento {
         dados['valorBaseDivisao'] = valorDosCentavos(base).toStringAsFixed(2);
         dados['pessoasPagasDivisao'] = pagas + (recebido >= quota ? 1 : 0);
       }
+      final impressoes = finalizou && montarComprovante != null
+          ? montarComprovante(Modeloworddadoscardapio.fromMap(dados))
+          : const <String>[];
+      await tx.insert('operacoes', {
+        'id': campos['id_operacao'],
+        'escopo': escopo,
+        'atendimento': id,
+        'acao': 'recebimento',
+        'estado': 'pendente',
+        'dados': jsonEncode(payload),
+        'impressoes': jsonEncode(impressoes),
+        'destino': destino,
+        'criado': DateTime.now().millisecondsSinceEpoch,
+      });
       snapshot['detalhe'] = dados;
       snapshot['ultima_operacao'] = campos['id_operacao'];
       await BancoLocal.gravarDocumento(tx, _chave(id), jsonEncode(snapshot));

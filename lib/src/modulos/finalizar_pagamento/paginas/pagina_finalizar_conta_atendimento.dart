@@ -4,10 +4,8 @@ import 'package:app/src/essencial/sincronizacao/recebimentos_atendimento.dart';
 import 'dart:math' as math;
 
 import 'package:app/src/essencial/api/socket/server.dart';
-import 'package:app/src/essencial/config_sistema.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/essencial/utils/impressao.dart';
-import 'package:app/src/essencial/utils/numero_pedido_operacional.dart';
 import 'package:app/src/essencial/utils/nome_cliente_atendimento.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
@@ -383,41 +381,9 @@ class _PaginaFinalizarContaAtendimentoState
       atendimento = _dados;
     }
 
-    final produtos = atendimento?.produtos ?? const <Modelowordprodutos>[];
-    if (atendimento == null || produtos.isEmpty) return false;
-    final numeroPedido = numeroPedidoParaImpressao(atendimento.numeroPedido);
-    final abertura = DateTime.tryParse(atendimento.dataAbertura ?? '');
-    final permanencia = abertura == null
-        ? ''
-        : ConfigSistema.formatarHora(DateTime.now().difference(abertura));
-    final mensagens = Impressao.prepararComprovanteDeConsumo(
-      tipoTela: widget.tipo,
-      agruparPorDestino: false,
-      produtos: produtos,
-      nomelancamento: atendimento.nomelancamento ?? const [],
-      somaValorHistorico: atendimento.somaValorHistorico ?? '0',
-      celularEmpresa: atendimento.celularEmpresa ?? '',
-      cnpjEmpresa: atendimento.cnpjEmpresa ?? '',
-      enderecoEmpresa: atendimento.enderecoEmpresa ?? '',
-      nomeEmpresa: atendimento.nomeEmpresa ?? '',
-      numeroPedido: numeroPedido,
-      total: atendimento.valorTotal ?? '0',
-      local: widget.tipo == TipoCardapio.mesa
-          ? (atendimento.nomeMesa ?? atendimento.nome ?? '')
-          : (atendimento.nome ?? ''),
-      permanencia: permanencia,
-      valorentrega: atendimento.valorentrega ?? '0',
-      valortaxadeservico: atendimento.valorTaxaServico ?? '0',
-      valordesconto: atendimento.valorDesconto ?? '0',
-      valoracrescimo: atendimento.valorAcrescimo ?? '0',
-      tipodeentrega: atendimento.tipodeentrega ?? '',
-      observacaoDoPedido: atendimento.observacaoDoPedido ?? '',
-      comanda: atendimento.nome ?? '',
-      nomeCliente: nomeClienteAtendimento(
-        atendimento.nomeCliente,
-        atendimento.observacaoDoPedido,
-      ),
-    );
+    if (atendimento == null) return false;
+    final mensagens =
+        Impressao.prepararComprovanteDaConta(atendimento, widget.tipo);
     if (mensagens.isEmpty) return false;
 
     try {

@@ -208,21 +208,29 @@ class _PendenciasImpressaoState extends State<PendenciasImpressao> {
           ),
       };
 
-  String _mensagem(ImpressaoPendente item) => switch (item.estado) {
-        EstadoImpressao.aguardandoPedido => item.erro ??
-            'Pedido salvo no aparelho. A impressão será enviada automaticamente depois que o servidor confirmar o pedido.',
-        EstadoImpressao.aguardandoEnvio => widget.conectado?.call() == false
-            ? '${widget.mensagemConexao?.call() ?? 'Sem conexão com o servidor.'} Impressão salva para reenvio.'
-            : 'Impressão salva. Aguardando envio ao servidor.',
-        EstadoImpressao.semConfirmacao =>
-          'Enviada ao servidor. Aguardando confirmação da impressão.',
-        EstadoImpressao.erro => item.erro ??
-            'O servidor informou uma falha. Confira antes de reenviar.',
-        EstadoImpressao.pausada =>
-          item.erro ?? 'Impressão pausada. Confira a cozinha.',
-        EstadoImpressao.cancelamentoPendente =>
-          'Cancelamento aguardando confirmação do servidor. O pedido foi mantido.',
-      };
+  String _mensagem(ImpressaoPendente item) {
+    final erro = item.erro;
+    if (erro != null &&
+        erro.contains('DioException [bad response]') &&
+        erro.contains('status code of 403')) {
+      return 'A central não conseguiu consultar a impressora do caixa (403).';
+    }
+    return switch (item.estado) {
+      EstadoImpressao.aguardandoPedido => item.erro ??
+          'Pedido salvo no aparelho. A impressão será enviada automaticamente depois que o servidor confirmar o pedido.',
+      EstadoImpressao.aguardandoEnvio => widget.conectado?.call() == false
+          ? '${widget.mensagemConexao?.call() ?? 'Sem conexão com o servidor.'} Impressão salva para reenvio.'
+          : 'Impressão salva. Aguardando envio ao servidor.',
+      EstadoImpressao.semConfirmacao =>
+        'Enviada ao servidor. Aguardando confirmação da impressão.',
+      EstadoImpressao.erro => item.erro ??
+          'O servidor informou uma falha. Confira antes de reenviar.',
+      EstadoImpressao.pausada =>
+        item.erro ?? 'Impressão pausada. Confira a cozinha.',
+      EstadoImpressao.cancelamentoPendente =>
+        'Cancelamento aguardando confirmação do servidor. O pedido foi mantido.',
+    };
+  }
 
   String _tipo(ImpressaoPendente item) =>
       switch (item.dados['tipoImpressao']?.toString()) {

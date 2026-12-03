@@ -579,6 +579,7 @@ class _PaginaFinalizarFormaPagamentoState
                               widget.totalReceber
                                   .toStringAsFixed(2), // valorAPagarOriginal,
                               provedorBalcao.observacaoDoPedido,
+                              nomeForma: widget.nomePagamentoSelecionado,
                             );
                         if (!mounted) {
                           finalizando.value = false;

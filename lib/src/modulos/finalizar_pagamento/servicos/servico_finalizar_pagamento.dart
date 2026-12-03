@@ -286,8 +286,9 @@ class ServicoFinalizarPagamento {
     String tipodeentrega,
     List<Modelowordprodutos> produtos,
     String valorAPagarOriginal,
-    String obs,
-  ) async {
+    String obs, {
+    String nomeForma = '',
+  }) async {
     var idEmpresa = usuarioProvedor.usuario!.empresa;
     var idUsuario = usuarioProvedor.usuario!.id;
 
@@ -332,6 +333,7 @@ class ServicoFinalizarPagamento {
                   await sync.prepararAberturasOffline()))) {
         final dados = jsonDecode(jsonEncode(campos)) as Map<String, dynamic>;
         dados['produtos'] = produtos.map((p) => p.toMap()).toList();
+        dados['nome_forma_comprovante'] = nomeForma;
         if (id.startsWith('venda-local:')) {
           await sync.guardarPagamentoVenda(id, dados);
           return (
@@ -344,6 +346,7 @@ class ServicoFinalizarPagamento {
         await sync.configurar();
         final nomeCliente = await AtendimentosLocais(sync.banco, sync.escopo)
             .nomeCliente(cliente);
+        dados['nome_cliente_comprovante'] = nomeCliente;
         final mensagens = Impressao.prepararComprovanteDePedido(
             produtos: produtos,
             tipoTela: tipo,

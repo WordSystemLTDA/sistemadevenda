@@ -4,8 +4,13 @@ import 'dart:math';
 
 import 'package:app/src/app_widget.dart';
 import 'package:app/src/essencial/api/socket/server.dart';
+import 'package:app/src/essencial/config_sistema.dart';
+import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/essencial/utils/dados_impressao_preparo.dart';
+import 'package:app/src/essencial/utils/nome_cliente_atendimento.dart';
+import 'package:app/src/essencial/utils/numero_pedido_operacional.dart';
+import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_destino_impressao.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_nome_lancamento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
@@ -402,6 +407,47 @@ class Impressao {
     }
   }
 
+  static List<String> prepararComprovanteDaConta(
+    Modeloworddadoscardapio atendimento,
+    TipoCardapio tipo, {
+    UsuarioModelo? autor,
+    String? idRequisicao,
+    String troco = '0',
+  }) {
+    final abertura = DateTime.tryParse(atendimento.dataAbertura ?? '');
+    return prepararComprovanteDeConsumo(
+      tipoTela: tipo,
+      agruparPorDestino: false,
+      autor: autor,
+      idRequisicao: idRequisicao,
+      produtos: atendimento.produtos ?? const [],
+      nomelancamento: atendimento.nomelancamento ?? const [],
+      somaValorHistorico: atendimento.somaValorHistorico ?? '0',
+      celularEmpresa: atendimento.celularEmpresa ?? '',
+      cnpjEmpresa: atendimento.cnpjEmpresa ?? '',
+      enderecoEmpresa: atendimento.enderecoEmpresa ?? '',
+      nomeEmpresa: atendimento.nomeEmpresa ?? autor?.nomeEmpresa ?? '',
+      numeroPedido: numeroPedidoParaImpressao(atendimento.numeroPedido),
+      total: atendimento.valorTotal ?? '0',
+      local: tipo == TipoCardapio.mesa
+          ? atendimento.nomeMesa ?? atendimento.nome ?? ''
+          : atendimento.nome ?? '',
+      permanencia: abertura == null
+          ? ''
+          : ConfigSistema.formatarHora(DateTime.now().difference(abertura)),
+      valorentrega: atendimento.valorentrega ?? '0',
+      valortaxadeservico: atendimento.valorTaxaServico ?? '0',
+      valordesconto: atendimento.valorDesconto ?? '0',
+      valoracrescimo: atendimento.valorAcrescimo ?? '0',
+      valortroco: troco,
+      tipodeentrega: atendimento.tipodeentrega ?? '',
+      observacaoDoPedido: atendimento.observacaoDoPedido ?? '',
+      comanda: atendimento.nome ?? '',
+      nomeCliente: nomeClienteAtendimento(
+          atendimento.nomeCliente, atendimento.observacaoDoPedido),
+    );
+  }
+
   static List<String> prepararComprovanteDeConsumo({
     List<Modelowordprodutos> produtos = const [],
     List<ModeloNomeLancamento> nomelancamento = const [],
@@ -418,6 +464,7 @@ class Impressao {
     String valortaxadeservico = '',
     String valordesconto = '',
     String valoracrescimo = '',
+    String valortroco = '0',
     String tipodeentrega = '',
     String nomeCliente = '',
     String observacaoDoPedido = '',
@@ -426,18 +473,20 @@ class Impressao {
     bool enviarDeVolta = true,
     TipoCardapio tipoTela = TipoCardapio.delivery,
     bool agruparPorDestino = true,
+    UsuarioModelo? autor,
+    String? idRequisicao,
   }) {
     if (!enviarDeVolta || produtos.isEmpty) return const [];
-    final usuario = Modular.get<UsuarioProvedor>();
+    final usuario = autor ?? Modular.get<UsuarioProvedor>().usuario;
 
     String mensagem(List<Modelowordprodutos> itens, {String? nomeComputador}) =>
         jsonEncode({
-          'idRequisicao': _gerarIdentificadorRequisicao(),
+          'idRequisicao': idRequisicao ?? _gerarIdentificadorRequisicao(),
           'protocoloImpressao': 2,
           'tipo': tipoTela.nome,
           'tipoImpressao': '2',
           if (nomeComputador?.isNotEmpty == true) 'nomedopc': nomeComputador,
-          'nomeConexao': usuario.usuario?.nome ?? 'Sem Nome',
+          'nomeConexao': usuario?.nome ?? 'Sem Nome',
           'produtos': itens.map((e) => e.toMap()).toList(),
           'nomelancamento': nomelancamento.map((e) => e.toMap()).toList(),
           'somaValorHistorico': somaValorHistorico,
@@ -453,10 +502,11 @@ class Impressao {
           'valortaxadeservico': valortaxadeservico,
           'valordesconto': valordesconto,
           'valoracrescimo': valoracrescimo,
+          'valortroco': valortroco,
           'tipodeentrega': tipodeentrega,
-          'nomeUsuario': usuario.usuario?.nome ?? '',
-          'idEmpresa': usuario.usuario?.empresa ?? '0',
-          'idUsuario': usuario.usuario?.id ?? '1',
+          'nomeUsuario': usuario?.nome ?? '',
+          'idEmpresa': usuario?.empresa ?? '0',
+          'idUsuario': usuario?.id ?? '1',
           'nomeCliente': nomeCliente,
           'observacaoDoPedido': observacaoDoPedido,
           'comanda': comanda,
