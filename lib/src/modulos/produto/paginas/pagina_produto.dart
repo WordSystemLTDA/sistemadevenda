@@ -413,7 +413,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
     }
 
     itemProduto!.opcoesPacotesListaFinal =
-        _provedorProduto.opcoesParaCarrinho();
+        _provedorProduto.opcoesParaCarrinho(catalogo: itemProduto!.opcoesPacotes ?? []);
 
     if (widget.inserirEmItensRecorrentes != null) {
       widget.inserirEmItensRecorrentes!(itemProduto!);

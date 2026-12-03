@@ -70,6 +70,7 @@ class ModeloOpcoesPacotes {
   final int? limiteSelecao;
   final String? idCategoriaOpcoes;
   List<ModeloDadosOpcoesPacotes>? dados;
+  List<ModeloDadosOpcoesPacotes>? retirarAcompanhamentos;
   List<ModeloOpcoesPacotes>? opcoesPacote;
   List<Modelowordprodutos>? produtos;
 
@@ -82,11 +83,42 @@ class ModeloOpcoesPacotes {
     this.idCategoriaOpcoes,
     this.opcoesPacote,
     required this.dados,
+    this.retirarAcompanhamentos,
     this.produtos,
   });
 
   bool get ehCategoriaOpcoes => id == 13;
   int get limiteOpcoes => limiteSelecao ?? 1;
+
+  void registrarAcompanhamentosRetirados(
+    Iterable<ModeloDadosOpcoesPacotes> disponiveis,
+  ) {
+    final selecionados = (dados ?? []).map((dado) => dado.id).toSet();
+    retirarAcompanhamentos = [
+      for (final item in disponiveis)
+        if (!selecionados.contains(item.id))
+          ModeloDadosOpcoesPacotes(id: item.id, nome: item.nome),
+    ];
+  }
+
+  ModeloOpcoesPacotes paraExibicao({required bool retirar}) {
+    if (!retirar || id != 5) return this;
+    return ModeloOpcoesPacotes(
+      id: id,
+      titulo: titulo,
+      obrigatorio: obrigatorio,
+      tipo: tipo,
+      retirarAcompanhamentos: retirarAcompanhamentos,
+      dados: [
+        for (final item in retirarAcompanhamentos ?? [])
+          ModeloDadosOpcoesPacotes(
+            id: item.id,
+            nome: 'Retirar - ${item.nome}',
+            estaSelecionado: true,
+          ),
+      ],
+    );
+  }
 
   String? validarOpcoes() {
     if (!ehCategoriaOpcoes) return null;
@@ -130,6 +162,11 @@ class ModeloOpcoesPacotes {
       if (idCategoriaOpcoes != null) 'idCategoriaOpcoes': idCategoriaOpcoes,
       'opcoesPacote': opcoesPacote?.map((x) => x.toMap()).toList(),
       'dados': dados?.map((x) => x.toMap()).toList(),
+      if (retirarAcompanhamentos != null)
+        'retirarAcompanhamentos': [
+          for (final item in retirarAcompanhamentos!)
+            {'id': item.id, 'nome': item.nome},
+        ],
       'produtos': produtos?.map((x) => x.toMap()).toList(),
     };
   }
@@ -149,6 +186,7 @@ class ModeloOpcoesPacotes {
           ? _ordenarVinculos(dados)
           : dados,
       opcoesPacote: _opcoes(map['opcoesPacote']),
+      retirarAcompanhamentos: _dados(map['retirarAcompanhamentos']),
       produtos: _produtos(map['produtos']),
     );
   }

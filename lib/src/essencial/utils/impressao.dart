@@ -108,6 +108,8 @@ class Impressao {
                         imprimirCodigoSaboresPizza:
                             usuario.configbigchef?.imprimeCodigoSaboresPizza ??
                                 false,
+                        retirarAcompanhamentos:
+                            usuario.configbigchef?.imprimirAcompanhamentosRetirados == true,
                       ))
                   .toList(),
               'comanda': comanda,

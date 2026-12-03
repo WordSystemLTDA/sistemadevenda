@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 class CardPedidoKit extends StatefulWidget {
   final Modelowordprodutos item;
   final bool somarValores;
+  final bool retirarAcompanhamentos;
 
   const CardPedidoKit({
     super.key,
     required this.item,
     required this.somarValores,
+    this.retirarAcompanhamentos = false,
   });
 
   @override
@@ -63,6 +65,9 @@ class _CardPedidoKitState extends State<CardPedidoKit>
   @override
   Widget build(BuildContext context) {
     var item = widget.item;
+    final grupos = widget.retirarAcompanhamentos
+        ? item.opcoesPacotesListaFinal ?? item.opcoesPacotes ?? []
+        : item.opcoesPacotes ?? [];
 
     // var soma = item.adicionais.fold(
     //   Modelowordadicionaisproduto(id: '', nome: '', valor: '0', quantidade: 0, foto: '', estaSelecionado: false, excluir: false),
@@ -169,7 +174,10 @@ class _CardPedidoKitState extends State<CardPedidoKit>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Divider(height: 1),
-                ...(item.opcoesPacotes ?? []).map((e) {
+                ...grupos
+                    .map((grupo) => grupo.paraExibicao(retirar: widget.retirarAcompanhamentos))
+                    .where((grupo) => !widget.retirarAcompanhamentos || grupo.id != 5 || grupo.dados!.isNotEmpty)
+                    .map((e) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -196,7 +204,7 @@ class _CardPedidoKitState extends State<CardPedidoKit>
                                   '${dado.quantidade != null ? '${dado.quantidade}x ' : ''}${dado.nome}',
                                   style: const TextStyle(fontSize: 15),
                                 ),
-                                Text(
+                                if (!widget.retirarAcompanhamentos || e.id != 5) Text(
                                   (double.parse(dado.valor ?? '0') *
                                           (dado.quantidade ?? 1))
                                       .obterReal(),
@@ -220,7 +228,7 @@ class _CardPedidoKitState extends State<CardPedidoKit>
                             final produto = e.produtos![index];
 
                             return CardPedidoKit(
-                                item: produto, somarValores: false);
+                                item: produto, somarValores: false, retirarAcompanhamentos: widget.retirarAcompanhamentos);
                           },
                         ),
                       ],

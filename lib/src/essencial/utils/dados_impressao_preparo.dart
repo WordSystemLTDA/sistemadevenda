@@ -55,6 +55,7 @@ class DadosImpressaoPreparo {
     Modelowordprodutos produto, {
     String? modeloValorBorda,
     bool imprimirCodigoSaboresPizza = false,
+    bool retirarAcompanhamentos = false,
   }) {
     final dados = produto.toMap();
     final opcoes =
@@ -85,12 +86,14 @@ class DadosImpressaoPreparo {
             produto.opcoesPacotes,
             modeloValorBorda: modeloValorBorda,
             imprimirCodigoSaboresPizza: imprimirCodigoNosSabores,
+            retirarAcompanhamentos: retirarAcompanhamentos,
           )
         : null;
     dados['opcoesPacotesListaFinal'] = _opcoesParaPreparo(
       opcoesFinais,
       modeloValorBorda: modeloValorBorda,
       imprimirCodigoSaboresPizza: imprimirCodigoNosSabores,
+      retirarAcompanhamentos: retirarAcompanhamentos,
     );
     return dados;
   }
@@ -99,12 +102,15 @@ class DadosImpressaoPreparo {
     List<ModeloOpcoesPacotes>? opcoes, {
     String? modeloValorBorda,
     bool imprimirCodigoSaboresPizza = false,
+    required bool retirarAcompanhamentos,
   }) {
     if (opcoes == null) return null;
     final resultado = <Map<String, dynamic>>[];
 
-    for (final opcao in opcoes) {
+    for (final original in opcoes) {
+      final opcao = original.paraExibicao(retirar: retirarAcompanhamentos);
       if (grupoObservacaoProduto(opcao)) continue;
+      if (retirarAcompanhamentos && opcao.id == 5 && opcao.dados!.isEmpty) continue;
 
       if (_grupoMontagemCardapio(opcao)) {
         final alteracoes = (opcao.dados ?? const <ModeloDadosOpcoesPacotes>[])
@@ -116,6 +122,7 @@ class DadosImpressaoPreparo {
           dadosFiltrados: alteracoes,
           modeloValorBorda: modeloValorBorda,
           imprimirCodigoSaboresPizza: imprimirCodigoSaboresPizza,
+          retirarAcompanhamentos: retirarAcompanhamentos,
         ));
         continue;
       }
@@ -124,6 +131,7 @@ class DadosImpressaoPreparo {
         opcao,
         modeloValorBorda: modeloValorBorda,
         imprimirCodigoSaboresPizza: imprimirCodigoSaboresPizza,
+        retirarAcompanhamentos: retirarAcompanhamentos,
       ));
     }
 
@@ -158,6 +166,7 @@ class DadosImpressaoPreparo {
     List<ModeloDadosOpcoesPacotes>? dadosFiltrados,
     String? modeloValorBorda,
     bool imprimirCodigoSaboresPizza = false,
+    required bool retirarAcompanhamentos,
   }) {
     final dados = opcao.toMap();
     final dadosOpcao = dadosFiltrados ?? opcao.dados;
@@ -170,12 +179,14 @@ class DadosImpressaoPreparo {
               item,
               modeloValorBorda: modeloValorBorda,
               imprimirCodigoSaboresPizza: imprimirCodigoSaboresPizza,
+              retirarAcompanhamentos: retirarAcompanhamentos,
             ))
         .toList();
     dados['opcoesPacote'] = _opcoesParaPreparo(
       opcao.opcoesPacote,
       modeloValorBorda: modeloValorBorda,
       imprimirCodigoSaboresPizza: imprimirCodigoSaboresPizza,
+      retirarAcompanhamentos: retirarAcompanhamentos,
     );
     dados['dados'] = dadosOpcao?.map((item) {
       final mapa = item.toMap();

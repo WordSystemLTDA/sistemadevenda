@@ -540,7 +540,7 @@ class EdicaoProdutoCarrinho extends ChangeNotifier {
             : _saboresOriginais,
       ));
     }
-    montagem.addAll(produto.opcoesParaCarrinho());
+    montagem.addAll(produto.opcoesParaCarrinho(catalogo: opcoes));
     if (observacao.trim().isNotEmpty) {
       montagem.add(montarGrupoObservacaoProduto(observacao));
     }

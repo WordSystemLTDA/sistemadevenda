@@ -381,13 +381,35 @@ class ProvedorProduto extends ChangeNotifier {
     return null;
   }
 
-  List<ModeloOpcoesPacotes> opcoesParaCarrinho() =>
+  List<ModeloOpcoesPacotes> opcoesParaCarrinho({
+    List<ModeloOpcoesPacotes> catalogo = const [],
+  }) =>
       opcoesPacotesListaFinal.map((opcao) {
         final copia = ModeloOpcoesPacotes.fromMap(opcao.toMap());
         if (copia.id == 6) {
           copia.dados =
               ValoresPizza.ratear(copia.dados ?? [], modeloValorBorda);
         }
+        _registrarAcompanhamentos(copia, catalogo);
         return copia;
       }).toList();
+
+  void _registrarAcompanhamentos(
+    ModeloOpcoesPacotes opcao,
+    List<ModeloOpcoesPacotes> catalogo,
+  ) {
+    final original = catalogo.where((grupo) => grupo.id == opcao.id).firstOrNull;
+    if (original == null) return;
+    if (opcao.id == 5) {
+      opcao.registrarAcompanhamentosRetirados(original.dados ?? []);
+    }
+    for (final filho in opcao.produtos ?? []) {
+      final produtoOriginal =
+          original.produtos?.where((produto) => produto.id == filho.id).firstOrNull;
+      if (produtoOriginal == null) continue;
+      for (final grupo in filho.opcoesPacotesListaFinal ?? filho.opcoesPacotes ?? []) {
+        _registrarAcompanhamentos(grupo, produtoOriginal.opcoesPacotes ?? []);
+      }
+    }
+  }
 }

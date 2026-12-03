@@ -164,7 +164,9 @@ class PedidosNaRede {
                 modeloValorBorda:
                     conta.configuracoes?.modelovaloradicionalpizza,
                 imprimirCodigoSaboresPizza:
-                    usuario.configbigchef?.imprimeCodigoSaboresPizza ?? false));
+                    usuario.configbigchef?.imprimeCodigoSaboresPizza ?? false,
+                retirarAcompanhamentos:
+                    usuario.configbigchef?.imprimirAcompanhamentosRetirados == true));
       }
 
       for (final mapa in dados['produtos'] as List) {

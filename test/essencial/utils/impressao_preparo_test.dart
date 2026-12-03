@@ -131,6 +131,23 @@ class ModuloImpressaoTeste extends Module {
 }
 
 void main() {
+  test('preparo envia a retirada do item sem alterar escolhas e preço', () {
+    final marcado = ModeloDadosOpcoesPacotes(id: '1', nome: 'Banana', valor: '2');
+    final desmarcado = ModeloDadosOpcoesPacotes(id: '2', nome: 'Bombom');
+    final grupo = ModeloOpcoesPacotes(
+      id: 5, titulo: 'Acompanhamentos', obrigatorio: false, dados: [marcado],
+    )..registrarAcompanhamentosRetirados([marcado, desmarcado]);
+    final item = produto()..opcoesPacotesListaFinal = [grupo];
+    final config = ModeloConfigBigchef.fromMap({'tipo_impressao_acompanhamento': 'retirar'});
+    final preparado = DadosImpressaoPreparo.produto(item,
+        retirarAcompanhamentos: config.imprimirAcompanhamentosRetirados);
+    final finalDoPreparo = (preparado['opcoesPacotesListaFinal'] as List).single;
+    expect(finalDoPreparo['dados'].single['nome'], 'Retirar - Bombom');
+    expect(finalDoPreparo['retirarAcompanhamentos'], [{'id': '2', 'nome': 'Bombom'}]);
+    expect(grupo.dados!.single.nome, 'Banana');
+    expect(grupo.dados!.single.valor, '2');
+  });
+
   test('imprime codigo somente para categoria habilitada', () {
     expect(DadosImpressaoPreparo.produto(produto())['nome'],
         '003 - Porcao inteira');

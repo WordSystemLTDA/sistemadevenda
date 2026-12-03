@@ -1,3 +1,4 @@
+import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/essencial/widgets/linha_valor.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
@@ -343,7 +344,11 @@ class _CardCarrinhoState extends State<CardCarrinho>
   Widget build(BuildContext context) {
     var item = widget.item;
     final nomeExibicao = nomeExibicaoProduto(item);
+    final retirarAcompanhamentos = Modular.tryGet<UsuarioProvedor>()
+            ?.configbigchef?.imprimirAcompanhamentosRetirados ==
+        true;
     final opcoesComDetalhes = (item.opcoesPacotesListaFinal ?? [])
+        .map((grupo) => grupo.paraExibicao(retirar: retirarAcompanhamentos))
         .where((grupo) => !grupoObservacaoProduto(grupo))
         .where(_grupoTemDetalhesVisiveis)
         .toList();
@@ -547,7 +552,7 @@ class _CardCarrinhoState extends State<CardCarrinho>
                                   style: const TextStyle(fontSize: 15),
                                 ),
                               ),
-                              valor: Text(
+                              valor: retirarAcompanhamentos && e.id == 5 ? const SizedBox.shrink() : Text(
                                 (double.parse(dado.valor ?? '0') *
                                         (dado.quantidade ?? 1))
                                     .obterReal(),
@@ -577,7 +582,7 @@ class _CardCarrinhoState extends State<CardCarrinho>
                             final produto = e.produtos![index];
 
                             return CardPedidoKit(
-                                item: produto, somarValores: false);
+                                item: produto, somarValores: false, retirarAcompanhamentos: retirarAcompanhamentos);
                           },
                         ),
                       ],

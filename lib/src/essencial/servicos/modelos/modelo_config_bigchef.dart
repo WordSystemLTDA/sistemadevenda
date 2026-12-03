@@ -43,6 +43,7 @@ class ModeloConfigBigchef {
   final String imprimirnumerooperacionalpreparo;
   final String imprimirpreparocomprovanteconsumacao;
   final String imprimircodigoprodutopreparo;
+  final String tipoImpressaoAcompanhamento;
   final String aumentarfontenumeropedidoentregador;
   final String aumentarfontetotaisentregador;
   final String aumentarfontepagamentoentregador;
@@ -88,6 +89,7 @@ class ModeloConfigBigchef {
     this.imprimirnumerooperacionalpreparo = '',
     this.imprimirpreparocomprovanteconsumacao = 'Não',
     this.imprimircodigoprodutopreparo = 'Não',
+    this.tipoImpressaoAcompanhamento = 'mostrar',
     this.aumentarfontenumeropedidoentregador = 'Não',
     this.aumentarfontetotaisentregador = 'Não',
     this.aumentarfontepagamentoentregador = 'Não',
@@ -142,6 +144,7 @@ class ModeloConfigBigchef {
   bool get imprimePreparoNoComprovanteConsumacao =>
       _sim(imprimirpreparocomprovanteconsumacao);
   bool get imprimeCodigoSaboresPizza => _sim(imprimircodigoprodutopreparo);
+  bool get imprimirAcompanhamentosRetirados => tipoImpressaoAcompanhamento == 'retirar';
 
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
@@ -183,6 +186,7 @@ class ModeloConfigBigchef {
       'imprimirpreparocomprovanteconsumacao':
           imprimirpreparocomprovanteconsumacao,
       'imprimircodigoprodutopreparo': imprimircodigoprodutopreparo,
+      'tipo_impressao_acompanhamento': tipoImpressaoAcompanhamento,
       'modelo_valor_adicional_pizza': modeloValorAdicionalPizza,
       'permitireditarquantidadeappaposfinalizar':
           permitireditarquantidadeappaposfinalizar,
@@ -265,6 +269,8 @@ class ModeloConfigBigchef {
           'imprimir_preparo_comprovante_consumacao'),
       imprimircodigoprodutopreparo: _textoConfig(map,
           'imprimircodigoprodutopreparo', 'imprimir_codigo_produto_preparo'),
+      tipoImpressaoAcompanhamento:
+          map['tipo_impressao_acompanhamento'] == 'retirar' ? 'retirar' : 'mostrar',
       modeloValorAdicionalPizza: (map['modelo_valor_adicional_pizza'] ??
               map['modelovaloradicionalpizza'])
           ?.toString(),
