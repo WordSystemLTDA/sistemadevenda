@@ -131,19 +131,15 @@ class ModuloImpressaoTeste extends Module {
 }
 
 void main() {
-  test('preparo envia a retirada do item sem alterar escolhas e preço', () {
+  test('carrinho exibe a retirada sem alterar escolhas e preço', () {
     final marcado = ModeloDadosOpcoesPacotes(id: '1', nome: 'Banana', valor: '2');
     final desmarcado = ModeloDadosOpcoesPacotes(id: '2', nome: 'Bombom');
     final grupo = ModeloOpcoesPacotes(
       id: 5, titulo: 'Acompanhamentos', obrigatorio: false, dados: [marcado],
     )..registrarAcompanhamentosRetirados([marcado, desmarcado]);
-    final item = produto()..opcoesPacotesListaFinal = [grupo];
     final config = ModeloConfigBigchef.fromMap({'tipo_impressao_acompanhamento': 'retirar'});
-    final preparado = DadosImpressaoPreparo.produto(item,
-        retirarAcompanhamentos: config.imprimirAcompanhamentosRetirados);
-    final finalDoPreparo = (preparado['opcoesPacotesListaFinal'] as List).single;
-    expect(finalDoPreparo['dados'].single['nome'], 'Retirar - Bombom');
-    expect(finalDoPreparo['retirarAcompanhamentos'], [{'id': '2', 'nome': 'Bombom'}]);
+    final exibicao = grupo.paraExibicao(retirar: config.imprimirAcompanhamentosRetirados);
+    expect(exibicao.dados!.single.nome, 'Retirar - Bombom');
     expect(grupo.dados!.single.nome, 'Banana');
     expect(grupo.dados!.single.valor, '2');
   });
@@ -756,6 +752,22 @@ void main() {
     });
 
     tearDown(Modular.destroy);
+
+    test('envia escolhas e retiradas para o computador aplicar o modo da empresa', () {
+      Modular.get<UsuarioProvedor>().setConfigBigChef(
+        ModeloConfigBigchef.fromMap({'tipo_impressao_acompanhamento': 'retirar'}),
+      );
+      final marcado = ModeloDadosOpcoesPacotes(id: '1', nome: 'Banana', valor: '2');
+      final desmarcado = ModeloDadosOpcoesPacotes(id: '2', nome: 'Bombom Ferrero');
+      final grupo = ModeloOpcoesPacotes(
+        id: 5, titulo: 'Acompanhamentos', obrigatorio: false, dados: [marcado],
+      )..registrarAcompanhamentosRetirados([marcado, desmarcado]);
+      final item = produto(computador: 'Cozinha')..opcoesPacotesListaFinal = [grupo];
+      final requisicao = jsonDecode(Impressao.prepararComprovanteDePedido(produtos: [item]).single);
+      final enviado = requisicao['produtos'][0]['opcoesPacotesListaFinal'][0];
+      expect(enviado['dados'].single['nome'], 'Banana');
+      expect(enviado['retirarAcompanhamentos'], [{'id': '2', 'nome': 'Bombom Ferrero'}]);
+    });
 
     for (final computador in <String?>[null, 'CAIXA']) {
       test(

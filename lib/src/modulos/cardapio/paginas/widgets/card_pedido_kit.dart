@@ -65,9 +65,14 @@ class _CardPedidoKitState extends State<CardPedidoKit>
   @override
   Widget build(BuildContext context) {
     var item = widget.item;
-    final grupos = widget.retirarAcompanhamentos
-        ? item.opcoesPacotesListaFinal ?? item.opcoesPacotes ?? []
-        : item.opcoesPacotes ?? [];
+    final catalogo = item.opcoesPacotes ?? [];
+    final acompanhamento = widget.retirarAcompanhamentos
+        ? item.opcoesPacotesListaFinal?.where((grupo) => grupo.id == 5).firstOrNull
+        : null;
+    final grupos = [
+      for (final grupo in catalogo) grupo.id == 5 ? acompanhamento ?? grupo : grupo,
+      if (acompanhamento != null && !catalogo.any((grupo) => grupo.id == 5)) acompanhamento,
+    ];
 
     // var soma = item.adicionais.fold(
     //   Modelowordadicionaisproduto(id: '', nome: '', valor: '0', quantidade: 0, foto: '', estaSelecionado: false, excluir: false),
