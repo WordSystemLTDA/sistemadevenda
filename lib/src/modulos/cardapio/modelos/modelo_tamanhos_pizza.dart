@@ -6,12 +6,14 @@ class ModeloTamanhosPizza {
   final String nomedotamanho;
   final String quantpedacos;
   final String saboreslimite;
+  final String? tituloEtapa;
 
   ModeloTamanhosPizza(
       {required this.id,
       required this.nomedotamanho,
       required this.quantpedacos,
-      required this.saboreslimite});
+      required this.saboreslimite,
+      this.tituloEtapa});
 
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
@@ -19,6 +21,7 @@ class ModeloTamanhosPizza {
       'nomedotamanho': nomedotamanho,
       'quantpedacos': quantpedacos,
       'saboreslimite': saboreslimite,
+      if (tituloEtapa != null) 'tituloEtapa': tituloEtapa,
     };
   }
 
@@ -28,6 +31,7 @@ class ModeloTamanhosPizza {
       nomedotamanho: map['nomedotamanho']?.toString() ?? '',
       quantpedacos: map['quantpedacos']?.toString() ?? '',
       saboreslimite: map['saboreslimite']?.toString() ?? '1',
+      tituloEtapa: map['tituloEtapa'] as String?,
     );
   }
 

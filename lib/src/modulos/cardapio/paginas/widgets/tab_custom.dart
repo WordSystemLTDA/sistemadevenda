@@ -400,8 +400,19 @@ class _TabCustomState extends State<TabCustom>
                             produtos.any(
                                 (p) => p.tamanhosPizza?.isNotEmpty ?? false)))
                       SliverToBoxAdapter(
-                          child:
-                              ListaTamanhosPizza(categoria: widget.categoria)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget.categoria.tamanhosPizza!.first.tituloEtapa
+                                case final titulo?)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                                child: Text(titulo, style: Theme.of(context).textTheme.titleSmall),
+                              ),
+                            ListaTamanhosPizza(categoria: widget.categoria),
+                          ],
+                        ),
+                      ),
                     if (produtos.isEmpty)
                       SliverFillRemaining(
                         hasScrollBody: false,

@@ -223,6 +223,42 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('adicionais e retiradas podem vir antes do cardápio e do tamanho', (tester) async {
+    final adicionais = produtos.acai.opcoesPacotes!.firstWhere((grupo) => grupo.id == 7);
+    final tamanho = produtos.acai.opcoesPacotes!.firstWhere((grupo) => grupo.id == 4);
+    produtos.acai
+      ..idCategoriaCardapio = '4'
+      ..opcoesPacotes = [
+        ModeloOpcoesPacotes.fromMap({...tamanho.toMap(), 'ordemEtapa': 7, 'tituloEtapa': 'Escolha sua porção'}),
+        ModeloOpcoesPacotes(
+          id: 12, tipo: 8, titulo: 'Cardápio', tituloEtapa: 'Monte seu prato', ordemEtapa: 4,
+          obrigatorio: false,
+          dados: [ModeloDadosOpcoesPacotes(id: 'arroz', nome: 'Arroz', valor: '0', idCategoriaCardapio: '4')],
+        ),
+        ModeloOpcoesPacotes(
+          id: 8, tipo: 4, titulo: 'Itens para retirar', tituloEtapa: 'Retire o que preferir', ordemEtapa: 2,
+          obrigatorio: false, dados: [ModeloDadosOpcoesPacotes(id: 'cebola', nome: 'Cebola', valor: '0')],
+        ),
+        ModeloOpcoesPacotes.fromMap({...adicionais.toMap(), 'ordemEtapa': 1, 'tituloEtapa': 'Extras da casa'}),
+      ];
+    await abrir(tester);
+    expect(find.text('Extras da casa'), findsWidgets);
+    await tocar(tester, find.byTooltip('Aumentar Creme'));
+    await avancar(tester);
+    expect(find.text('Retire o que preferir'), findsWidgets);
+    await tocar(tester, find.text('Cebola'));
+    await avancar(tester);
+    expect(find.text('Monte seu prato'), findsOneWidget);
+    await tocar(tester, find.text('Confirmar'));
+    expect(find.text('Escolha sua porção'), findsWidgets);
+    await tocar(tester, find.text('Copo 700ml'));
+    await tocar(tester, find.byKey(const Key('adicionar_produto_carrinho')));
+    expect(salvos.single.valorVenda, '51.00');
+    expect(salvos.single.opcoesPacotesListaFinal!.firstWhere((grupo) => grupo.id == 8).dados!.single.id, 'cebola');
+    expect(salvos.single.opcoesPacotesListaFinal!.firstWhere((grupo) => grupo.id == 12).dados!.single.id, 'arroz');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('separa etapas, conserva escolhas ao voltar e salva uma vez',
       (tester) async {
     await abrir(tester);

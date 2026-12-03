@@ -6,6 +6,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
 import 'package:app/src/modulos/cardapio/modelos/montagem_ingrediente_cardapio.dart';
 import 'package:app/src/modulos/cardapio/modelos/observacao_produto.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/lista_bordas.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/sugestoes_observacao.dart';
@@ -99,6 +100,9 @@ class _PaginaProdutoState extends State<PaginaProduto>
     if (widget.editar) obsController.text = widget.produto.observacao ?? '';
     _pesquisaOpcoesController.addListener(_atualizarPesquisaOpcoes);
     _carregarBaseHostImagens();
+    if (widget.montagemPizza && !widget.temEtapaBordasAnterior) {
+      provedorCardapio.garantirConfigBigChef().catchError((_) {});
+    }
 
     if (widget.editar == false) {
       itemProduto = widget.produto;
@@ -412,8 +416,8 @@ class _PaginaProdutoState extends State<PaginaProduto>
       );
     }
 
-    itemProduto!.opcoesPacotesListaFinal =
-        _provedorProduto.opcoesParaCarrinho(catalogo: itemProduto!.opcoesPacotes ?? []);
+    itemProduto!.opcoesPacotesListaFinal = _provedorProduto.opcoesParaCarrinho(
+        catalogo: itemProduto!.opcoesPacotes ?? []);
 
     if (widget.inserirEmItensRecorrentes != null) {
       widget.inserirEmItensRecorrentes!(itemProduto!);
@@ -424,8 +428,9 @@ class _PaginaProdutoState extends State<PaginaProduto>
     bool sucesso = false;
 
     if (widget.editar) {
-      sucesso =
-          await carrinhoProvedor.editar(itemProduto!, widget.indexProduto!, contexto: _contextoPedido);
+      sucesso = await carrinhoProvedor.editar(
+          itemProduto!, widget.indexProduto!,
+          contexto: _contextoPedido);
     } else {
       sucesso = await carrinhoProvedor.inserir(
         itemProduto!,
@@ -720,6 +725,8 @@ class _PaginaProdutoState extends State<PaginaProduto>
       _quantidadeTrocaCardapio = 1;
       _pesquisaMontagemController.clear();
     });
+    final etapas = _etapasProduto;
+    if (_indiceEtapa + 1 < etapas.length) _trocarEtapa(_indiceEtapa + 1);
   }
 
   void _voltarMontagemCardapio() {
@@ -733,7 +740,11 @@ class _PaginaProdutoState extends State<PaginaProduto>
       });
       return;
     }
-    if (_montagemJaConfirmada) {
+    if (_etapasProduto.isNotEmpty && _indiceEtapa > 0) {
+      _trocarEtapa(_indiceEtapa - 1);
+      return;
+    }
+    if (_montagemJaConfirmada && _etapasProduto.isEmpty) {
       setState(() => _montagemConfirmada = true);
       return;
     }
@@ -752,23 +763,37 @@ class _PaginaProdutoState extends State<PaginaProduto>
       (opcoesPacote.id == 7 || opcoesPacote.id == 8);
 
   List<ModeloOpcoesPacotes> get _etapasProduto {
-    if (widget.montagemPizza || widget.editar || _produtoTemMontagemCardapio) {
-      return const [];
-    }
+    if (widget.editar) return const [];
     final opcoes = itemProduto?.opcoesPacotes ?? const <ModeloOpcoesPacotes>[];
-    if (!opcoes
-        .any((grupo) => grupo.id == 4 || grupo.id == 5 || grupo.id == 13)) {
+    final configuraveis = opcoes.where((grupo) => ModeloOpcoesPacotes.idsEtapasVenda.contains(grupo.id));
+    final temOrdem = configuraveis.isNotEmpty && configuraveis.every((grupo) => grupo.ordemEtapa != null);
+    if (!temOrdem &&
+        (widget.montagemPizza ||
+            _produtoTemMontagemCardapio ||
+            !opcoes.any(
+                (grupo) => grupo.id == 4 || grupo.id == 5 || grupo.id == 13))) {
       return const [];
     }
     final etapas = opcoes
         .where((grupo) =>
-            grupo.id != 6 &&
+            (grupo.id != 6 || (temOrdem && !widget.temEtapaBordasAnterior)) &&
             !grupoObservacaoProduto(grupo) &&
-            !_grupoMontagemCardapio(grupo) &&
+            (temOrdem || !_grupoMontagemCardapio(grupo)) &&
             ((grupo.ehCategoriaOpcoes && grupo.obrigatorio) ||
                 (grupo.dados?.isNotEmpty ?? false) ||
                 (grupo.produtos?.isNotEmpty ?? false)))
         .toList();
+    if (temOrdem) {
+      final ordenadas = etapas
+          .where((grupo) => grupo.ordemEtapa != null)
+          .toList()
+        ..sort((a, b) => a.ordemEtapa!.compareTo(b.ordemEtapa!));
+      var indice = 0;
+      return [
+        for (final grupo in etapas)
+          grupo.ordemEtapa == null ? grupo : ordenadas[indice++]
+      ];
+    }
     const ordem = [4, 11, 1, 2, 5, 13, 7, 8];
     int prioridade(ModeloOpcoesPacotes grupo) {
       if (grupo.ordemEtapa case final ordemEmpresa?) return 4 + ordemEmpresa;
@@ -795,6 +820,17 @@ class _PaginaProdutoState extends State<PaginaProduto>
       };
 
   bool _validarEtapa(ModeloOpcoesPacotes grupo) {
+    if (grupo.id == 6) {
+      final bordas =
+          _grupoBordasSelecionadas(_provedorProduto.opcoesPacotesListaFinal);
+      if (bordas != null &&
+          _provedorProduto.bordaPrecisaSelecionarQuantidade(bordas)) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Selecione a quantidade de sabores da borda primeiro.'),
+        ));
+        return false;
+      }
+    }
     final obrigatorio = grupo.obrigatorio || grupo.id == 4 || grupo.id == 11;
     if (!obrigatorio ||
         (grupo.produtos?.isNotEmpty ?? false) ||
@@ -825,6 +861,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
       _indiceEtapa = indice;
+      _montagemConfirmada = false;
       _trocandoEtapa = true;
       _filtroComplementos = _FiltroComplementos.todos;
       _pesquisaOpcoesController.clear();
@@ -840,7 +877,10 @@ class _PaginaProdutoState extends State<PaginaProduto>
 
   bool _mostrarGrupoOpcoes(ModeloOpcoesPacotes opcoesPacote) {
     if (_grupoMontagemCardapio(opcoesPacote)) return false;
-    if (opcoesPacote.id == 6) return false;
+    if (opcoesPacote.id == 6 &&
+        (opcoesPacote.ordemEtapa == null || widget.temEtapaBordasAnterior)) {
+      return false;
+    }
     if (opcoesPacote.id == 2
         ? (opcoesPacote.produtos?.isEmpty ?? true)
         : (opcoesPacote.dados?.isEmpty ?? true)) {
@@ -979,7 +1019,14 @@ class _PaginaProdutoState extends State<PaginaProduto>
       child: AnimatedBuilder(
         animation: Listenable.merge([_provedorProduto, _focoObservacao]),
         builder: (context, _) {
-          if (_produtoTemMontagemCardapio && !_montagemConfirmada) {
+          final etapas = _etapasProduto;
+          final emEtapas = etapas.isNotEmpty;
+          final etapaAtual = emEtapas ? etapas[_indiceEtapa] : null;
+          final etapaCardapio =
+              etapaAtual != null && _grupoMontagemCardapio(etapaAtual);
+          if (_produtoTemMontagemCardapio &&
+              !_montagemConfirmada &&
+              (!emEtapas || etapaCardapio)) {
             final itemTroca = _itemTrocaCardapio;
             final confirmarHabilitado = itemTroca == null
                 ? _ingredientesMontagemCardapio.isNotEmpty
@@ -987,58 +1034,68 @@ class _PaginaProdutoState extends State<PaginaProduto>
             final confirmar = itemTroca == null
                 ? _confirmarMontagemCardapio
                 : _confirmarTrocaCardapio;
-            return Scaffold(
-              extendBody: false,
-              backgroundColor: VisualAtendimento.fundo(context),
-              appBar: AppBar(
-                backgroundColor: cs.inversePrimary,
-                elevation: 0,
-                title: const Text('Montagem do produto'),
-              ),
-              bottomNavigationBar: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-                  child: BotaoAcaoPedido(
-                    rotulo: itemTroca == null ? 'Confirmar' : 'Confirmar troca',
-                    total: _provedorProduto.valorVenda.obterReal(),
-                    habilitado: confirmarHabilitado,
-                    onPressed: confirmar,
+            return PopScope(
+                canPop: _itemTrocaCardapio == null && _indiceEtapa == 0,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) _voltarMontagemCardapio();
+                },
+                child: Scaffold(
+                  extendBody: false,
+                  backgroundColor: VisualAtendimento.fundo(context),
+                  appBar: AppBar(
+                    backgroundColor: cs.inversePrimary,
+                    elevation: 0,
+                    leading: itemTroca != null || _indiceEtapa > 0
+                        ? BackButton(onPressed: _voltarMontagemCardapio)
+                        : null,
+                    title: Text(_grupoMontagemSelecionado?.tituloEtapa ??
+                        'Montagem do produto'),
                   ),
-                ),
-              ),
-              body: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                  child: itemTroca == null
-                      ? EtapaMontagemCardapio(
-                          nomeProduto: itemProduto!.nome,
-                          valor: itemProduto!.valorVenda,
-                          ingredientes: _ingredientesMontagemCardapio,
-                          pesquisaController: _pesquisaMontagemController,
-                          aoAlterar: _alterarIngredienteCardapio,
-                          aoSeparar: _separarIngredienteCardapio,
-                          aoTrocar: _iniciarTrocaCardapio,
-                          aoRestaurar: _restaurarMontagemCardapio,
-                          aoVoltar: _voltarMontagemCardapio,
-                          preferenciasTodosDias: widget.modeloRecorrente,
-                        )
-                      : EtapaTrocaCardapio(
-                          item: itemTroca,
-                          ingredientes: _ingredientesMontagemCardapio,
-                          adicionais: _adicionaisDisponiveisTrocaCardapio(),
-                          destinoSelecionado: _destinoTrocaCardapio,
-                          tipoSelecionado: _tipoDestinoTrocaCardapio,
-                          quantidade: _quantidadeTrocaCardapio,
-                          pesquisaController: _pesquisaMontagemController,
-                          aoVoltar: _voltarMontagemCardapio,
-                          aoSelecionar: _selecionarDestinoTrocaCardapio,
-                          aoAlterarQuantidade: (quantidade) => setState(
-                              () => _quantidadeTrocaCardapio = quantidade),
-                        ),
-                ),
-              ),
-            );
+                  bottomNavigationBar: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+                      child: BotaoAcaoPedido(
+                        rotulo:
+                            itemTroca == null ? 'Confirmar' : 'Confirmar troca',
+                        total: _provedorProduto.valorVenda.obterReal(),
+                        habilitado: confirmarHabilitado && !_trocandoEtapa,
+                        onPressed: confirmar,
+                      ),
+                    ),
+                  ),
+                  body: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                      child: itemTroca == null
+                          ? EtapaMontagemCardapio(
+                              nomeProduto: itemProduto!.nome,
+                              valor: itemProduto!.valorVenda,
+                              ingredientes: _ingredientesMontagemCardapio,
+                              pesquisaController: _pesquisaMontagemController,
+                              aoAlterar: _alterarIngredienteCardapio,
+                              aoSeparar: _separarIngredienteCardapio,
+                              aoTrocar: _iniciarTrocaCardapio,
+                              aoRestaurar: _restaurarMontagemCardapio,
+                              aoVoltar: _voltarMontagemCardapio,
+                              preferenciasTodosDias: widget.modeloRecorrente,
+                            )
+                          : EtapaTrocaCardapio(
+                              item: itemTroca,
+                              ingredientes: _ingredientesMontagemCardapio,
+                              adicionais: _adicionaisDisponiveisTrocaCardapio(),
+                              destinoSelecionado: _destinoTrocaCardapio,
+                              tipoSelecionado: _tipoDestinoTrocaCardapio,
+                              quantidade: _quantidadeTrocaCardapio,
+                              pesquisaController: _pesquisaMontagemController,
+                              aoVoltar: _voltarMontagemCardapio,
+                              aoSelecionar: _selecionarDestinoTrocaCardapio,
+                              aoAlterarQuantidade: (quantidade) => setState(
+                                  () => _quantidadeTrocaCardapio = quantidade),
+                            ),
+                    ),
+                  ),
+                ));
           }
 
           final opcoesProduto = itemProduto!.opcoesPacotes ?? [];
@@ -1063,9 +1120,6 @@ class _PaginaProdutoState extends State<PaginaProduto>
               !_grupoMontagemCardapio(opcao) &&
               opcao.id == 8 &&
               (opcao.dados?.isNotEmpty ?? false));
-          final etapas = _etapasProduto;
-          final emEtapas = etapas.isNotEmpty;
-          final etapaAtual = emEtapas ? etapas[_indiceEtapa] : null;
           final ultimaEtapa = !emEtapas || _indiceEtapa == etapas.length - 1;
           final opcoesPagina = emEtapas ? [etapaAtual!] : opcoesProduto;
           final mostrarAdicionais =
@@ -1225,6 +1279,22 @@ class _PaginaProdutoState extends State<PaginaProduto>
                                   setState(() => _filtroComplementos = filtro),
                             ),
                           ),
+                        if (etapaAtual?.id == 6)
+                          ListenableBuilder(
+                            listenable: provedorCardapio,
+                            builder: (context, _) {
+                              final limite = int.tryParse(provedorCardapio
+                                          .configBigchef?.saborlimitedeborda ??
+                                      '') ??
+                                  0;
+                              return limite > 0
+                                  ? Column(children: [
+                                      ListaBordas(limite: limite),
+                                      const ControleMeiaBorda()
+                                    ])
+                                  : const SizedBox.shrink();
+                            },
+                          ),
                         ...opcoesPagina
                             .where(_mostrarGrupoOpcoes)
                             .map((opcoesPacote) {
@@ -1270,6 +1340,16 @@ class _PaginaProdutoState extends State<PaginaProduto>
                           );
                         }),
                       ],
+                      if (etapaCardapio && _montagemConfirmada)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: TextButton.icon(
+                            onPressed: () =>
+                                setState(() => _montagemConfirmada = false),
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Editar ingredientes'),
+                          ),
+                        ),
                       if (ultimaEtapa)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),

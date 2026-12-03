@@ -63,6 +63,7 @@ List<Modelowordprodutos>? _produtos(Object? valor) {
 }
 
 class ModeloOpcoesPacotes {
+  static const idsEtapasVenda = {1, 4, 5, 6, 7, 8, 9, 11, 12, 13};
   final int id;
   final String titulo;
   final String? tituloEtapa;
@@ -187,7 +188,9 @@ class ModeloOpcoesPacotes {
         : '';
     return ModeloOpcoesPacotes(
       id: id,
-      ordemEtapa: const {5, 13, 7}.contains(id) && ordem >= 0 && ordem <= 2
+      ordemEtapa: idsEtapasVenda.contains(id) &&
+              ordem >= 0 &&
+              ordem < 10
           ? ordem
           : null,
       tituloEtapa: tituloEtapa.isEmpty ? null : tituloEtapa,

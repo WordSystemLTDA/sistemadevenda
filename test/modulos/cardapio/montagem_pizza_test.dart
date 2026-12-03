@@ -241,6 +241,10 @@ class ProdutosPizzaOpcoesTeste extends ProdutosTeste {
 }
 
 class ProdutosComBordasEAdicionaisTeste extends ProdutosComBordasTeste {
+  ProdutosComBordasEAdicionaisTeste({this.configurado = false});
+
+  final bool configurado;
+
   @override
   Modelowordprodutos produtoComBordas(String id) {
     final produto = super.produtoComBordas(id);
@@ -260,6 +264,16 @@ class ProdutosComBordasEAdicionaisTeste extends ProdutosComBordasTeste {
         ],
       ),
     ];
+    if (configurado) {
+      produto.opcoesPacotes = [
+        for (final grupo in produto.opcoesPacotes!)
+          ModeloOpcoesPacotes.fromMap({
+            ...grupo.toMap(),
+            'ordemEtapa': grupo.id == 7 ? 2 : 4,
+            'tituloEtapa': grupo.id == 7 ? 'Extras da pizza' : 'Recheie a borda',
+          }),
+      ];
+    }
     return produto;
   }
 }
@@ -889,6 +903,50 @@ void main() {
         .listaComandosPedidos
         .single;
     expect(pizza.valorVenda, '65.00');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('pizza configurada permite adicionais antes das bordas e mantém meia borda',
+      (tester) async {
+    produtos = ProdutosComBordasEAdicionaisTeste(configurado: true);
+    Modular.init(ModuloTeste(cardapio, usuario, produtos));
+    addTearDown(Modular.destroy);
+    await tester.pumpWidget(const MaterialApp(
+      home: PaginaCardapio(tipo: TipoCardapio.comanda, id: '10673', idComanda: '3'),
+    ));
+    await tester.pumpAndSettle();
+    cardapio.configBigchef = configBigchef();
+    await tocarTamanho(tester, 'G');
+    await tocarProduto(tester, 'Mussarela');
+    final acao = find.byType(BotaoAcaoPedido);
+    await tester.tap(acao);
+    await tester.pumpAndSettle();
+    expect(find.text('Extras da pizza'), findsWidgets);
+    expect(find.text('Cheddar'), findsNothing);
+    await tester.tap(find.byTooltip('Aumentar Milho'));
+    await tester.pumpAndSettle();
+    await tester.tap(acao);
+    await tester.pumpAndSettle();
+    expect(find.text('Recheie a borda'), findsWidgets);
+    for (final nome in ['1 sabor', 'Cheddar', 'Meia']) {
+      final item = find.text(nome);
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+    expect(tester.widget<BotaoAcaoPedido>(acao).total, contains('59,00'));
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(acao);
+    await tester.pumpAndSettle();
+    expect(tester.widget<BotaoAcaoPedido>(acao).total, contains('59,00'));
+    await tester.tap(acao);
+    await tester.pumpAndSettle();
+    final item = Modular.get<ProvedorCarrinho>().itensCarrinho.listaComandosPedidos.single;
+    expect(item.valorVenda, '59.00');
+    expect(item.opcoesPacotesListaFinal!.firstWhere((grupo) => grupo.id == 6).dados!.single.somenteMetadeBorda, isTrue);
+    expect(produtos.consultasPorId, [('Mussarela', 'G')]);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

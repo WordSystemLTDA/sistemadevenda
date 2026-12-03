@@ -281,7 +281,7 @@ class _PaginaSaborBordasState extends State<PaginaSaborBordas> {
                                         child: Padding(
                                       padding: const EdgeInsets.only(left: 12),
                                       child: Text(
-                                        '${opcoesPacote.titulo} ($quantidade)',
+                                        '${opcoesPacote.tituloNaVenda} ($quantidade)',
                                         style: const TextStyle(fontSize: 16),
                                       ),
                                     )),

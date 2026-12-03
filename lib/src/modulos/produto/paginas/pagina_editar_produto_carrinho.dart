@@ -594,7 +594,7 @@ class _PaginaEditarProdutoCarrinhoState
   Widget _secaoOpcoes(ModeloOpcoesPacotes opcao) {
     final selecionados =
         edicao.produto.retornarDadosPorID([opcao.id], false, '0');
-    final titulo = switch (opcao.id) {
+    final titulo = opcao.tituloEtapa ?? switch (opcao.id) {
       _ when _grupoMontagemCardapio(opcao) => 'Ingredientes do Cardápio',
       6 => 'Bordas',
       7 => 'Adicionais',

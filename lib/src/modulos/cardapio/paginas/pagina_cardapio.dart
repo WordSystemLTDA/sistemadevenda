@@ -367,9 +367,8 @@ class _PaginaCardapioState extends State<PaginaCardapio>
           provedor.saboresPizzaSelecionados.firstOrNull?.id != sabor.id) {
         return;
       }
-      final temBordas = produto.opcoesPacotes?.any(
-              (grupo) => grupo.id == 6 && (grupo.dados?.isNotEmpty ?? false)) ??
-          false;
+      final temBordas = produto.opcoesPacotes?.any((grupo) =>
+          grupo.id == 6 && grupo.ordemEtapa == null && (grupo.dados?.isNotEmpty ?? false)) ?? false;
       final valor = provedor.calcularPrecoPizza();
       Modular.get<ProvedorProduto>().resetarTudo();
       provedor.limiteSaborBordaSelecionado = -1;
