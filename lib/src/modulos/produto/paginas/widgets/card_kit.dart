@@ -3,231 +3,116 @@ import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 class CardKit extends StatefulWidget {
-  final Modelowordprodutos item;
   const CardKit({super.key, required this.item});
+
+  final Modelowordprodutos item;
 
   @override
   State<CardKit> createState() => _CardKitState();
 }
 
-class _CardKitState extends State<CardKit> with TickerProviderStateMixin {
-  // final ProvedorProduto _provedorProduto = Modular.get<ProvedorProduto>();
-
-  // control the state of the animation
-  late final AnimationController _controller;
-
-  // animation that generates value depending on tween applied
-  late final Animation<double> _animation;
-
-  // define the begin and the end value of an animation
-  late final Tween<double> _sizeTween;
-
-  // expansion state
-  bool _isExpanded = false;
-
-  @override
-  void initState() {
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-    );
-    _animation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.fastOutSlowIn,
-    );
-    _sizeTween = Tween(begin: 0, end: 1);
-    super.initState();
-  }
-
-  // toggle expandable without setState,
-  // so that the widget does not rebuild itself.
-  void _expandOnChanged() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-    });
-    _isExpanded ? _controller.forward() : _controller.reverse();
-  }
-
-  // dispose the controller to release it from the memory
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _CardKitState extends State<CardKit> {
+  bool _expandido = false;
 
   @override
   Widget build(BuildContext context) {
-    var item = widget.item;
-    final opcoesDoItem = item.opcoesPacotes ?? const [];
-
+    final item = widget.item;
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final descricao = item.descricao.trim();
+    final ingredientes = item.ingredientes
+        .map((ingrediente) => ingrediente.nome)
+        .where((nome) => nome.trim().isNotEmpty)
+        .join(', ');
+    final grupos = item.opcoesPacotes ?? [];
+    final placeholder = ColoredBox(
+      color: cores.surfaceContainerHighest,
+      child: Center(
+          child:
+              Icon(Icons.restaurant_outlined, color: cores.onSurfaceVariant)),
+    );
     return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: cores.outlineVariant),
+      ),
       child: Padding(
-        padding: const EdgeInsets.only(top: 5, bottom: 5),
-        child: Column(
-          children: [
-            SizedBox(
-              height: 70,
-              child: InkWell(
-                onTap: () {
-                  _expandOnChanged();
-                },
-                child: Stack(
-                  children: [
-                    Column(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(5),
-                                child: CachedNetworkImage(
-                                  width: 65,
-                                  height: 65,
-                                  fit: BoxFit.cover,
-                                  fadeOutDuration: const Duration(milliseconds: 100),
-                                  placeholder: (context, url) => const SizedBox(
-                                    child: Center(child: CircularProgressIndicator()),
-                                  ),
-                                  errorWidget: (context, url, error) => const Icon(Icons.error),
-                                  imageUrl: item.foto,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(left: 5, right: 20, top: 5),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text("${item.quantidade}x ${item.nome}", style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                                          Text((double.tryParse(item.valorVenda) ?? 0).obterReal(),
-                                              style: const TextStyle(fontSize: 12, color: Colors.green, fontWeight: FontWeight.w600)),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Flexible(
-                                        child: Text(
-                                          item.descricao,
-                                          style: const TextStyle(fontSize: 12),
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (opcoesDoItem.isNotEmpty)
-                      Positioned(
-                        top: 0,
-                        right: 10,
-                        bottom: 0,
-                        child: SizedBox(
-                          width: 20,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 200),
-                            transitionBuilder: (child, anim) => RotationTransition(
-                              turns: child.key == const ValueKey('icon1') ? Tween<double>(begin: 0.75, end: 1).animate(anim) : Tween<double>(begin: 1, end: 1).animate(anim),
-                              child: ScaleTransition(scale: anim, child: child),
-                            ),
-                            child: _isExpanded
-                                ? const Icon(Icons.keyboard_arrow_up_outlined, key: ValueKey('icon2'))
-                                : const Icon(Icons.keyboard_arrow_down_outlined, key: ValueKey('icon1')),
-                          ),
-                        ),
+        padding: const EdgeInsets.all(10),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(spacing: 10, children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox.square(
+                dimension: 56,
+                child: item.foto.trim().isEmpty ||
+                        item.foto.endsWith('sem-foto.png')
+                    ? placeholder
+                    : CachedNetworkImage(
+                        imageUrl: item.foto,
+                        fit: BoxFit.cover,
+                        memCacheWidth:
+                            (56 * MediaQuery.devicePixelRatioOf(context))
+                                .ceil(),
+                        placeholder: (_, __) => placeholder,
+                        errorWidget: (_, __, ___) => placeholder,
                       ),
-                  ],
-                ),
               ),
             ),
-            SizeTransition(
-              sizeFactor: _sizeTween.animate(_animation),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (opcoesDoItem.isNotEmpty) ...[
-                  const Divider(),
-                  ...opcoesDoItem.map((opcoesPacote) {
-                    final dados = opcoesPacote.dados ?? const [];
-                    final produtos = opcoesPacote.produtos ?? const [];
-                    final quantidade =
-                        opcoesPacote.id == 2 ? produtos.length : dados.length;
-                    return Container(
-                      padding: const EdgeInsets.only(left: 5, right: 5),
-                      decoration: BoxDecoration(
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.grey.withValues(alpha: 0.5),
-                            blurRadius: 30.0,
-                            spreadRadius: -30,
-                          ),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 7),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Card(
-                            margin: EdgeInsets.zero,
-                            color: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-                            elevation: 0,
-                            child: Column(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 0, top: 10, bottom: 10),
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    children: [
-                                      Padding(
-                                        padding: const EdgeInsets.only(left: 10),
-                                        child: Text(
-                                          '${opcoesPacote.tituloNaVenda} ($quantidade)',
-                                          style: const TextStyle(fontSize: 13),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                ListView.builder(
-                                  shrinkWrap: true,
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  itemCount: quantidade,
-                                  padding: const EdgeInsets.only(left: 10, right: 10, bottom: 10),
-                                  itemBuilder: (context, index) {
-                                    if (opcoesPacote.id == 2) {
-                                      return CardKit(item: produtos[index]);
-                                    }
-                                    final itemOpcoes = dados[index];
-
-                                    return CardOpcoesPacotes(
-                                      opcoesPacote: opcoesPacote,
-                                      kit: true,
-                                      item: itemOpcoes,
-                                      idProduto: item.id,
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ]),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(
+                      '${NumberFormat('0.###', 'pt_BR').format(item.quantidade ?? 0)}× ${item.nome}',
+                      style: tema.textTheme.titleSmall),
+                  Text((double.tryParse(item.valorVenda) ?? 0).obterReal(),
+                      style: tema.textTheme.bodySmall),
+                ])),
+          ]),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _expandido = !_expandido),
+              icon: Icon(_expandido ? Icons.expand_less : Icons.expand_more,
+                  size: 20),
+              label: Text(_expandido ? 'Ocultar detalhes' : 'Ver detalhes'),
             ),
+          ),
+          if (_expandido) ...[
+            const Divider(),
+            if (descricao.isNotEmpty) Text(descricao),
+            if (ingredientes.isNotEmpty)
+              Text(ingredientes, style: tema.textTheme.bodySmall),
+            for (final grupo in grupos)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(grupo.tituloNaVenda,
+                          style: tema.textTheme.titleSmall),
+                      if (grupo.id == 2)
+                        for (final produto in grupo.produtos ?? [])
+                          CardKit(item: produto)
+                      else
+                        for (final opcao in grupo.dados ?? [])
+                          CardOpcoesPacotes(
+                              opcoesPacote: grupo,
+                              kit: true,
+                              item: opcao,
+                              idProduto: item.id),
+                    ]),
+              ),
+            if (descricao.isEmpty && ingredientes.isEmpty && grupos.isEmpty)
+              Text('Sem detalhes cadastrados.',
+                  style: tema.textTheme.bodySmall),
           ],
-        ),
+        ]),
       ),
     );
   }
