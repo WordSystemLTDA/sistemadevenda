@@ -109,6 +109,12 @@ class CacheConsultas extends Interceptor {
   static String caminho(RequestOptions opcoes) =>
       Uri.parse(opcoes.path).path.replaceFirst(RegExp(r'^/+'), '');
 
+  static bool configuracaoBigchefValida(Object? dados) =>
+      dados is Map &&
+      dados.isNotEmpty &&
+      dados['sucesso'] != false &&
+      dados['erro'] == null;
+
   static String chave(RequestOptions opcoes) => jsonEncode([
         caminho(opcoes),
         SplayTreeMap<String, String>.from(opcoes.uri.queryParameters)
@@ -262,6 +268,8 @@ class CacheConsultas extends Interceptor {
         response.extra['cacheLocal'] != true &&
         response.statusCode == 200 &&
         (response.data is List || response.data is Map) &&
+        (caminho(response.requestOptions) != 'config_bigchef/listar.php' ||
+            configuracaoBigchefValida(response.data)) &&
         !(response.data is Map && response.data['sucesso'] == false)) {
       try {
         await banco.guardarConsulta(

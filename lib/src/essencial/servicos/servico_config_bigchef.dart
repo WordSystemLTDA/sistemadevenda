@@ -17,6 +17,8 @@ class ServicoConfigBigchef {
 
   static const caminhoAPI = 'config_bigchef';
   static final Map<String, ModeloConfigBigchef> _cachePorDestino = {};
+  static const _prazoConexao = Duration(seconds: 3);
+  static const _prazoResposta = Duration(seconds: 8);
 
   /// Le somente a copia local, inclusive antes de o sincronizador iniciar.
   Future<ModeloConfigBigchef?> listarSalva() async {
@@ -42,12 +44,17 @@ class ServicoConfigBigchef {
             if (forcarAtualizacao)
               '_atualizacao': DateTime.now().microsecondsSinceEpoch,
           },
-          options: Options(extra: {
-            'semCache': forcarAtualizacao,
-            'servidorFixo': servidor,
-          }));
+          options: Options(
+            connectTimeout: _prazoConexao,
+            receiveTimeout: _prazoResposta,
+            extra: {
+              'semCache': forcarAtualizacao,
+              'servidorFixo': servidor,
+            },
+          ));
       final jsonData = response.data;
-      if (jsonData is! Map) {
+      if (jsonData is! Map ||
+          !CacheConsultas.configuracaoBigchefValida(jsonData)) {
         final configCache =
             await _lerSalva(servidor, idEmpresa, conta.id ?? '');
         return await _aplicar(configCache, conta, servidor);
@@ -105,7 +112,9 @@ class ServicoConfigBigchef {
           ?.consulta(escopo, CacheConsultas.chave(requisicao));
       if (registro == null) return memoria;
       final dados = jsonDecode(registro['valor'] as String);
-      if (dados is! Map) return memoria;
+      if (dados is! Map || !CacheConsultas.configuracaoBigchefValida(dados)) {
+        return memoria;
+      }
       return ModeloConfigBigchef.fromMap(Map<String, dynamic>.from(dados));
     } catch (erro, stack) {
       log('Falha ao ler configuracao local', error: erro, stackTrace: stack);
@@ -156,7 +165,7 @@ class ServicoConfigBigchef {
     if (baseGarcom.isEmpty) return null;
     final normalizada = baseGarcom.endsWith('/') ? baseGarcom : '$baseGarcom/';
     final desktop = normalizada.replaceFirst(
-      RegExp(r'/api_restaurantes_venda/api(?:1|6|37|38|39)/'),
+      RegExp(r'/api_restaurantes_venda/api\d+/'),
       '/api_desktop/1.0.01/',
     );
     return desktop == normalizada ? null : desktop;
@@ -173,13 +182,19 @@ class ServicoConfigBigchef {
       final response = await dio.cliente.get(
         '$caminhoAPI/listar.php',
         queryParameters: {'empresa': empresa},
-        options: Options(extra: {
-          'semCache': true,
-          'servidorFixo': baseDesktop,
-        }),
+        options: Options(
+          connectTimeout: _prazoConexao,
+          receiveTimeout: _prazoResposta,
+          extra: {
+            'semCache': true,
+            'servidorFixo': baseDesktop,
+          },
+        ),
       );
       final dados = response.data;
-      if (dados is! Map) return null;
+      if (dados is! Map || !CacheConsultas.configuracaoBigchefValida(dados)) {
+        return null;
+      }
       return Map<String, dynamic>.from(dados);
     } on DioException {
       return null;

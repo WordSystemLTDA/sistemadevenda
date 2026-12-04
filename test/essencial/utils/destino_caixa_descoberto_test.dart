@@ -35,6 +35,8 @@ class _Central {
   final HttpServer http;
   final _mensagens = StreamController<Map<String, dynamic>>.broadcast();
   final _sockets = <WebSocket>[];
+  final _assinaturas = <StreamSubscription<dynamic>>[];
+  bool _fechando = false;
 
   static Future<_Central> abrir() async {
     final central =
@@ -44,13 +46,17 @@ class _Central {
           request.uri.queryParameters[CanalAtualizacaoOnline.parametroEscopo],
           _escopo);
       final socket = await WebSocketTransformer.upgrade(request);
+      if (central._fechando) {
+        await socket.close();
+        return;
+      }
       central._sockets.add(socket);
-      socket.listen((mensagem) {
+      central._assinaturas.add(socket.listen((mensagem) {
         final envelope = jsonDecode(mensagem as String) as Map;
         expect(envelope[CanalAtualizacaoOnline.chaveEscopo], _escopo);
         central._mensagens.add(
             Map<String, dynamic>.from(envelope['data']['customData'] as Map));
-      });
+      }));
     });
     return central;
   }
@@ -63,6 +69,8 @@ class _Central {
       .timeout(const Duration(seconds: 3));
 
   Future<void> fechar() async {
+    _fechando = true;
+    await Future.wait(_assinaturas.map((assinatura) => assinatura.cancel()));
     for (final socket in _sockets) {
       unawaited(socket.close());
     }

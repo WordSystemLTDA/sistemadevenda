@@ -28,6 +28,7 @@ class _BancoConfig extends BancoLocal {
 class _HttpConfig implements HttpClientAdapter {
   int chamadas = 0;
   bool offline = false;
+  Map<String, dynamic> dados = {'clientecompedidosdecorrentes': 'Sim'};
   final iniciou = Completer<void>();
   Completer<void>? liberar;
 
@@ -41,11 +42,9 @@ class _HttpConfig implements HttpClientAdapter {
       throw DioException(
           requestOptions: options, type: DioExceptionType.connectionError);
     }
-    return ResponseBody.fromString(
-        jsonEncode({'clientecompedidosdecorrentes': 'Sim'}), 200,
-        headers: {
-          Headers.contentTypeHeader: [Headers.jsonContentType],
-        });
+    return ResponseBody.fromString(jsonEncode(dados), 200, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
   }
 
   @override
@@ -188,6 +187,36 @@ void main() {
       expect(http.chamadas, 1);
     });
 
+    for (final invalida in [
+      <String, dynamic>{},
+      {'sucesso': false, 'mensagem': 'Indisponível'},
+      {'erro': 'Configuração indisponível'},
+    ]) {
+      test('resposta inválida conserva a configuração de impressão $invalida',
+          () async {
+        final escopo = BancoLocal.escopo(servidor, '32', '275');
+        final original = {'imprimirpreparocomprovanteconsumacao': 'Sim'};
+        await banco.guardarConsulta(escopo, chaveConsulta(), original);
+        api.cache!
+          ..escopo = escopo
+          ..servidor = servidor
+          ..empresa = '32';
+        http.dados = invalida;
+        await api.cliente.get('config_bigchef/listar.php',
+            queryParameters: {'empresa': '32'},
+            options: Options(extra: {
+              'semCache': true,
+              'escopoCache': escopo,
+              'servidorFixo': servidor,
+            }));
+        final config = await ServicoConfigBigchef(api, usuario)
+            .listar(forcarAtualizacao: true);
+        expect(config?.imprimirpreparocomprovanteconsumacao, 'Sim');
+        final registro = await banco.consulta(escopo, chaveConsulta());
+        expect(jsonDecode(registro!['valor'] as String), original);
+      });
+    }
+
     test('configuracao local nao atravessa usuario empresa ou API', () async {
       await salvarConfig();
       final servico = ServicoConfigBigchef(api, usuario);
@@ -248,7 +277,14 @@ void main() {
     });
   });
 
-  for (final versaoApi in ['api1', 'api6', 'api37', 'api38', 'api39']) {
+  for (final versaoApi in [
+    'api1',
+    'api6',
+    'api37',
+    'api38',
+    'api39',
+    'api46'
+  ]) {
     test(
         'completa recorrentes e tarifa pelo desktop quando $versaoApi local e antiga',
         () async {

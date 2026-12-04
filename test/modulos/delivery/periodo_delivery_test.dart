@@ -76,7 +76,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pedido da madrugada'), findsNothing);
     agora = DateTime(2026, 10, 10, 0, 36);
-    await tester.pump(const Duration(seconds: 5));
+    // O monitor distribui as consultas em uma janela de cinco a seis segundos.
+    await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(find.text('Pedido da madrugada'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());

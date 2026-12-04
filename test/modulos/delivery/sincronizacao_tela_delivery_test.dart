@@ -267,11 +267,13 @@ void main() {
               {'id': '99', 'nomeOpcao': 'Pedido recebido agora', 'vendas': []}),
         ];
     AtualizacaoDeTela().call(ModeloRetornoSocket(tipo: 'delivery'));
+    await tester.pump(const Duration(milliseconds: 750));
     await tester.pumpAndSettle();
     expect(servico.consultas, antes + 1);
     expect(provedor.etapas.single.id, '99');
     expect(find.textContaining('Pedido recebido agora'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 750));
   });
 
   test('confirmacao remota libera imediatamente mudancas de outro terminal',
