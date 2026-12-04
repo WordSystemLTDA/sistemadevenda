@@ -3,6 +3,7 @@ import 'package:app/src/essencial/api/socket/monitor_atualizacao_tela.dart';
 import 'package:app/src/essencial/api/socket/eventos_catalogo.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 import 'package:app/src/essencial/widgets/campo_busca.dart';
+import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_produto.dart';
@@ -414,9 +415,12 @@ class _TabCustomState extends State<TabCustom>
                                   children: [
                                     Text(tamanhoPizza.tituloEtapa ?? 'Tamanho da pizza',
                                         style: tema.textTheme.titleSmall),
-                                    if (tamanhoPizza.descricaoEtapa case final descricao?)
-                                      Text(descricao,
-                                          style: tema.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                                    if (tamanhoPizza.descricaoEtapa
+                                        case final descricao?)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: DescricaoEtapa(texto: descricao),
+                                      ),
                                   ],
                                 ),
                               ),

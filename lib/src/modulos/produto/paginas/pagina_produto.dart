@@ -1,3 +1,4 @@
+import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/essencial/utils/url_imagem.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
@@ -1738,13 +1739,6 @@ class _SecaoProduto extends StatelessWidget {
                 Text(titulo,
                     style: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w700)),
-                if (descricao case final texto?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(texto,
-                        style: tema.textTheme.bodySmall
-                            ?.copyWith(color: cs.onSurfaceVariant)),
-                  ),
                 if (obrigatorio)
                   Text('Obrigatório',
                       style: TextStyle(fontSize: 12, color: cs.error)),
@@ -1754,6 +1748,11 @@ class _SecaoProduto extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
         ]),
       ),
+      if (descricao case final texto?)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: DescricaoEtapa(texto: texto),
+        ),
       child,
     ]);
   }

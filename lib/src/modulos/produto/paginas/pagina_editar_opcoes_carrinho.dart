@@ -16,6 +16,7 @@ import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart
 import 'package:app/src/modulos/produto/paginas/widgets/etapa_montagem_cardapio.dart';
 import 'package:app/src/modulos/produto/provedores/edicao_produto_carrinho.dart';
 import 'package:brasil_fields/brasil_fields.dart';
+import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:flutter/material.dart';
 
 class PaginaEditarOpcoesCarrinho extends StatefulWidget {
@@ -589,10 +590,8 @@ class _PaginaEditarOpcoesCarrinhoState
                     style: const TextStyle(fontSize: 16)),
                 if (opcao.descricaoEtapa case final descricao?)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(descricao,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    padding: const EdgeInsets.only(top: 8),
+                    child: DescricaoEtapa(texto: descricao),
                   ),
               ],
             ),

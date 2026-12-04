@@ -11,6 +11,7 @@ import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:app/src/modulos/produto/servicos/servico_produto.dart';
 import 'package:brasil_fields/brasil_fields.dart';
+import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -214,7 +215,6 @@ class _PaginaSaborBordasState extends State<PaginaSaborBordas> {
       );
     }
 
-    final tema = Theme.of(context);
     final opcoesProduto = (produto.opcoesPacotes ??
             const <ModeloOpcoesPacotes>[])
         .where((grupo) => grupo.id == 6 && (grupo.dados?.isNotEmpty ?? false))
@@ -288,10 +288,14 @@ class _PaginaSaborBordasState extends State<PaginaSaborBordas> {
                                             '${opcoesPacote.tituloNaVenda} ($quantidade)',
                                             style: const TextStyle(fontSize: 16),
                                           ),
-                                          if (opcoesPacote.descricaoEtapa case final descricao?)
-                                            Text(descricao,
-                                                style: tema.textTheme.bodySmall
-                                                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
+                                          if (opcoesPacote.descricaoEtapa
+                                              case final descricao?)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                  top: 8, right: 12),
+                                              child: DescricaoEtapa(
+                                                  texto: descricao),
+                                            ),
                                         ],
                                       ),
                                     )),

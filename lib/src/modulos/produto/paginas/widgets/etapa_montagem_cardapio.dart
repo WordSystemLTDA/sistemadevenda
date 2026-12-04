@@ -1,3 +1,4 @@
+import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/montagem_ingrediente_cardapio.dart';
@@ -180,9 +181,7 @@ class _EtapaMontagemCardapioState extends State<EtapaMontagemCardapio> {
             if (widget.descricaoEtapa case final descricao?)
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                child: Text(descricao,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: cs.onSurfaceVariant)),
+                child: DescricaoEtapa(texto: descricao),
               ),
             for (final item in ingredientesFiltrados)
               CardIngredientesCardapio(

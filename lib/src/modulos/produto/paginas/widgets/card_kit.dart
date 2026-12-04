@@ -2,6 +2,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -97,9 +98,10 @@ class _CardKitState extends State<CardKit> {
                       Text(grupo.tituloNaVenda,
                           style: tema.textTheme.titleSmall),
                       if (grupo.descricaoEtapa case final descricao?)
-                        Text(descricao,
-                            style: tema.textTheme.bodySmall?.copyWith(
-                                color: tema.colorScheme.onSurfaceVariant)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: DescricaoEtapa(texto: descricao),
+                        ),
                       if (grupo.id == 2)
                         for (final produto in grupo.produtos ?? [])
                           CardKit(item: produto)

@@ -5,6 +5,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/produto/paginas/pagina_produto.dart';
+import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
@@ -184,6 +185,7 @@ void main() {
   });
 
   testWidgets('usa a ordem e os títulos da empresa sem perder escolhas', (tester) async {
+    const textoDescricao = 'Todos os ingredientes já estão selecionados e fazem parte do seu pedido.  Desmarque os que você quer retirar. Seu pedido será preparado sem eles.';
     produtos.acai.opcoesPacotes = [
       for (final grupo in produtos.acai.opcoesPacotes!)
         ModeloOpcoesPacotes.fromMap({
@@ -192,7 +194,7 @@ void main() {
           if (grupo.id == 5) ...{
             'ordemEtapa': 2,
             'tituloEtapa': 'Complementos da casa',
-            'descricaoEtapa': '  Marque os complementos que deseja incluir.  ',
+            'descricaoEtapa': '  $textoDescricao  ',
           },
         }),
       ModeloOpcoesPacotes.fromMap({
@@ -210,9 +212,9 @@ void main() {
     await tocar(tester, find.text('Copo 500ml'));
     await avancar(tester);
     expect(find.text('Coberturas'), findsWidgets);
-    final descricao = find.text('Marque os complementos que deseja incluir.');
+    final descricao = find.widgetWithText(DescricaoEtapa, textoDescricao);
     expect(descricao, findsNothing);
-    expect(find.text('   '), findsNothing);
+    expect(find.byType(DescricaoEtapa), findsNothing);
     expect(find.text('Creme'), findsOneWidget);
     await tocar(tester, find.byTooltip('Aumentar Creme'));
     await avancar(tester);
@@ -221,7 +223,7 @@ void main() {
     await avancar(tester);
     expect(find.text('Complementos da casa'), findsWidgets);
     expect(descricao, findsOneWidget);
-    expect(tester.getTopLeft(descricao).dy, lessThan(tester.getTopLeft(find.text('Leite Condensado')).dy));
+    expect(tester.getBottomLeft(descricao).dy, lessThan(tester.getTopLeft(find.text('Leite Condensado')).dy));
     expect(find.text('Leite Condensado'), findsOneWidget);
     final provedor = Modular.get<ProvedorProduto>();
     expect(provedor.retornarDadosPorID([7], false, '0').single.id, 'creme');
