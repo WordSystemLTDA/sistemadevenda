@@ -214,6 +214,7 @@ class _PaginaSaborBordasState extends State<PaginaSaborBordas> {
       );
     }
 
+    final tema = Theme.of(context);
     final opcoesProduto = (produto.opcoesPacotes ??
             const <ModeloOpcoesPacotes>[])
         .where((grupo) => grupo.id == 6 && (grupo.dados?.isNotEmpty ?? false))
@@ -280,9 +281,18 @@ class _PaginaSaborBordasState extends State<PaginaSaborBordas> {
                                     Expanded(
                                         child: Padding(
                                       padding: const EdgeInsets.only(left: 12),
-                                      child: Text(
-                                        '${opcoesPacote.tituloNaVenda} ($quantidade)',
-                                        style: const TextStyle(fontSize: 16),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${opcoesPacote.tituloNaVenda} ($quantidade)',
+                                            style: const TextStyle(fontSize: 16),
+                                          ),
+                                          if (opcoesPacote.descricaoEtapa case final descricao?)
+                                            Text(descricao,
+                                                style: tema.textTheme.bodySmall
+                                                    ?.copyWith(color: tema.colorScheme.onSurfaceVariant)),
+                                        ],
                                       ),
                                     )),
                                   ],

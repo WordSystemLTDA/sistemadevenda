@@ -67,6 +67,7 @@ class ModeloOpcoesPacotes {
   final int id;
   final String titulo;
   final String? tituloEtapa;
+  final String? descricaoEtapa;
   final int? ordemEtapa;
   final bool obrigatorio;
   final int? tipo;
@@ -81,6 +82,7 @@ class ModeloOpcoesPacotes {
     required this.id,
     required this.titulo,
     this.tituloEtapa,
+    this.descricaoEtapa,
     this.ordemEtapa,
     required this.obrigatorio,
     this.tipo,
@@ -122,6 +124,7 @@ class ModeloOpcoesPacotes {
       id: id,
       titulo: titulo,
       tituloEtapa: tituloEtapa,
+      descricaoEtapa: descricaoEtapa,
       ordemEtapa: ordemEtapa,
       obrigatorio: obrigatorio,
       tipo: tipo,
@@ -174,6 +177,7 @@ class ModeloOpcoesPacotes {
       'id': id,
       'titulo': titulo,
       if (tituloEtapa != null) 'tituloEtapa': tituloEtapa,
+      if (descricaoEtapa != null) 'descricaoEtapa': descricaoEtapa,
       if (ordemEtapa != null) 'ordemEtapa': ordemEtapa,
       'obrigatorio': obrigatorio,
       'tipo': tipo,
@@ -205,6 +209,10 @@ class ModeloOpcoesPacotes {
           ? ordem
           : null,
       tituloEtapa: tituloEtapa.isEmpty ? null : tituloEtapa,
+      descricaoEtapa: switch (map['descricaoEtapa']) {
+        String texto when texto.trim().isNotEmpty => texto.trim(),
+        _ => null,
+      },
       limiteSelecao:
           map['limiteSelecao'] == null ? null : _inteiro(map['limiteSelecao']),
       idCategoriaOpcoes: map['idCategoriaOpcoes']?.toString(),

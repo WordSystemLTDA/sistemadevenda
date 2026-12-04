@@ -441,6 +441,7 @@ class _PaginaEditarOpcoesCarrinhoState
           ? EtapaMontagemCardapio(
               nomeProduto: edicao.original.nome,
               valor: edicao.original.valorVenda,
+              descricaoEtapa: opcao.descricaoEtapa,
               ingredientes: _ingredientesMontagemCardapio,
               pesquisaController: _busca,
               aoAlterar: _alterarIngredienteCardapio,
@@ -580,9 +581,21 @@ class _PaginaEditarOpcoesCarrinhoState
         children: [
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
-            child: Text(
-                '${opcao.tituloNaVenda} (${opcao.dados?.length ?? opcao.produtos?.length ?? 0})',
-                style: const TextStyle(fontSize: 16)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    '${opcao.tituloNaVenda} (${opcao.dados?.length ?? opcao.produtos?.length ?? 0})',
+                    style: const TextStyle(fontSize: 16)),
+                if (opcao.descricaoEtapa case final descricao?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(descricao,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                  ),
+              ],
+            ),
           ),
           if (opcao.id == 6 && edicao.pizza)
             Padding(

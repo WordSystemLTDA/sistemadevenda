@@ -254,7 +254,9 @@ class _TabCustomState extends State<TabCustom>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final cs = Theme.of(context).colorScheme;
+    final tema = Theme.of(context);
+    final cs = tema.colorScheme;
+    final tamanhoPizza = widget.categoria.tamanhosPizza?.firstOrNull;
     return ListenableBuilder(
       listenable: Listenable.merge([
         provedor,
@@ -395,7 +397,7 @@ class _TabCustomState extends State<TabCustom>
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   slivers: [
-                    if ((widget.categoria.tamanhosPizza?.isNotEmpty ?? false) &&
+                    if (tamanhoPizza != null &&
                         (!_somenteFavoritos ||
                             produtos.any(
                                 (p) => p.tamanhosPizza?.isNotEmpty ?? false)))
@@ -403,11 +405,20 @@ class _TabCustomState extends State<TabCustom>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (widget.categoria.tamanhosPizza!.first.tituloEtapa
-                                case final titulo?)
+                            if (tamanhoPizza.tituloEtapa != null ||
+                                tamanhoPizza.descricaoEtapa != null)
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                                child: Text(titulo, style: Theme.of(context).textTheme.titleSmall),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(tamanhoPizza.tituloEtapa ?? 'Tamanho da pizza',
+                                        style: tema.textTheme.titleSmall),
+                                    if (tamanhoPizza.descricaoEtapa case final descricao?)
+                                      Text(descricao,
+                                          style: tema.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                                  ],
+                                ),
                               ),
                             ListaTamanhosPizza(categoria: widget.categoria),
                           ],

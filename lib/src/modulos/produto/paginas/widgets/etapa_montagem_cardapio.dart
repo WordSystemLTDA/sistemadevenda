@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 class EtapaMontagemCardapio extends StatefulWidget {
   final String nomeProduto;
   final String valor;
+  final String? descricaoEtapa;
   final List<ModeloDadosOpcoesPacotes> ingredientes;
   final TextEditingController? pesquisaController;
   final void Function(ModeloDadosOpcoesPacotes, AcaoIngredienteCardapio)
@@ -23,6 +24,7 @@ class EtapaMontagemCardapio extends StatefulWidget {
     super.key,
     required this.nomeProduto,
     required this.valor,
+    this.descricaoEtapa,
     required this.ingredientes,
     this.pesquisaController,
     required this.aoAlterar,
@@ -175,6 +177,13 @@ class _EtapaMontagemCardapioState extends State<EtapaMontagemCardapio> {
         child: ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
+            if (widget.descricaoEtapa case final descricao?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                child: Text(descricao,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: cs.onSurfaceVariant)),
+              ),
             for (final item in ingredientesFiltrados)
               CardIngredientesCardapio(
                 item: item,

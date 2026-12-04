@@ -96,6 +96,10 @@ class _CardKitState extends State<CardKit> {
                     children: [
                       Text(grupo.tituloNaVenda,
                           style: tema.textTheme.titleSmall),
+                      if (grupo.descricaoEtapa case final descricao?)
+                        Text(descricao,
+                            style: tema.textTheme.bodySmall?.copyWith(
+                                color: tema.colorScheme.onSurfaceVariant)),
                       if (grupo.id == 2)
                         for (final produto in grupo.produtos ?? [])
                           CardKit(item: produto)

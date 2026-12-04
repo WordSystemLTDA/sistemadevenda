@@ -1071,6 +1071,8 @@ class _PaginaProdutoState extends State<PaginaProduto>
                           ? EtapaMontagemCardapio(
                               nomeProduto: itemProduto!.nome,
                               valor: itemProduto!.valorVenda,
+                              descricaoEtapa:
+                                  _grupoMontagemSelecionado?.descricaoEtapa,
                               ingredientes: _ingredientesMontagemCardapio,
                               pesquisaController: _pesquisaMontagemController,
                               aoAlterar: _alterarIngredienteCardapio,
@@ -1308,6 +1310,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
                             child: _SecaoProduto(
                               icon: _iconePorTipo(opcoesPacote.id),
                               titulo: opcoesPacote.tituloNaVenda,
+                              descricao: opcoesPacote.descricaoEtapa,
                               contagem: count,
                               obrigatorio: opcoesPacote.obrigatorio,
                               child: count == 0 &&
@@ -1704,6 +1707,7 @@ class _StepperQuantidade extends StatelessWidget {
 class _SecaoProduto extends StatelessWidget {
   final IconData icon;
   final String titulo;
+  final String? descricao;
   final int? contagem;
   final bool obrigatorio;
   final Widget child;
@@ -1711,6 +1715,7 @@ class _SecaoProduto extends StatelessWidget {
   const _SecaoProduto({
     required this.icon,
     required this.titulo,
+    this.descricao,
     required this.contagem,
     required this.obrigatorio,
     required this.child,
@@ -1718,7 +1723,8 @@ class _SecaoProduto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final tema = Theme.of(context);
+    final cs = tema.colorScheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1732,6 +1738,13 @@ class _SecaoProduto extends StatelessWidget {
                 Text(titulo,
                     style: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w700)),
+                if (descricao case final texto?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(texto,
+                        style: tema.textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant)),
+                  ),
                 if (obrigatorio)
                   Text('Obrigatório',
                       style: TextStyle(fontSize: 12, color: cs.error)),

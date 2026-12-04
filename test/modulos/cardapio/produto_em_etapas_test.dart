@@ -188,8 +188,12 @@ void main() {
       for (final grupo in produtos.acai.opcoesPacotes!)
         ModeloOpcoesPacotes.fromMap({
           ...grupo.toMap(),
-          if (grupo.id == 7) ...{'ordemEtapa': 0, 'tituloEtapa': 'Coberturas'},
-          if (grupo.id == 5) ...{'ordemEtapa': 2, 'tituloEtapa': 'Complementos da casa'},
+          if (grupo.id == 7) ...{'ordemEtapa': 0, 'tituloEtapa': 'Coberturas', 'descricaoEtapa': '   '},
+          if (grupo.id == 5) ...{
+            'ordemEtapa': 2,
+            'tituloEtapa': 'Complementos da casa',
+            'descricaoEtapa': '  Marque os complementos que deseja incluir.  ',
+          },
         }),
       ModeloOpcoesPacotes.fromMap({
         'id': 13,
@@ -206,6 +210,9 @@ void main() {
     await tocar(tester, find.text('Copo 500ml'));
     await avancar(tester);
     expect(find.text('Coberturas'), findsWidgets);
+    final descricao = find.text('Marque os complementos que deseja incluir.');
+    expect(descricao, findsNothing);
+    expect(find.text('   '), findsNothing);
     expect(find.text('Creme'), findsOneWidget);
     await tocar(tester, find.byTooltip('Aumentar Creme'));
     await avancar(tester);
@@ -213,6 +220,8 @@ void main() {
     await tocar(tester, find.text('Chocolate'));
     await avancar(tester);
     expect(find.text('Complementos da casa'), findsWidgets);
+    expect(descricao, findsOneWidget);
+    expect(tester.getTopLeft(descricao).dy, lessThan(tester.getTopLeft(find.text('Leite Condensado')).dy));
     expect(find.text('Leite Condensado'), findsOneWidget);
     final provedor = Modular.get<ProvedorProduto>();
     expect(provedor.retornarDadosPorID([7], false, '0').single.id, 'creme');
