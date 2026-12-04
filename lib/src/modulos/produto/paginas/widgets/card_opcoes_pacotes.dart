@@ -39,7 +39,7 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
 
   void _selecionarItem(BuildContext context) {
     if (_provedorProduto
-        .bordaPrecisaSelecionarQuantidade(widget.opcoesPacote)) {
+        .bordaPrecisaSelecionarQuantidade(widget.opcoesPacote, componente: widget.kit)) {
       ScaffoldMessenger.of(context).removeCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Selecione a quantidade de sabores da borda primeiro.'),

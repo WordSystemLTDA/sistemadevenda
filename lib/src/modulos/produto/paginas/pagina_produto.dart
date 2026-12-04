@@ -13,6 +13,8 @@ import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/sugestoes_observacao.dart';
 import 'package:app/src/modulos/cardapio/uteis/montagem_cardapio.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_kit.dart';
+import 'package:app/src/modulos/produto/paginas/widgets/composicao_produto.dart';
+import 'package:app/src/modulos/produto/uteis/composicao_venda.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/botao_acao_pedido.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/etapa_montagem_cardapio.dart';
@@ -129,6 +131,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
 
   void _prepararProdutoParaExibicao(Modelowordprodutos produto) {
     itemProduto = produto;
+    _provedorProduto.composicaoTemPrecoProprio = produto.habilValorKit == 'Sim';
     _provedorProduto.quantidade = 1;
     final valor = widget.valorVenda ?? double.tryParse(produto.valorVenda) ?? 0;
     final bordasSelecionadas = widget.montagemPizza
@@ -159,6 +162,11 @@ class _PaginaProdutoState extends State<PaginaProduto>
             .firstOrNull
             ?.dados;
         e.dados = MontagemCardapio.iniciar(e.dados ?? [], salvos: salvos);
+        return e;
+      }
+
+      if (e.fluxoComposicao) {
+        ComposicaoVenda.iniciar(e, widget.produto.opcoesPacotesListaFinal?.where((grupo) => grupo.fluxoComposicao).firstOrNull);
         return e;
       }
 
@@ -272,6 +280,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
           throw StateError('Os ingredientes do cardápio não foram carregados.');
         }
         if (widget.valorVenda == null) {
+          _provedorProduto.composicaoTemPrecoProprio = value.habilValorKit == 'Sim';
           final bordasSelecionadas = widget.montagemPizza
               ? _grupoBordasSelecionadas(
                       _provedorProduto.opcoesPacotesListaFinal) ??
@@ -1020,6 +1029,19 @@ class _PaginaProdutoState extends State<PaginaProduto>
       child: AnimatedBuilder(
         animation: Listenable.merge([_provedorProduto, _focoObservacao]),
         builder: (context, _) {
+          final composicao = itemProduto!.opcoesPacotes?.where((grupo) => grupo.fluxoComposicao).firstOrNull;
+          if (composicao != null && _provedorProduto.composicao != null) {
+            return ComposicaoProduto(
+              produto: itemProduto!,
+              catalogo: composicao,
+              provedor: _provedorProduto,
+              baseHostImagens: _baseHostImagens,
+              observacao: obsController,
+              carregando: carregando,
+              editando: widget.editar,
+              aoConcluir: inserirNoCarrinho,
+            );
+          }
           final etapas = _etapasProduto;
           final emEtapas = etapas.isNotEmpty;
           final etapaAtual = emEtapas ? etapas[_indiceEtapa] : null;

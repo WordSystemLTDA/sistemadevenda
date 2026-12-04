@@ -124,6 +124,12 @@ class Modelowordprodutos {
   String valorPago;
   List<ModeloOpcoesPacotes>? opcoesPacotes;
   List<ModeloOpcoesPacotes>? opcoesPacotesListaFinal;
+  String? habilValorKit;
+  String? idVinculoCombo;
+  String? hashVinculoCombo;
+  String? erroPersonalizacaoCombo;
+
+  String get chaveComponente => hashVinculoCombo ?? idVinculoCombo ?? id;
   ModeloDescontoProduto? descontoProduto;
   String? habilsepardelivery;
   String? idCategoriaCardapio;
@@ -174,6 +180,10 @@ class Modelowordprodutos {
     this.valorPago = '0',
     this.opcoesPacotes,
     this.opcoesPacotesListaFinal,
+    this.habilValorKit,
+    this.idVinculoCombo,
+    this.hashVinculoCombo,
+    this.erroPersonalizacaoCombo,
     this.descontoProduto,
     this.habilsepardelivery,
     this.idCategoriaCardapio,
@@ -226,6 +236,10 @@ class Modelowordprodutos {
       'valorpago': valorPago,
       'valor_pago': valorPago,
       'opcoesPacotes': opcoesPacotes?.map((x) => x.toMap()).toList(),
+      if (habilValorKit != null) 'habilValorKit': habilValorKit,
+      if (idVinculoCombo != null) 'idVinculoCombo': idVinculoCombo,
+      if (hashVinculoCombo != null) 'hashVinculoCombo': hashVinculoCombo,
+      if (erroPersonalizacaoCombo != null) 'erroPersonalizacaoCombo': erroPersonalizacaoCombo,
       'opcoesPacotesListaFinal':
           opcoesPacotesListaFinal?.map((x) => x.toMap()).toList(),
       'descontoProduto': descontoProduto?.toMap(),
@@ -328,6 +342,10 @@ class Modelowordprodutos {
       acoes: map['acoes'] is Widget ? map['acoes'] as Widget : null,
       valorRestoDivisao: map['valorRestoDivisao']?.toString(),
       opcoesPacotes: _opcoes(map['opcoesPacotes']),
+      habilValorKit: map['habilValorKit']?.toString(),
+      idVinculoCombo: map['idVinculoCombo']?.toString(),
+      hashVinculoCombo: map['hashVinculoCombo']?.toString(),
+      erroPersonalizacaoCombo: map['erroPersonalizacaoCombo']?.toString(),
       opcoesPacotesListaFinal: _opcoes(map['opcoesPacotesListaFinal']),
       tamanhosPizza: _tamanhosPizza(map['tamanhosPizza']),
       descontoProduto: _mapa(map['descontoProduto']) != null

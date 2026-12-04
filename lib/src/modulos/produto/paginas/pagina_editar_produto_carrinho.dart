@@ -8,6 +8,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/produto/paginas/pagina_editar_opcoes_carrinho.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/botao_acao_pedido.dart';
+import 'package:app/src/modulos/produto/paginas/widgets/composicao_produto.dart';
 import 'package:app/src/modulos/produto/provedores/edicao_produto_carrinho.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
@@ -242,6 +243,25 @@ class _PaginaEditarProdutoCarrinhoState
         final erro = _iniciando ? null : _erroConfiguracao ?? edicao.erro;
         final carregando = _iniciando || edicao.carregando;
         final permiteEditarObservacao = _permiteEditarObservacao;
+        final catalogo = edicao.catalogo;
+        final composicao = catalogo?.opcoesPacotes?.where((grupo) => grupo.fluxoComposicao).firstOrNull;
+        if (!carregando && erro == null && !widget.edicaoAposFinalizar && composicao != null) {
+          return ComposicaoProduto(
+            produto: catalogo!,
+            catalogo: composicao,
+            provedor: edicao.produto,
+            observacao: _observacao,
+            aoObservacao: (texto) => edicao.observacao = texto,
+            aoQuantidade: (quantidade) => edicao.definirQuantidade(quantidade.toDouble()),
+            mostrarQuantidade: widget.mostrarControleQuantidade,
+            totalEdicao: edicao.total,
+            aoConcluir: _salvar,
+            editando: true,
+            carregando: _salvando,
+            permiteSair: _permitirSair || !edicao.alterado,
+            aoSairComAlteracoes: _confirmarSaida,
+          );
+        }
         return PopScope(
           canPop: !_salvando && (_permitirSair || !edicao.alterado),
           onPopInvokedWithResult: (didPop, result) {

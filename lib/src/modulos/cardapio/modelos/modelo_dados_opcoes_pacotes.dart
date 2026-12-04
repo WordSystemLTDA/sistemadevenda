@@ -39,6 +39,7 @@ Map<String, dynamic>? _mapa(Object? valor) {
 // ignore_for_file: public_member_api_docs, sort_constructors_first
 class ModeloDadosOpcoesPacotes {
   final String id;
+  final String? hash;
   final String nome;
   final int ordem;
   final String? codigo;
@@ -62,6 +63,7 @@ class ModeloDadosOpcoesPacotes {
 
   ModeloDadosOpcoesPacotes({
     required this.id,
+    this.hash,
     required this.nome,
     this.ordem = 0,
     this.codigo,
@@ -93,6 +95,7 @@ class ModeloDadosOpcoesPacotes {
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
       'id': id,
+      if (hash != null) 'hash': hash,
       'nome': nome,
       'ordem': ordem,
       'codigo': codigo,
@@ -127,6 +130,7 @@ class ModeloDadosOpcoesPacotes {
         map['montagem_cardapio'] ??
         map['montagem_json']);
     return ModeloDadosOpcoesPacotes(
+      hash: map['hash']?.toString(),
       id: _texto(map['id']),
       nome: _texto(map['nome']),
       ordem: _inteiroOpcional(map['ordem']) ?? 0,

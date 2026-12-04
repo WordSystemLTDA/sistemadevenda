@@ -73,6 +73,10 @@ class ModeloOpcoesPacotes {
   final int? tipo;
   final int? limiteSelecao;
   final String? idCategoriaOpcoes;
+  final bool fluxoCombo;
+  final bool fluxoKit;
+  final bool fixoNoCombo;
+  final List<ModeloDadosOpcoesPacotes>? dadosFixosCombo;
   List<ModeloDadosOpcoesPacotes>? dados;
   List<ModeloDadosOpcoesPacotes>? retirarAcompanhamentos;
   List<ModeloOpcoesPacotes>? opcoesPacote;
@@ -88,6 +92,10 @@ class ModeloOpcoesPacotes {
     this.tipo,
     this.limiteSelecao,
     this.idCategoriaOpcoes,
+    this.fluxoCombo = false,
+    this.fluxoKit = false,
+    this.fixoNoCombo = false,
+    this.dadosFixosCombo,
     this.opcoesPacote,
     required this.dados,
     this.retirarAcompanhamentos,
@@ -95,6 +103,7 @@ class ModeloOpcoesPacotes {
   });
 
   bool get ehCategoriaOpcoes => id == 13;
+  bool get fluxoComposicao => id == 2 && (fluxoCombo || fluxoKit);
   String get tituloNaVenda => tituloExibido();
 
   String tituloExibido({Map<int, String>? titulosEtapas, String? padrao}) {
@@ -183,6 +192,10 @@ class ModeloOpcoesPacotes {
       'tipo': tipo,
       if (limiteSelecao != null) 'limiteSelecao': limiteSelecao,
       if (idCategoriaOpcoes != null) 'idCategoriaOpcoes': idCategoriaOpcoes,
+      if (fluxoCombo) 'fluxoCombo': true,
+      if (fluxoKit) 'fluxoKit': true,
+      if (fixoNoCombo) 'fixoNoCombo': true,
+      if (dadosFixosCombo != null) 'dadosFixosCombo': dadosFixosCombo!.map((dado) => dado.toMap()).toList(),
       'opcoesPacote': opcoesPacote?.map((x) => x.toMap()).toList(),
       'dados': dados?.map((x) => x.toMap()).toList(),
       if (retirarAcompanhamentos != null)
@@ -216,6 +229,10 @@ class ModeloOpcoesPacotes {
       limiteSelecao:
           map['limiteSelecao'] == null ? null : _inteiro(map['limiteSelecao']),
       idCategoriaOpcoes: map['idCategoriaOpcoes']?.toString(),
+      fluxoCombo: _booleano(map['fluxoCombo']),
+      fluxoKit: _booleano(map['fluxoKit']),
+      fixoNoCombo: _booleano(map['fixoNoCombo']),
+      dadosFixosCombo: _dados(map['dadosFixosCombo']),
       titulo: map['titulo']?.toString() ?? '',
       obrigatorio: _booleano(map['obrigatorio']),
       tipo: map['tipo'] == null ? null : _inteiro(map['tipo']),

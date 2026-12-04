@@ -17,6 +17,7 @@ import 'package:app/src/modulos/cardapio/servicos/servicos_categoria.dart';
 import 'package:app/src/modulos/cardapio/uteis/montagem_cardapio.dart';
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:app/src/modulos/produto/servicos/servico_produto.dart';
+import 'package:app/src/modulos/produto/uteis/composicao_venda.dart';
 import 'package:flutter/foundation.dart';
 
 class EdicaoProdutoCarrinho extends ChangeNotifier {
@@ -28,6 +29,7 @@ class EdicaoProdutoCarrinho extends ChangeNotifier {
   late final ProvedorProdutos pesquisa;
   List<ModeloOpcoesPacotes> opcoes = [];
   Modelowordprodutos? _catalogo;
+  Modelowordprodutos? get catalogo => _catalogo;
   String observacao;
   bool carregando = true;
   String? erro;
@@ -345,7 +347,15 @@ class EdicaoProdutoCarrinho extends ChangeNotifier {
       for (final opcao in opcoes) {
         final indiceSelecionada = selecionadas
             .indexWhere((selecionada) => selecionada.id == opcao.id);
-        if (indiceSelecionada < 0) {
+        if (opcao.fluxoComposicao) {
+          final copia = ModeloOpcoesPacotes.fromMap(opcao.toMap());
+          ComposicaoVenda.iniciar(copia, indiceSelecionada < 0 ? null : selecionadas[indiceSelecionada]);
+          if (indiceSelecionada < 0) {
+            selecionadas.add(copia);
+          } else {
+            selecionadas[indiceSelecionada] = copia;
+          }
+        } else if (indiceSelecionada < 0) {
           final copia = ModeloOpcoesPacotes.fromMap(opcao.toMap());
           copia.dados = _ehMontagemCardapio(copia)
               ? MontagemCardapio.iniciar(copia.dados ?? [])
@@ -383,6 +393,7 @@ class EdicaoProdutoCarrinho extends ChangeNotifier {
       final correcaoEmbalagemSeparada =
           _normalizarEmbalagensSeparadas(selecionadas);
       produto.opcoesPacotesListaFinal = selecionadas;
+      produto.composicaoTemPrecoProprio = _catalogo!.habilValorKit == 'Sim';
       for (final adicional in produto.retornarDadosPorID([7], false, '0')) {
         adicional.quantidade ??= 1;
       }
@@ -457,6 +468,10 @@ class EdicaoProdutoCarrinho extends ChangeNotifier {
     bool validarSaboresPizza = true,
     bool Function(int idOpcao)? validarOpcao,
   }) {
+    if (produto.composicao != null && (validarOpcao?.call(2) ?? true)) {
+      final erro = produto.validarOpcoesVenda(opcoes);
+      if (erro != null) return erro;
+    }
     if (pizza &&
         validarSaboresPizza &&
         cardapio.saboresPizzaSelecionados.isEmpty) {

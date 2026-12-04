@@ -6,6 +6,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/valores_pizza.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:flutter/material.dart';
+import 'package:app/src/modulos/produto/uteis/composicao_venda.dart';
 
 class ProvedorProduto extends ChangeNotifier {
   final ProvedorCardapio provedorCardapio;
@@ -32,6 +33,10 @@ class ProvedorProduto extends ChangeNotifier {
   }
 
   int quantidade = 1;
+  bool composicaoTemPrecoProprio = false;
+
+  ModeloOpcoesPacotes? get composicao =>
+      opcoesPacotesListaFinal.where((grupo) => grupo.fluxoComposicao).firstOrNull;
 
   double _valorVendaOriginal = 0;
   double get valorVendaOriginal => _valorVendaOriginal;
@@ -52,6 +57,7 @@ class ProvedorProduto extends ChangeNotifier {
     opcoesPacotesListaFinal = [];
     _preferenciaMeiaBorda.clear();
     quantidade = 1;
+    composicaoTemPrecoProprio = false;
     notifyListeners();
   }
 
@@ -60,6 +66,12 @@ class ProvedorProduto extends ChangeNotifier {
     String idProduto, {
     bool notificar = true,
   }) {
+    if (composicao case final grupo?) {
+      valorVenda = ComposicaoVenda.total(grupo, opcoesPacotesListaFinal, modeloValorBorda,
+          precoProprio: composicaoTemPrecoProprio, base: valorVendaOriginal);
+      if (notificar) notifyListeners();
+      return;
+    }
     double soma = 0;
 
     if (opcoesPacotesListaFinal.isNotEmpty) {
@@ -138,7 +150,7 @@ class ProvedorProduto extends ChangeNotifier {
 
       if (listaOpcoesPacote != null) {
         for (var element in listaOpcoesPacote.produtos!) {
-          if (element.id == idProduto) {
+          if (element.chaveComponente == idProduto) {
             dadosF = element.opcoesPacotes
                     ?.where((element) =>
                         ids.every((element2) => element2 == element.id))
@@ -159,7 +171,8 @@ class ProvedorProduto extends ChangeNotifier {
         [];
   }
 
-  bool bordaPrecisaSelecionarQuantidade(ModeloOpcoesPacotes opcoesPacote) {
+  bool bordaPrecisaSelecionarQuantidade(ModeloOpcoesPacotes opcoesPacote, {bool componente = false}) {
+    if (componente && composicao != null) return false;
     final limiteConfigurado = int.tryParse(
             provedorCardapio.configBigchef?.saborlimitedeborda ?? '0') ??
         0;
@@ -237,8 +250,36 @@ class ProvedorProduto extends ChangeNotifier {
       ModeloOpcoesPacotes opcoesPacote, bool kit, String idProduto) {
     var dadosID = retornarDadosPorID([opcoesPacote.id], kit, idProduto);
 
-    if (bordaPrecisaSelecionarQuantidade(opcoesPacote)) {
+    if (bordaPrecisaSelecionarQuantidade(opcoesPacote, componente: kit)) {
       return;
+    }
+
+    if ((kit ? composicao : null) case final grupo?) {
+      final filho = grupo.produtos?.where((item) => item.chaveComponente == idProduto).firstOrNull;
+      if (filho == null || opcoesPacote.fixoNoCombo) return;
+      if (opcoesPacote.tipo == 1) {
+        dadosID
+          ..clear()
+          ..add(ModeloDadosOpcoesPacotes.fromMap({...item.toMap(), 'estaSelecionado': true}));
+        if (opcoesPacote.id == 9) ComposicaoVenda.ajustarBordas(filho);
+        calcularValorVenda(kit, idProduto);
+        return;
+      }
+      if (opcoesPacote.id == 6) {
+        final tamanho = ComposicaoVenda.tamanhoPizza(filho);
+        final maximo = int.tryParse(tamanho?.quantimaximaselecao ?? '') ?? 0;
+        final indice = dadosID.indexWhere((dado) => dado.id == item.id);
+        if (indice >= 0) {
+          dadosID.removeAt(indice);
+        } else if (dadosID.length < maximo && item.idtamanhospizza == tamanho?.id) {
+          dadosID.add(ModeloDadosOpcoesPacotes.fromMap({
+            ...item.toMap(), 'estaSelecionado': true,
+            'somenteMetadeBorda': bordaSomenteMetadeSelecionada(kit, idProduto),
+          }));
+        }
+        calcularValorVenda(kit, idProduto);
+        return;
+      }
     }
 
     if (opcoesPacote.id != 7) {
@@ -260,10 +301,7 @@ class ProvedorProduto extends ChangeNotifier {
       } else {
         if (num.parse(item.quantimaximaselecao ?? '1') == 1) {
           if (dadosID.length == num.parse(item.quantimaximaselecao ?? '1')) {
-            opcoesPacotesListaFinal
-                .where((element) => element.tipo == 6)
-                .firstOrNull
-                ?.dados = [];
+            dadosID.clear();
             dadosID.add(item);
           } else {
             dadosID.add(item);
@@ -372,7 +410,17 @@ class ProvedorProduto extends ChangeNotifier {
       }
       for (final filho in grupo.produtos ?? []) {
         final salvo =
-            finalizado?.produtos?.where((p) => p.id == filho.id).firstOrNull;
+            finalizado?.produtos?.where((p) => p.chaveComponente == filho.chaveComponente).firstOrNull;
+        if (grupo.fluxoComposicao) {
+          if (filho.erroPersonalizacaoCombo case final erro?) return '${filho.nome} · $erro';
+          for (final etapa in filho.opcoesPacotes ?? <ModeloOpcoesPacotes>[]) {
+            final selecionada = salvo?.opcoesPacotes?.where((g) => g.id == etapa.id).firstOrNull;
+            if (ComposicaoVenda.erroEtapa(etapa, selecionada) case final erro?) {
+              return '${filho.nome} · $erro';
+            }
+          }
+          continue;
+        }
         final erro = validarOpcoesVenda(filho.opcoesPacotes ?? [],
             salvo?.opcoesPacotesListaFinal ?? salvo?.opcoesPacotes ?? []);
         if (erro != null) return '${filho.nome}: $erro';
@@ -391,6 +439,7 @@ class ProvedorProduto extends ChangeNotifier {
               ValoresPizza.ratear(copia.dados ?? [], modeloValorBorda);
         }
         _registrarAcompanhamentos(copia, catalogo);
+        if (copia.fluxoComposicao) ComposicaoVenda.prepararEnvio(copia, modeloValorBorda);
         return copia;
       }).toList();
 
@@ -405,7 +454,7 @@ class ProvedorProduto extends ChangeNotifier {
     }
     for (final filho in opcao.produtos ?? []) {
       final produtoOriginal =
-          original.produtos?.where((produto) => produto.id == filho.id).firstOrNull;
+          original.produtos?.where((produto) => produto.chaveComponente == filho.chaveComponente).firstOrNull;
       if (produtoOriginal == null) continue;
       for (final grupo in filho.opcoesPacotesListaFinal ?? filho.opcoesPacotes ?? []) {
         _registrarAcompanhamentos(grupo, produtoOriginal.opcoesPacotes ?? []);

@@ -92,6 +92,7 @@ class _CardProdutoState extends State<CardProduto> {
     final habilTipo = item.habilTipo.trim().toLowerCase();
     return habilTipo == 'pacote' ||
         habilTipo == 'kit' ||
+        habilTipo == 'combo' ||
         _temCategoriaCardapio(item);
   }
 

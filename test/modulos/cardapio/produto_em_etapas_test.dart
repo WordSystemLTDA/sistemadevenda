@@ -3,6 +3,7 @@ import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/card_pedido_kit.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/produto/paginas/pagina_produto.dart';
 import 'package:app/src/essencial/widgets/descricao_etapa.dart';
@@ -136,6 +137,85 @@ void main() {
 
   Future<void> avancar(WidgetTester tester) =>
       tocar(tester, find.byKey(const Key('avancar_etapa_produto')));
+
+  for (final tipo in ['combo', 'kit']) {
+    testWidgets('$tipo abre composição e salva as regras por componente', (tester) async {
+      final kit = tipo == 'kit';
+      final produto = produtos.acai;
+      produto.habilValorKit = kit ? 'Sim' : 'Não';
+      produto.opcoesPacotes = [ModeloOpcoesPacotes.fromMap({
+        'id': 2, 'tipo': 5, 'titulo': 'Produtos',
+        'fluxoCombo': !kit, 'fluxoKit': kit,
+        'produtos': [
+          {
+            'id': '15', 'idVinculoCombo': '31', 'hashVinculoCombo': 'batata',
+            'nome': 'Batata Frita', 'quantidade': 1, 'valorVenda': '10',
+            'descricao': 'Porção de batata da casa',
+            'opcoesPacotes': [{
+              'id': 4, 'tipo': 1, 'titulo': 'Tamanho', 'obrigatorio': true,
+              'fixoNoCombo': true, 'dadosFixosCombo': [{'id': '200', 'nome': '200 g', 'valor': '20'}],
+            }],
+          },
+          {
+            'id': '16', 'idVinculoCombo': '32', 'hashVinculoCombo': 'suco',
+            'nome': 'Suco', 'quantidade': 1, 'valorVenda': '5',
+            'opcoesPacotes': [
+              {
+                'id': 4, 'tipo': 1, 'titulo': 'Tamanho', 'obrigatorio': true,
+                'fixoNoCombo': true, 'dadosFixosCombo': [{'id': '400', 'nome': '400 ml', 'valor': '27'}],
+              },
+              {'id': 11, 'tipo': 1, 'titulo': 'Sabores', 'tituloEtapa': 'Sabor do suco', 'obrigatorio': true, 'dados': [{'id': 'uva', 'nome': 'Uva', 'valor': '0'}]},
+              {'id': 13, 'tipo': 9, 'titulo': 'Opções', 'tituloEtapa': 'Como preparar?', 'obrigatorio': true, 'limiteSelecao': 1,
+                'dados': [{'id': 'agua', 'nome': 'Com água', 'valor': '0'}, {'id': 'leite', 'nome': 'Com leite', 'valor': '3'}]},
+            ],
+          },
+        ],
+      })];
+      await abrir(tester, tamanho: const Size(320, 720), escala: 1.25);
+      final provedor = Modular.get<ProvedorProduto>();
+      final inicial = kit ? double.parse(produto.valorVenda) : 15.0;
+      expect(provedor.valorVenda, inicial);
+      expect(find.text('Produtos no $tipo'), findsOneWidget);
+      expect(find.text('Sabor do suco'), findsNothing);
+      await tocar(tester, find.text('Ver detalhes').first);
+      expect(find.text('Porção de batata da casa'), findsOneWidget);
+      expect(find.text('Personalizar'), findsOneWidget);
+      if (kit) {
+        await tocar(tester, find.text('Avançar'));
+      } else {
+        await tocar(tester, find.text('Personalizar'));
+      }
+      expect(find.text('Sabor do suco'), findsOneWidget);
+      expect(find.text('Definido no $tipo · 400 ml'), findsOneWidget);
+      await tocar(tester, find.text('Avançar'));
+      expect(find.text('Confira a seleção em “Sabor do suco”.'), findsOneWidget);
+      await tocar(tester, find.text('Uva'));
+      await tocar(tester, find.text('Avançar'));
+      expect(find.text('Como preparar?'), findsOneWidget);
+      await tocar(tester, find.text('Com leite'));
+      expect(provedor.valorVenda, inicial + 3);
+      await tocar(tester, find.text(kit ? 'Avançar' : 'Salvar escolhas'));
+      expect(find.text('Produtos no $tipo'), findsOneWidget);
+      await tocar(tester, find.text('Adicionar ao carrinho'));
+      expect(salvos, hasLength(1));
+      final filhos = salvos.single.opcoesPacotesListaFinal!.single.produtos!;
+      expect(filhos.map((item) => item.hashVinculoCombo), ['batata', 'suco']);
+      expect(filhos.last.opcoesPacotesListaFinal!.expand((grupo) => grupo.dados!), hasLength(3));
+      expect(filhos.last.opcoesPacotesListaFinal!.first.dados!.single.valor, '0.00');
+      expect(filhos.last.opcoesPacotesListaFinal!.last.dados!.single.nome, 'Com leite');
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CardPedidoKit(item: filhos.last, somarValores: false),
+          ),
+        ),
+      ));
+      await tocar(tester, find.textContaining('Suco'));
+      expect(find.text('Como preparar?'), findsOneWidget);
+      expect(find.textContaining('Com leite'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
       'Opções entram entre acompanhamentos e adicionais, com troca única e preço',

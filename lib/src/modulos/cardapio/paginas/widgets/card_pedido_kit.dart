@@ -67,13 +67,20 @@ class _CardPedidoKitState extends State<CardPedidoKit>
   @override
   Widget build(BuildContext context) {
     var item = widget.item;
-    final catalogo = item.opcoesPacotes ?? [];
+    final componente = item.idVinculoCombo?.isNotEmpty == true;
+    final salvos = item.opcoesPacotesListaFinal;
+    final catalogo =
+        (componente ? salvos ?? item.opcoesPacotes : item.opcoesPacotes) ?? [];
     final acompanhamento = widget.retirarAcompanhamentos
-        ? item.opcoesPacotesListaFinal?.where((grupo) => grupo.id == 5).firstOrNull
+        ? item.opcoesPacotesListaFinal
+            ?.where((grupo) => grupo.id == 5)
+            .firstOrNull
         : null;
     final grupos = [
-      for (final grupo in catalogo) grupo.id == 5 ? acompanhamento ?? grupo : grupo,
-      if (acompanhamento != null && !catalogo.any((grupo) => grupo.id == 5)) acompanhamento,
+      for (final grupo in catalogo)
+        grupo.id == 5 ? acompanhamento ?? grupo : grupo,
+      if (acompanhamento != null && !catalogo.any((grupo) => grupo.id == 5))
+        acompanhamento,
     ];
 
     // var soma = item.adicionais.fold(
@@ -131,8 +138,8 @@ class _CardPedidoKitState extends State<CardPedidoKit>
                               const SizedBox(width: 30),
                               Text(
                                 // ((double.parse(item.valorVenda) + (widget.somarValores ? double.parse(soma.valor) : 0)) * item.quantidade!).obterReal(),
-                                (double.parse(item.valorVenda) *
-                                        item.quantidade!)
+                                ((double.tryParse(item.valorVenda) ?? 0) *
+                                        (componente ? 1 : item.quantidade ?? 1))
                                     .obterReal(),
                                 maxLines: 1,
                                 style: TextStyle(
@@ -182,8 +189,16 @@ class _CardPedidoKitState extends State<CardPedidoKit>
               children: [
                 const Divider(height: 1),
                 ...grupos
-                    .map((grupo) => grupo.paraExibicao(retirar: widget.retirarAcompanhamentos))
-                    .where((grupo) => !widget.retirarAcompanhamentos || grupo.id != 5 || grupo.dados!.isNotEmpty)
+                    .map((grupo) => grupo.paraExibicao(
+                        retirar: widget.retirarAcompanhamentos))
+                    .where((grupo) =>
+                        !componente ||
+                        grupo.dados?.isNotEmpty == true ||
+                        grupo.produtos?.isNotEmpty == true)
+                    .where((grupo) =>
+                        !widget.retirarAcompanhamentos ||
+                        grupo.id != 5 ||
+                        grupo.dados!.isNotEmpty)
                     .map((e) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,7 +206,8 @@ class _CardPedidoKitState extends State<CardPedidoKit>
                       Padding(
                         padding: const EdgeInsets.only(left: 10, top: 10),
                         child: Text(
-                            e.tituloExibido(titulosEtapas: widget.titulosEtapas),
+                            e.tituloExibido(
+                                titulosEtapas: widget.titulosEtapas),
                             style: const TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
@@ -208,19 +224,23 @@ class _CardPedidoKitState extends State<CardPedidoKit>
                             return Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  '${dado.quantidade != null ? '${dado.quantidade}x ' : ''}${dado.nome}',
-                                  style: const TextStyle(fontSize: 15),
+                                Expanded(
+                                  child: Text(
+                                    '${dado.quantidade != null ? '${dado.quantidade}x ' : ''}${dado.nome}',
+                                    style: const TextStyle(fontSize: 15),
+                                  ),
                                 ),
-                                if (!widget.retirarAcompanhamentos || e.id != 5) Text(
-                                  (double.parse(dado.valor ?? '0') *
-                                          (dado.quantidade ?? 1))
-                                      .obterReal(),
-                                  style: TextStyle(
-                                      color:
-                                          Theme.of(context).colorScheme.primary,
-                                      fontSize: 16),
-                                ),
+                                if (!widget.retirarAcompanhamentos || e.id != 5)
+                                  Text(
+                                    (double.parse(dado.valor ?? '0') *
+                                            (dado.quantidade ?? 1))
+                                        .obterReal(),
+                                    style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                        fontSize: 16),
+                                  ),
                               ],
                             );
                           },
@@ -238,7 +258,8 @@ class _CardPedidoKitState extends State<CardPedidoKit>
                             return CardPedidoKit(
                               item: produto,
                               somarValores: false,
-                              retirarAcompanhamentos: widget.retirarAcompanhamentos,
+                              retirarAcompanhamentos:
+                                  widget.retirarAcompanhamentos,
                               titulosEtapas: widget.titulosEtapas,
                             );
                           },
