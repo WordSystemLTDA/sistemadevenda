@@ -58,8 +58,8 @@ bool _pedidoOperacional(dynamic pedido) {
 }
 
 enum OrdenacaoPedidosDelivery {
-  maisRecente('Mais recente'),
-  maisAntigo('Mais antigo');
+  maisRecente('Mais novos primeiro'),
+  maisAntigo('Mais antigos primeiro');
 
   const OrdenacaoPedidosDelivery(this.rotulo);
   final String rotulo;
@@ -259,7 +259,8 @@ class PedidoDelivery {
       dados['pagamentoPendente'] ?? dados['pagamento_pendente']);
   int get quantidade =>
       int.tryParse(texto('quantidadeprodutos')) ?? produtos.length;
-  DateTime? get abertura => DateTime.tryParse(texto('dataAbertura'));
+  late final DateTime? abertura =
+      DateTime.tryParse(texto('dataAbertura').trim());
   String get endereco => [
         texto('enderecoCliente'),
         texto('numeroCliente'),

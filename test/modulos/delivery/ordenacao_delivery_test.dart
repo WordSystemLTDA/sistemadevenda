@@ -27,7 +27,7 @@ EtapaDelivery _etapa(String id, List<PedidoDelivery> pedidos) =>
     });
 
 List<EtapaDelivery> _etapas() => [
-      for (final id in ['1', '2', '3', '4'])
+      for (final id in ['1', '2', '3', '4', '5'])
         _etapa(id, [
           _pedido('${id}00', '2026-10-04T10:00:00', etapa: id),
           _pedido('${id}9', '2026-10-04T12:00:00', etapa: id),
@@ -48,7 +48,7 @@ void main() {
     await provedor.listar();
 
     expect(provedor.ordenacao, OrdenacaoPedidosDelivery.maisRecente);
-    expect(provedor.etapas.map((etapa) => etapa.id), ['1', '2', '3', '4']);
+    expect(provedor.etapas.map((etapa) => etapa.id), ['1', '2', '3', '4', '5']);
     for (final etapa in provedor.etapas) {
       expect(_ids(etapa), ['${etapa.id}9', '${etapa.id}50', '${etapa.id}00']);
     }
@@ -201,7 +201,7 @@ void main() {
         OrdenacaoPedidosDelivery.maisRecente);
     await tester.tap(campo);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mais antigo').last);
+    await tester.tap(find.text('Mais antigos primeiro').last);
     await tester.pumpAndSettle();
     expect(provedor.ordenacao, OrdenacaoPedidosDelivery.maisRecente);
     await tester.tap(find.text('Aplicar'));
@@ -247,7 +247,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('ordenacao-delivery')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mais antigo').last);
+    await tester.tap(find.text('Mais antigos primeiro').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ontem'));
     await tester.pumpAndSettle();

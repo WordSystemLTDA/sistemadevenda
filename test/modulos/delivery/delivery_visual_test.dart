@@ -468,7 +468,9 @@ void main() {
         ('delivery', 'Delivery')
       ]) {
         origem = codigo;
-        await p.listar();
+        final atualizacao = p.listar();
+        await tester.pump(const Duration(milliseconds: 750));
+        await atualizacao;
         await tester.pumpAndSettle();
         expect(find.text('#1 · $rotulo'), findsOneWidget);
         expect(find.byTooltip('Origem do pedido: $rotulo'), findsOneWidget);
