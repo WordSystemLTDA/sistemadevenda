@@ -952,6 +952,26 @@ void main() {
       expect(jsonDecode(mensagensComMesa.single)['local'], 'Mesa 4');
     });
 
+    for (final caso in [
+      (TipoCardapio.mesa, 'Mesa: 1', '', 'Mesa: 1'),
+      (TipoCardapio.mesa, 'REIMPRESSÃO - Mesa: 1', 'Sem Mesa', 'Mesa: 1'),
+      (TipoCardapio.comanda, 'Comanda: 7', 'Mesa: 2', 'Mesa: 2'),
+      (TipoCardapio.comanda, 'Comanda: 7', 'Varanda', 'Mesa: Varanda'),
+      (TipoCardapio.comanda, 'Comanda: 7', '0', 'Sem Mesa'),
+      (TipoCardapio.comanda, 'Comanda: 7', 'Comanda: 7', 'Sem Mesa'),
+    ]) {
+      test('preparo de ${caso.$2} com local "${caso.$3}" envia ${caso.$4}', () {
+        final mensagem = Impressao.prepararComprovanteDePedido(
+          produtos: [produto(computador: 'Cozinha')],
+          tipoTela: caso.$1,
+          comanda: caso.$2,
+          local: caso.$3,
+        ).single;
+        expect(jsonDecode(mensagem)['local'], caso.$4);
+        expect(jsonDecode(mensagem)['comanda'], caso.$2);
+      });
+    }
+
     for (final agruparPorDestino in [true, false]) {
       test('pedido misto aplica regra no envio, agrupado=$agruparPorDestino',
           () async {

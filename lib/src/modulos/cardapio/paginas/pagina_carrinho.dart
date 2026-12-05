@@ -409,7 +409,7 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
               dadosPedido.nomeCliente, dadosPedido.observacaoDoPedido,
               vazio: ''),
           nomeEmpresa: dadosPedido.nomeEmpresa ?? '',
-          local: tipo == TipoCardapio.mesa ? '' : dadosPedido.nomeMesa ?? '',
+          local: dadosPedido.nomeMesa ?? '',
         ),
         registrarPedido: () async {
           final resposta = tipo == TipoCardapio.mesa

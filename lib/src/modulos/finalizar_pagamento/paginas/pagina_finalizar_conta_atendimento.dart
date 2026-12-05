@@ -463,9 +463,10 @@ class _PaginaFinalizarContaAtendimentoState
         nomeCliente: dados.nomeCliente ?? '',
         nomeEmpresa: dados.nomeEmpresa ?? _usuario.usuario?.nomeEmpresa ?? '',
         tipodeentrega: dados.tipodeentrega ?? '',
-        local: widget.tipo == TipoCardapio.mesa
-            ? (dados.nomeMesa ?? dados.nome ?? '')
-            : (dados.nome ?? ''),
+        local:
+            widget.tipo == TipoCardapio.mesa || widget.tipo == TipoCardapio.comanda
+                ? (dados.nomeMesa ?? '')
+                : (dados.nome ?? ''),
         tipoTela: widget.tipo,
       );
       var impressaoEnviada = true;

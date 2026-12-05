@@ -32,9 +32,34 @@ class Impressao {
     return (nomeComputadorDestino ?? '').trim();
   }
 
-  static String _normalizarLocal(String local) {
-    final localNormalizado = local.trim();
-    return localNormalizado.isEmpty ? 'Sem Mesa' : localNormalizado;
+  static final _prefixoMesa =
+      RegExp(r'^(?:mesa(?:\s*[:-]\s*|\s+|$))+', caseSensitive: false);
+  static final _prefixoReimpressao =
+      RegExp(r'^reimpressão\s*-\s*', caseSensitive: false);
+  static final _prefixoComanda = RegExp(r'^comanda\s*:', caseSensitive: false);
+
+  static String? _identificarMesa(String texto) {
+    final nome = texto.trim().replaceFirst(_prefixoMesa, '').trim();
+    if (const {'', '0', 'sem mesa', 'sem comanda'}
+            .contains(nome.toLowerCase()) ||
+        _prefixoComanda.hasMatch(nome)) {
+      return null;
+    }
+    return nome;
+  }
+
+  static String _normalizarLocal(
+      TipoCardapio tipo, String local, String atendimento) {
+    if (tipo != TipoCardapio.mesa && tipo != TipoCardapio.comanda) {
+      final texto = local.trim();
+      return texto.isEmpty ? 'Sem Mesa' : texto;
+    }
+    final mesa = _identificarMesa(local) ??
+        (tipo == TipoCardapio.mesa
+            ? _identificarMesa(
+                atendimento.trim().replaceFirst(_prefixoReimpressao, ''))
+            : null);
+    return mesa == null ? 'Sem Mesa' : 'Mesa: $mesa';
   }
 
   static Map<String, List<Modelowordprodutos>>
@@ -74,7 +99,7 @@ class Impressao {
   }) {
     if (!enviarDeVolta || produtos.isEmpty) return [];
     final usuario = Modular.get<UsuarioProvedor>();
-    final localImpressao = _normalizarLocal(local);
+    final localImpressao = _normalizarLocal(tipoTela, local, comanda);
     final grupos = DadosImpressaoPreparo.porComputador(
       produtos,
       modeloValorBorda: usuario.usuario?.configuracoes?.modelovaloradicionalpizza,

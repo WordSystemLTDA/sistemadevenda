@@ -46,6 +46,7 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
   bool falharConexao = false;
   bool permitirFechamento = false;
   String statusAtendimento = 'Andamento';
+  String? nomeMesa;
   List<Modelowordprodutos>? produtosCompletos;
   Completer<({bool sucesso, String mensagem})>? fechamentoPendente;
   int leituras = 0;
@@ -78,6 +79,7 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
         idMesa: tipo == TipoCardapio.mesa ? '4' : '0',
         status: statusAtendimento,
         nome: '${tipo.nome}: 4',
+        nomeMesa: nomeMesa,
         nomeCliente: 'Cliente teste',
         nomeEmpresa: 'Restaurante teste',
         dataAbertura: '2026-09-12T16:00:00',
@@ -607,6 +609,7 @@ void main() {
     testWidgets(
         '${tipo.name} confirma e reimprime os itens completos do preparo',
         (tester) async {
+      if (tipo == TipoCardapio.comanda) modulo.servico.nomeMesa = 'Mesa: 2';
       await abrir(tester, tipo: tipo);
 
       final acao = find.text('Reimprimir comprovante de preparo');
@@ -640,6 +643,8 @@ void main() {
       expect(impressao['tipo'], tipo.nome);
       expect(impressao['tipoImpressao'], '1');
       expect(impressao['comanda'], 'REIMPRESSÃO - ${tipo.nome}: 4');
+      expect(impressao['local'],
+          tipo == TipoCardapio.mesa ? 'Mesa: 4' : 'Mesa: 2');
       expect(impressao['numeroPedido'], '30');
       expect(impressao['nomedopc'], 'computador-cozinha');
       final produtoImpresso = (impressao['produtos'] as List).single as Map;

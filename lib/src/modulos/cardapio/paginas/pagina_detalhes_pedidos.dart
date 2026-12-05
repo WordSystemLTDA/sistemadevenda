@@ -702,9 +702,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
             vazio: '',
           ),
           nomeEmpresa: atendimento.nomeEmpresa ?? dados!.nomeEmpresa ?? '',
-          local: widget.tipo == TipoCardapio.mesa
-              ? ''
-              : atendimento.nomeMesa ?? dados!.nomeMesa ?? '',
+          local: atendimento.nomeMesa ?? dados!.nomeMesa ?? '',
         );
         if (impressoes.isEmpty) {
           mensagem =

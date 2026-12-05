@@ -286,6 +286,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(m.api.pedidos.single['id_comanda_pedido'], '106');
         expect(m.servidor.impressos.single['comanda'], 'Comanda: 6');
+        expect(m.servidor.impressos.single['local'], 'Sem Mesa');
         expect(m.servidor.impressos.single['produtos'].single['id'], '1010');
 
         await m.selecionar('4');
@@ -386,24 +387,28 @@ void main() {
     });
   }
 
-  testWidgets('carrinho recorrente de mesa volta para lista de mesas',
-      (tester) async {
-    final m = iniciar();
-    await m.selecionar('8', tipo: TipoCardapio.mesa);
-    await m.adicionar('Coca Cola 2L', '1010', recorrente: true);
-    await m.montar(tester, recorrente: true, tipo: TipoCardapio.mesa);
-    await m.abrir(tester, recorrente: true);
-    await tester.tap(find.text('Finalizar'));
-    await tester.pumpAndSettle();
+  for (final recorrente in [false, true]) {
+    testWidgets(
+        'mesa envia o número ao preparo e volta às mesas, recorrente=$recorrente',
+        (tester) async {
+      final m = iniciar();
+      await m.selecionar('8', tipo: TipoCardapio.mesa);
+      await m.adicionar('Coca Cola 2L', '1010', recorrente: recorrente);
+      await m.montar(tester, recorrente: recorrente, tipo: TipoCardapio.mesa);
+      await m.abrir(tester, recorrente: recorrente);
+      await tester.tap(find.text('Finalizar'));
+      await tester.pumpAndSettle();
 
-    expect(m.api.pedidos.single['id_comanda_pedido'], '108');
-    expect(m.api.pedidos.single['id_mesa'], '8');
-    expect(m.api.pedidos.single.containsKey('id_comanda'), isFalse);
-    expect(m.servidor.impressos.single['comanda'], 'Mesa: 8');
-    expect(find.text('Abrir carrinho'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      expect(m.api.pedidos.single['id_comanda_pedido'], '108');
+      expect(m.api.pedidos.single['id_mesa'], '8');
+      expect(m.api.pedidos.single.containsKey('id_comanda'), isFalse);
+      expect(m.servidor.impressos.single['comanda'], 'Mesa: 8');
+      expect(m.servidor.impressos.single['local'], 'Mesa: 8');
+      expect(find.text('Abrir carrinho'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
       'atualizacao do carrinho mostra os mesmos produtos que serao enviados',
