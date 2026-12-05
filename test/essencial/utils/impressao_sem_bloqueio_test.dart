@@ -41,7 +41,8 @@ void main() {
         Impressao.prepararComprovanteDePedido(
             produtos: [produto(), vazio, desativado]),
         isEmpty);
-    final combo = produto()
+    final combo = produto(id: 'combo')
+      ..quantidade = 2
       ..opcoesPacotesListaFinal = [
         ModeloOpcoesPacotes(
             id: 2,
@@ -59,11 +60,17 @@ void main() {
         .map((item) => jsonDecode(item) as Map)
         .toList();
     expect(mensagens.map((item) => item['nomedopc']), ['Cozinha', 'Bar']);
-    expect(
-        mensagens
-            .expand((item) => item['produtos'] as List)
-            .map((item) => item['id']),
-        ['pizza', 'bebida']);
+    final combosParaImpressao = mensagens
+        .map((item) => (item['produtos'] as List).single as Map)
+        .toList();
+    expect(combosParaImpressao.map((item) => item['id']), ['combo', 'combo']);
+    expect(combosParaImpressao.map((item) => item['quantidade']), [2, 2]);
+    final componentes = combosParaImpressao.map((item) {
+      final grupo = (item['opcoesPacotesListaFinal'] as List).single as Map;
+      return (grupo['produtos'] as List).single as Map;
+    }).toList();
+    expect(componentes.map((item) => item['id']), ['pizza', 'bebida']);
+    expect(componentes.map((item) => item['quantidade']), [1, 1]);
   });
 
   test('fila grande envia apenas tres mensagens por ciclo', () async {

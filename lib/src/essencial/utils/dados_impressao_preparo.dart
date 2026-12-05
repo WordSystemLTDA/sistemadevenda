@@ -14,6 +14,71 @@ class DadosImpressaoPreparo {
     caseSensitive: false,
   );
 
+  static Map<String, List<Map<String, dynamic>>> porComputador(
+    Iterable<Modelowordprodutos> produtos, {
+    String? modeloValorBorda,
+    bool imprimirCodigoSaboresPizza = false,
+  }) {
+    final pedidosPorComputador = <String, List<Map<String, dynamic>>>{};
+    String? computadorDe(Map<String, dynamic> item) {
+      final destino = item['destinoDeImpressao'] as Map<String, dynamic>?;
+      final impressora =
+          destino?['nomeDaImpressora']?.toString().trim().toLowerCase() ?? '';
+      if (impressora.isEmpty || impressora == 'sem impressora') return null;
+      return destino?['nomedopc']?.toString().trim() ?? '';
+    }
+
+    for (final item in produtos) {
+      final dados = produto(
+        item,
+        modeloValorBorda: modeloValorBorda,
+        imprimirCodigoSaboresPizza: imprimirCodigoSaboresPizza,
+      );
+      final campoOpcoes = item.opcoesPacotesListaFinal == null
+          ? 'opcoesPacotes'
+          : 'opcoesPacotesListaFinal';
+      final opcoes = dados[campoOpcoes] as List<Map<String, dynamic>>? ?? [];
+      if (opcoes.isEmpty ||
+          !opcoes.every((opcao) => opcao['titulo'] == 'Combos')) {
+        final computador = computadorDe(dados);
+        if (computador != null) {
+          pedidosPorComputador.putIfAbsent(computador, () => []).add(dados);
+        }
+        continue;
+      }
+
+      // O destino recebe a quantidade do combo e a sua parte da composição.
+      final opcoesPorComputador = <String, List<Map<String, dynamic>>>{};
+      for (final opcao in opcoes) {
+        final componentesPorComputador = <String, List<Map<String, dynamic>>>{};
+        final componentes =
+            opcao['produtos'] as List<Map<String, dynamic>>? ?? [];
+        for (final componente in componentes) {
+          final computador = computadorDe(componente);
+          if (computador != null) {
+            componentesPorComputador
+                .putIfAbsent(computador, () => [])
+                .add(componente);
+          }
+        }
+        for (final destino in componentesPorComputador.entries) {
+          opcoesPorComputador
+              .putIfAbsent(destino.key, () => [])
+              .add({...opcao, 'produtos': destino.value});
+        }
+      }
+
+      for (final destino in opcoesPorComputador.entries) {
+        pedidosPorComputador.putIfAbsent(destino.key, () => []).add({
+          ...dados,
+          'opcoesPacotes': null,
+          'opcoesPacotesListaFinal': destino.value,
+        });
+      }
+    }
+    return pedidosPorComputador;
+  }
+
   static String _nome(String nome, String? codigo, String imprimirCodigo) {
     final codigoProduto = codigo?.trim() ?? '';
     if (imprimirCodigo != 'Sim' || codigoProduto.isEmpty) return nome;
@@ -61,8 +126,6 @@ class DadosImpressaoPreparo {
         produto.opcoesPacotesListaFinal ?? produto.opcoesPacotes ?? [];
     final temSaboresPizza = opcoes
         .any((opcao) => opcao.id == 10 && (opcao.dados?.isNotEmpty ?? false));
-    final imprimirCodigoNosSabores = imprimirCodigoSaboresPizza &&
-        (produto.habilTipo.trim().toLowerCase() == 'pizza' || temSaboresPizza);
 
     // Na pizza montada, o codigo pertence a cada sabor, nao ao cabecalho.
     if (!temSaboresPizza) {
@@ -84,13 +147,13 @@ class DadosImpressaoPreparo {
         ? _opcoesParaPreparo(
             produto.opcoesPacotes,
             modeloValorBorda: modeloValorBorda,
-            imprimirCodigoSaboresPizza: imprimirCodigoNosSabores,
+            imprimirCodigoSaboresPizza: imprimirCodigoSaboresPizza,
           )
         : null;
     dados['opcoesPacotesListaFinal'] = _opcoesParaPreparo(
       opcoesFinais,
       modeloValorBorda: modeloValorBorda,
-      imprimirCodigoSaboresPizza: imprimirCodigoNosSabores,
+      imprimirCodigoSaboresPizza: imprimirCodigoSaboresPizza,
     );
     return dados;
   }

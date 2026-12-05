@@ -154,33 +154,15 @@ class PedidosNaRede {
     final impressoes =
         List<String>.from(jsonDecode(op['impressoes'] as String));
     if (tipo == 'delivery' && impressoes.isEmpty) {
-      final grupos = <String, List<Map<String, dynamic>>>{};
-      void adicionar(Modelowordprodutos produto) {
-        final destino = produto.destinoDeImpressao;
-        final impressora = destino?.nomeDaImpressora.trim().toLowerCase() ?? '';
-        if (impressora.isEmpty || impressora == 'sem impressora') return;
-        grupos.putIfAbsent(destino!.nomedopc?.trim() ?? '', () => []).add(
-            DadosImpressaoPreparo.produto(produto,
-                modeloValorBorda:
-                    conta.configuracoes?.modelovaloradicionalpizza,
-                imprimirCodigoSaboresPizza:
-                    usuario.configbigchef?.imprimeCodigoSaboresPizza ?? false));
-      }
-
-      for (final mapa in dados['produtos'] as List) {
-        final produto =
-            Modelowordprodutos.fromMap(Map<String, dynamic>.from(mapa as Map));
-        final opcoes =
-            produto.opcoesPacotesListaFinal ?? produto.opcoesPacotes ?? [];
-        if (opcoes.isNotEmpty && opcoes.every((o) => o.titulo == 'Combos')) {
-          for (final componente
-              in opcoes.expand((o) => o.produtos ?? <Modelowordprodutos>[])) {
-            adicionar(componente);
-          }
-        } else {
-          adicionar(produto);
-        }
-      }
+      final grupos = DadosImpressaoPreparo.porComputador(
+        (dados['produtos'] as List).map(
+          (mapa) =>
+              Modelowordprodutos.fromMap(Map<String, dynamic>.from(mapa as Map)),
+        ),
+        modeloValorBorda: conta.configuracoes?.modelovaloradicionalpizza,
+        imprimirCodigoSaboresPizza:
+            usuario.configbigchef?.imprimeCodigoSaboresPizza ?? false,
+      );
       var indice = 0;
       for (final grupo in grupos.entries) {
         impressoes.add(jsonEncode({

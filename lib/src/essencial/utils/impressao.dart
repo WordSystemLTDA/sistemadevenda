@@ -75,27 +75,12 @@ class Impressao {
     if (!enviarDeVolta || produtos.isEmpty) return [];
     final usuario = Modular.get<UsuarioProvedor>();
     final localImpressao = _normalizarLocal(local);
-    final grupos = <String, List<Modelowordprodutos>>{};
-    void adicionar(Modelowordprodutos produto) {
-      if (!_temDestinoConfigurado(produto.destinoDeImpressao)) return;
-      final destino = _normalizarNomeComputadorDestino(
-          produto.destinoDeImpressao?.nomedopc);
-      grupos.putIfAbsent(destino, () => []).add(produto);
-    }
-
-    for (final produto in produtos) {
-      final opcoes =
-          produto.opcoesPacotesListaFinal ?? produto.opcoesPacotes ?? [];
-      if (opcoes.isNotEmpty &&
-          opcoes.every((opcao) => opcao.titulo == 'Combos')) {
-        for (final componente in opcoes
-            .expand((opcao) => opcao.produtos ?? <Modelowordprodutos>[])) {
-          adicionar(componente);
-        }
-      } else {
-        adicionar(produto);
-      }
-    }
+    final grupos = DadosImpressaoPreparo.porComputador(
+      produtos,
+      modeloValorBorda: usuario.usuario?.configuracoes?.modelovaloradicionalpizza,
+      imprimirCodigoSaboresPizza:
+          usuario.configbigchef?.imprimeCodigoSaboresPizza ?? false,
+    );
     // Serializa todos os destinos antes de qualquer operacao assincrona ou limpeza do carrinho.
     return grupos.entries
         .map((grupo) => jsonEncode({
@@ -105,16 +90,7 @@ class Impressao {
               'protocoloImpressao': 2,
               if (grupo.key.isNotEmpty) 'nomedopc': grupo.key,
               'nomeConexao': usuario.usuario?.nome ?? 'Sem Nome',
-              'produtos': grupo.value
-                  .map((produto) => DadosImpressaoPreparo.produto(
-                        produto,
-                        modeloValorBorda: usuario
-                            .usuario?.configuracoes?.modelovaloradicionalpizza,
-                        imprimirCodigoSaboresPizza:
-                            usuario.configbigchef?.imprimeCodigoSaboresPizza ??
-                                false,
-                      ))
-                  .toList(),
+              'produtos': grupo.value,
               'comanda': comanda,
               'numeroPedido': numeroPedido,
               'nomeCliente': nomeCliente,
