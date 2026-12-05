@@ -177,7 +177,7 @@ void main() {
       expect(provedor.valorVenda, inicial);
       expect(find.text('Produtos no $tipo'), findsOneWidget);
       expect(find.text('Sabor do suco'), findsNothing);
-      await tocar(tester, find.text('Ver detalhes').first);
+      await tocar(tester, find.byTooltip('Ver detalhes').first);
       expect(find.text('Porção de batata da casa'), findsOneWidget);
       expect(find.text('Personalizar'), findsOneWidget);
       if (kit) {
@@ -186,7 +186,8 @@ void main() {
         await tocar(tester, find.text('Personalizar'));
       }
       expect(find.text('Sabor do suco'), findsOneWidget);
-      expect(find.text('Definido no $tipo · 400 ml'), findsOneWidget);
+      expect(find.text('Definido no $tipo'), findsOneWidget);
+      expect(find.text('400 ml'), findsOneWidget);
       await tocar(tester, find.text('Avançar'));
       expect(find.text('Confira a seleção em “Sabor do suco”.'), findsOneWidget);
       await tocar(tester, find.text('Uva'));

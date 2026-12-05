@@ -228,7 +228,10 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
                 Text('Etapa ${indice + 1} de ${etapas.length}',
                     style: tema.textTheme.bodySmall),
                 if (componente != null)
-                  ..._resumoFixos(escolhas[componente], tema),
+                  ItensFixosComposicao(
+                    escolhas: escolhas[componente],
+                    tipo: tipo,
+                  ),
                 if (etapa.descricaoEtapa case final descricao?)
                   Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -237,9 +240,10 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
                 ..._renderizarOpcoes(etapa, componente),
               ] else ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
                   child: Text('Produtos no $tipo',
-                      style: tema.textTheme.titleMedium),
+                      style: tema.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700)),
                 ),
                 for (final (indice, item) in itens.indexed)
                   CardKit(
@@ -316,22 +320,6 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
         ),
       ),
     );
-  }
-
-  Iterable<Widget> _resumoFixos(Modelowordprodutos item, ThemeData tema) sync* {
-    final fixos = (item.opcoesPacotes ?? [])
-        .where((grupo) => grupo.fixoNoCombo)
-        .expand((grupo) => grupo.dados ?? [])
-        .map((dado) => dado.nome)
-        .join(', ');
-    if (fixos.isNotEmpty) {
-      yield Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text('Definido no $tipo · $fixos',
-            style: tema.textTheme.bodySmall
-                ?.copyWith(color: tema.colorScheme.primary)),
-      );
-    }
   }
 
   Iterable<Widget> _renderizarOpcoes(
