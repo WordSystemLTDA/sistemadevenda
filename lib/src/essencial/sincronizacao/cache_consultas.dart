@@ -170,6 +170,71 @@ class CacheConsultas extends Interceptor {
         .hasMatch(rota);
   }
 
+  Future<Map<String, List<dynamic>>> lerPrimeirasPaginasDoCardapio(
+      Map<String, RequestOptions> consultas) async {
+    final alvo = escopo;
+    Future<Map<String, dynamic>?>? leituraCatalogo;
+    final paginas = await Future.wait(consultas.entries
+        .where((entrada) => _permitido(entrada.value))
+        .map((entrada) async {
+      final opcoes = entrada.value;
+      final consulta = await banco.consulta(alvo, chave(opcoes));
+      final lista = consulta == null
+          ? _paginaDoCatalogo(
+              await (leituraCatalogo ??= _lerCatalogo(alvo)), opcoes)
+          : jsonDecode(consulta['valor'] as String);
+      return (entrada.key, lista);
+    }));
+    if (alvo != escopo) return {};
+    return {
+      for (final (categoria, lista) in paginas)
+        if (lista is List && lista.isNotEmpty) categoria: lista,
+    };
+  }
+
+  Future<Map<String, dynamic>?> _lerCatalogo(String alvo) async {
+    final salvo = await banco.ler('catalogo:$alvo');
+    return salvo == null ? null : jsonDecode(salvo) as Map<String, dynamic>;
+  }
+
+  List<Map<String, dynamic>>? _paginaDoCatalogo(
+      Map<String, dynamic>? catalogo, RequestOptions opcoes) {
+    if (catalogo == null) return null;
+    final pagina =
+        int.tryParse(opcoes.uri.queryParameters['pagina'] ?? '') ?? 1;
+    return _produtosDoCatalogo(catalogo, opcoes.uri.queryParameters)
+        .skip((pagina - 1).clamp(0, 1000000) * 15)
+        .take(15)
+        .toList();
+  }
+
+  Iterable<Map<String, dynamic>> _produtosDoCatalogo(
+      Map<String, dynamic> catalogo, Map<String, String> parametros) {
+    final categoria = parametros['categoria'] ?? '0';
+    final idsPromocao =
+        ((catalogo['categoriasEspeciais'] as Map?)?[categoria] as List?)
+            ?.map((id) => id.toString())
+            .toSet();
+    final somentePersonalizados =
+        parametros['mostrar_apenas_produtos_ativo_venda'] == 'Sim';
+    return (catalogo['produtos'] as List).cast<Map<String, dynamic>>().where(
+      (produto) {
+        if (somentePersonalizados &&
+            (produto['ativarProdutoPersonalizadoNoCardapio'] ??
+                        produto['ativar_produto_personalizado_no_cardapio'])
+                    ?.toString()
+                    .trim()
+                    .toLowerCase() !=
+                'sim') {
+          return false;
+        }
+        if (categoria == '0' || categoria.isEmpty) return true;
+        return idsPromocao?.contains(produto['id'].toString()) ??
+            produto['categoria'].toString() == categoria;
+      },
+    );
+  }
+
   @override
   void onRequest(
       RequestOptions options, RequestInterceptorHandler handler) async {
@@ -200,7 +265,12 @@ class CacheConsultas extends Interceptor {
         final dados = consulta == null
             ? await _derivar(options, alvo)
             : jsonDecode(consulta['valor'] as String);
-        if (dados != null) {
+        // Uma pagina vazia salva antes de uma alteracao nao deve piscar na
+        // troca de aba enquanto a consulta atual ainda esta pendente.
+        if (dados != null &&
+            !(dados is List &&
+                dados.isEmpty &&
+                caminho(options) == 'produtos/listar_por_categoria.php')) {
           _atualizar(options, alvo);
           return handler.resolve(Response(
               requestOptions: options,
@@ -402,15 +472,11 @@ class CacheConsultas extends Interceptor {
       }
     }
     if (rota == 'categorias/listar.php') {
-      final salvo = await banco.ler('catalogo:$alvo');
-      if (salvo == null) return null;
-      final catalogo = jsonDecode(salvo) as Map<String, dynamic>;
-      return catalogo['categorias'];
+      return (await _lerCatalogo(alvo))?['categorias'];
     }
     if (rota.startsWith('produtos/')) {
-      final salvo = await banco.ler('catalogo:$alvo');
-      if (salvo == null) return null;
-      final catalogo = jsonDecode(salvo) as Map<String, dynamic>;
+      final catalogo = await _lerCatalogo(alvo);
+      if (catalogo == null) return null;
       if (rota == 'produtos/listar_por_id.php') {
         // O catalogo geral nao contem modelos de itens recorrentes.
         if (q['modelo_recorrente'] == 'Sim') return null;
@@ -421,25 +487,13 @@ class CacheConsultas extends Interceptor {
         return detalhes?['${q['id']}:$tamanho'] ??
             (tamanho == '0' ? (detalhes?['${q['id']}:']) : null);
       }
-      if (rota != 'produtos/listar.php' &&
-          rota != 'produtos/listar_por_categoria.php') {
-        return null;
-      }
-      var itens = List<Map<String, dynamic>>.from(catalogo['produtos'] as List);
-      final categoria = q['categoria'] ?? '0';
-      if (categoria != '0' && categoria.isNotEmpty) {
-        final idsPromocao =
-            (catalogo['categoriasEspeciais'] as Map?)?[categoria] as List?;
-        itens = itens
-            .where((p) => idsPromocao != null
-                ? idsPromocao.contains(p['id'])
-                : p['categoria'] == categoria)
-            .toList();
+      if (rota == 'produtos/listar_por_categoria.php') {
+        return _paginaDoCatalogo(catalogo, opcoes);
       }
       if (rota == 'produtos/listar.php') {
         final pesquisa = normalizarBusca(q['pesquisa'] ?? '');
         final exato = q['codigo_exato'] == 'Sim';
-        itens = itens
+        final itens = _produtosDoCatalogo(catalogo, q)
             .where((p) => exato
                 ? _codigo(p['codigo'].toString()) == _codigo(pesquisa)
                 : ['nome', 'codigo', 'valorVenda'].any((campo) =>
@@ -449,8 +503,7 @@ class CacheConsultas extends Interceptor {
             (a, b) => a['nome'].toString().compareTo(b['nome'].toString()));
         return itens;
       }
-      final pagina = int.tryParse(q['pagina'] ?? '1') ?? 1;
-      return itens.skip((pagina - 1).clamp(0, 1000000) * 15).take(15).toList();
+      return null;
     }
     if (q['pesquisa']?.isNotEmpty == true) {
       final semBusca =

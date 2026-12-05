@@ -27,6 +27,7 @@ class TabCustom extends StatefulWidget {
   final bool modeloRecorrente;
   final bool ativa;
   final ProvedorProdutos? provedorInicial;
+  final List<Modelowordprodutos> produtosDisponiveis;
   final ValueChanged<List<Modelowordprodutos>>? onProdutosAtualizados;
 
   const TabCustom({
@@ -44,6 +45,7 @@ class TabCustom extends StatefulWidget {
     this.modeloRecorrente = false,
     this.ativa = true,
     this.provedorInicial,
+    this.produtosDisponiveis = const [],
     this.onProdutosAtualizados,
   });
 
@@ -191,6 +193,7 @@ class _TabCustomState extends State<TabCustom>
   void _carregarMais() {
     if (widget.ativa &&
         !_somenteFavoritos &&
+        provedor.produtosDaCategoria(widget.category) != null &&
         _scrollController.hasClients &&
         _scrollController.position.extentAfter < 240 &&
         _pesquisaController.text.trim().isEmpty &&
@@ -265,11 +268,19 @@ class _TabCustomState extends State<TabCustom>
         if (_sincronizador != null) _sincronizador,
       ]),
       builder: (context, _) {
+        final usandoProdutosDisponiveis =
+            widget.produtosDisponiveis.isNotEmpty &&
+                provedor.produtos.isEmpty &&
+                provedor.produtosDaCategoria(widget.category) == null &&
+                _pesquisaController.text.trim().isEmpty &&
+                !_somenteFavoritos;
         final produtos = _somenteFavoritos
             ? provedor.produtos
                 .where((p) => widget.favoritos?.contem(p.id) ?? false)
                 .toList()
-            : provedor.produtos;
+            : usandoProdutosDisponiveis
+                ? widget.produtosDisponiveis
+                : provedor.produtos;
         final aguardandoSincronizacao =
             produtos.isEmpty && provedor.aguardandoServidor;
         return Column(
@@ -343,7 +354,7 @@ class _TabCustomState extends State<TabCustom>
             ),
             SizedBox(
               height: 2,
-              child: provedor.carregando
+              child: provedor.carregando && !usandoProdutosDisponiveis
                   ? const LinearProgressIndicator(minHeight: 2)
                   : null,
             ),
@@ -432,7 +443,9 @@ class _TabCustomState extends State<TabCustom>
                       SliverFillRemaining(
                         hasScrollBody: false,
                         child: Center(
-                          child: provedor.carregando || aguardandoSincronizacao
+                          child: !_iniciouConsulta ||
+                                  provedor.carregando ||
+                                  aguardandoSincronizacao
                               ? Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -463,9 +476,10 @@ class _TabCustomState extends State<TabCustom>
                               Widget produto(int posicao) {
                                 final item = produtos[posicao];
                                 return IgnorePointer(
-                                  ignoring: provedor.carregando ||
-                                      (provedor.erro != null &&
-                                          !provedor.erroAoCarregarMais),
+                                  ignoring: !usandoProdutosDisponiveis &&
+                                      (provedor.carregando ||
+                                          (provedor.erro != null &&
+                                              !provedor.erroAoCarregarMais)),
                                   child: CardProduto(
                                     key: ValueKey(item.id),
                                     estaPesquisando: false,
@@ -499,12 +513,13 @@ class _TabCustomState extends State<TabCustom>
                           ),
                         );
                       }),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Center(child: _estadoLista(context)),
+                      if (!usandoProdutosDisponiveis)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Center(child: _estadoLista(context)),
+                          ),
                         ),
-                      ),
                     ],
                     SliverToBoxAdapter(
                         child: SizedBox(

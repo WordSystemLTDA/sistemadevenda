@@ -42,6 +42,13 @@ class ProvedorProdutos extends ChangeNotifier {
     notifyListeners();
   }
 
+  List<Modelowordprodutos>? produtosDaCategoria(String categoria) =>
+      _produtosPorCategoria[categoria];
+
+  Future<Map<String, List<Modelowordprodutos>>> lerPrimeirasPaginasEmCache(
+          Iterable<String> categorias) =>
+      _produtoService.lerPrimeirasPaginasEmCache(categorias);
+
   void resetarTudo() {
     _requisicao++;
     paginas.clear();
@@ -272,16 +279,22 @@ class ProvedorProdutos extends ChangeNotifier {
       novos.removeWhere((produto) => !ids.add(produto.id));
       final novoTemMais = !_consultaCompleta && ultimaPaginaCompleta;
       final alterou = erro != null ||
+          aguardandoServidor ||
           temMais != novoTemMais ||
           jsonEncode(_produtos.map((produto) => produto.toMap()).toList()) !=
               jsonEncode(novos.map((produto) => produto.toMap()).toList());
       _produtosCompletosPorId.clear();
       _guardarProdutosCompletos(novos);
       _produtos = novos;
-      _produtosPorCategoria[categoria] = [...novos];
+      if (!_consultaCompleta) {
+        if (alterou || !_produtosPorCategoria.containsKey(categoria)) {
+          _produtosPorCategoria[categoria] = novos;
+        }
+        _temMaisPorCategoria[categoria] = novoTemMais;
+      }
       temMais = novoTemMais;
-      _temMaisPorCategoria[categoria] = temMais;
       erro = null;
+      aguardandoServidor = false;
       if (alterou) notifyListeners();
     } catch (_) {
       // Mantem a lista atual se a conexao cair durante uma atualizacao.

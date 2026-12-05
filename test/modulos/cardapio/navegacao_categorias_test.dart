@@ -8,6 +8,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_produto.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/tab_custom.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
@@ -49,6 +50,12 @@ class CategoriasComFalha extends CategoriasTeste {
 class ProdutosPendentes extends ProdutosTeste {
   final respostas = <String, Completer<List<Modelowordprodutos>>>{};
   final preferenciasCache = <bool>[];
+  final paginasLocais = <String, List<Modelowordprodutos>>{};
+
+  @override
+  Future<Map<String, List<Modelowordprodutos>>> lerPrimeirasPaginasEmCache(
+          Iterable<String> categorias) async =>
+      paginasLocais;
 
   @override
   Future<List<Modelowordprodutos>> listarPorCategoria(
@@ -211,7 +218,8 @@ void main() {
 
   testWidgets('primeira abertura de cada categoria usa catalogo local',
       (tester) async {
-    final produtos = ProdutosPendentes();
+    final produtos = ProdutosPendentes()
+      ..paginasLocais['Queijos'] = [sabor('Mussarela', 'Queijos', '50')];
     await abrir(tester, produtos: produtos);
     for (var i = 0; i < 10 && find.byType(TabBar).evaluate().isEmpty; i++) {
       await tester.pump(const Duration(milliseconds: 10));
@@ -219,21 +227,48 @@ void main() {
 
     final controller = tester.widget<TabBar>(find.byType(TabBar)).controller!;
     controller.animateTo(1);
-    for (var i = 0;
-        i < 10 && !produtos.consultasPorCategoria.contains(('Queijos', 1));
-        i++) {
-      await tester.pump(const Duration(milliseconds: 80));
-    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(produtos.consultasPorCategoria, contains(('Queijos', 1)));
     expect(produtos.preferenciasCache, everyElement(isTrue));
+    expect(produtos.respostas['Queijos']!.isCompleted, isFalse);
+    expect(find.text('Mussarela'), findsOneWidget);
+    expect(find.text('Nenhum produto encontrado'), findsNothing);
 
     for (final resposta in produtos.respostas.values) {
       if (!resposta.isCompleted) resposta.complete([]);
     }
     await tester.pumpAndSettle();
+    expect(find.text('Mussarela'), findsNothing);
+    expect(find.text('Nenhum produto encontrado'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('deslize mostra produtos já vistos antes da consulta da aba',
+      (tester) async {
+    final produtos = ProdutosPendentes();
+    await abrir(tester, produtos: produtos);
+    produtos.respostas['0']!.complete([sabor('Mussarela', 'Queijos', '50')]);
+    await tester.pumpAndSettle();
+
+    final gesto =
+        await tester.startGesture(tester.getCenter(find.byType(TabBarView)));
+    await gesto.moveBy(const Offset(-30, 0));
+    await gesto.moveBy(const Offset(-160, 0));
+    await tester.pump();
+
+    final aba = find.byWidgetPredicate(
+        (widget) => widget is TabCustom && widget.category == 'Queijos');
+    expect(produtos.consultasPorCategoria, [('0', 1)]);
+    expect(find.descendant(of: aba, matching: find.text('Mussarela')),
+        findsOneWidget);
+    expect(find.text('Nenhum produto encontrado'), findsNothing);
+
+    await gesto.cancel();
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

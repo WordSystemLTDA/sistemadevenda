@@ -147,6 +147,11 @@ class ProdutosTeste extends Fake implements ServicoProduto {
   ];
 
   @override
+  Future<Map<String, List<Modelowordprodutos>>> lerPrimeirasPaginasEmCache(
+          Iterable<String> categorias) async =>
+      {};
+
+  @override
   Future<List<Modelowordprodutos>> listarPorCategoria(
       String categoria, int pagina,
       {bool cachePrimeiro = false}) async {

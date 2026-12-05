@@ -11,6 +11,7 @@ import 'package:app/src/modulos/cardapio/provedores/favoritos_produtos.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 
 import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
+import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/botao_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/tab_custom.dart';
@@ -96,6 +97,9 @@ class _PaginaCardapioState extends State<PaginaCardapio>
   final ProvedorCarrinho carrinhoProvedor = Modular.get<ProvedorCarrinho>();
   final ProvedorProdutos _produtosIniciais = Modular.get<ProvedorProdutos>();
   bool _iniciouProdutos = false;
+  List<Modelowordprodutos>? _produtosTodos;
+  Map<String, List<Modelowordprodutos>> _previasLocais = {};
+  int _leituraPrevias = 0;
 
   TabController? _tabController;
   List<ModeloCategoria> _categorias = [];
@@ -134,7 +138,8 @@ class _PaginaCardapioState extends State<PaginaCardapio>
     WidgetsBinding.instance.addObserver(this);
     _favoritos.carregar();
     unawaited(_carregarDisponibilidadeVoz());
-    _sincronizador?.revisaoCatalogo.addListener(_atualizarCategorias);
+    _produtosIniciais.addListener(_produtosTodosAtualizados);
+    _sincronizador?.revisaoCatalogo.addListener(_catalogoSincronizado);
     EventosCatalogo.produtos.addListener(_aoAlterarCatalogo);
     _monitorCatalogo = MonitorAtualizacaoTela(
       intervalo: const Duration(seconds: 5),
@@ -160,9 +165,10 @@ class _PaginaCardapioState extends State<PaginaCardapio>
     if (paradaVoz != null && !paradaVoz.isCompleted) paradaVoz.complete();
     WidgetsBinding.instance.removeObserver(this);
     _favoritos.dispose();
-    _sincronizador?.revisaoCatalogo.removeListener(_atualizarCategorias);
+    _sincronizador?.revisaoCatalogo.removeListener(_catalogoSincronizado);
     _tabController?.removeListener(_aoTrocarCategoria);
     _tabController?.dispose();
+    _produtosIniciais.removeListener(_produtosTodosAtualizados);
     _produtosIniciais.dispose();
     if (widget.retornarParaFinalizacao) {
       carrinhoProvedor.restringirAtendimentoBloqueado();
@@ -185,6 +191,56 @@ class _PaginaCardapioState extends State<PaginaCardapio>
     if (mounted && disponivel != _vozDisponivel) {
       setState(() => _vozDisponivel = disponivel);
     }
+  }
+
+  void _produtosTodosAtualizados() {
+    final produtos = _produtosIniciais.produtosDaCategoria('0');
+    if (mounted && !identical(produtos, _produtosTodos)) {
+      setState(() => _produtosTodos = produtos);
+    }
+  }
+
+  void _catalogoSincronizado() {
+    unawaited(_carregarPreviasLocais());
+    unawaited(_atualizarCategorias());
+  }
+
+  Future<void> _carregarPreviasLocais() async {
+    final ids = _categorias
+        .map((categoria) => categoria.id)
+        .where((id) => id != '0')
+        .toList();
+    if (ids.isEmpty) return;
+    final leitura = ++_leituraPrevias;
+    try {
+      final previas = await _produtosIniciais.lerPrimeirasPaginasEmCache(ids);
+      if (mounted && leitura == _leituraPrevias) {
+        setState(() => _previasLocais = previas);
+      }
+    } catch (erro, stack) {
+      log('Falha ao ler produtos do cache do cardápio',
+          error: erro, stackTrace: stack);
+    }
+  }
+
+  List<Modelowordprodutos> _previaCategoria(ModeloCategoria categoria) {
+    if (categoria.id == '0') return const [];
+    final somentePersonalizados = provedor.usuarioProvedor.configbigchef
+            ?.mostrarApenasProdutosAtivoVendaHabilitado ==
+        true;
+    bool permitido(Modelowordprodutos produto) =>
+        !somentePersonalizados ||
+        produto.ativarProdutoPersonalizadoNoCardapio.trim().toLowerCase() ==
+            'sim';
+    final locais = _previasLocais[categoria.id]?.where(permitido).toList();
+    if (locais != null && locais.isNotEmpty) return locais;
+    return (_produtosTodos ?? const <Modelowordprodutos>[])
+        .where((produto) =>
+            (categoria.produtosPromocao?.contains(produto.id) ??
+                produto.categoria == categoria.id) &&
+            permitido(produto))
+        .take(15)
+        .toList();
   }
 
   Future<void> _atualizarCategorias() async {
@@ -211,6 +267,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
               ..addListener(_aoTrocarCategoria));
       });
       WidgetsBinding.instance.addPostFrameCallback((_) => anterior?.dispose());
+      unawaited(_carregarPreviasLocais());
     } catch (_) {
       // Preserva as categorias e a selecao em andamento durante a reconexao.
     } finally {
@@ -305,6 +362,9 @@ class _PaginaCardapioState extends State<PaginaCardapio>
       final filtroPersonalizadosAgora = provedor.usuarioProvedor.configbigchef
               ?.mostrarApenasProdutosAtivoVendaHabilitado ==
           true;
+      if (filtroPersonalizadosAntes != filtroPersonalizadosAgora) {
+        unawaited(_carregarPreviasLocais());
+      }
       if (!filtroPersonalizadosAntes && filtroPersonalizadosAgora) {
         EventosCatalogo.notificar('config_bigchef');
       }
@@ -327,6 +387,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
                   ..addListener(_aoTrocarCategoria);
           }
         });
+        unawaited(_carregarPreviasLocais());
       }
     } catch (erro, stack) {
       log('Falha ao carregar o cardapio', error: erro, stackTrace: stack);
@@ -624,6 +685,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
                               provedorInicial: categoria.id == '0'
                                   ? _produtosIniciais
                                   : null,
+                              produtosDisponiveis: _previaCategoria(categoria),
                               onProdutosAtualizados:
                                   provedor.atualizarSaboresDoCatalogo,
                               category: categoria.id,

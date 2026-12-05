@@ -157,6 +157,58 @@ void main() {
     expect(adapter.consultas, 2);
   });
 
+  test('prepara abas pelo SQLite e pelo catalogo sem consultar o servidor',
+      () async {
+    await guardar('produtos/listar_por_categoria.php', {
+      'categoria': '62',
+      'empresa': '32',
+      'id_usuario': '1',
+      'pagina': '1',
+    }, [
+      almoco,
+    ]);
+    await banco.gravar(
+        'catalogo:teste-cardapio',
+        jsonEncode({
+          'produtos': [
+            {...almoco, 'id': 999, 'categoria': 63},
+            {...almoco, 'id': '1000', 'categoria': '63'},
+          ],
+          'categoriasEspeciais': {
+            '64': ['999']
+          },
+        }));
+    adapter.offline = true;
+
+    final paginas =
+        await produtos.lerPrimeirasPaginasEmCache(['62', '63', '64', '65']);
+    expect(paginas['62']!.single.id, '436');
+    expect(paginas['63']!.map((p) => p.id), ['999', '1000']);
+    expect(paginas['64']!.single.id, '999');
+    expect(paginas, isNot(contains('65')));
+    expect(adapter.consultas, 0);
+
+    api.cache!.servidorDisponivel = false;
+    final offline = await produtos.listarPorCategoria('64', 1);
+    expect(offline.single.id, '999');
+  });
+
+  test('servidor local pode preencher uma primeira pagina salva vazia',
+      () async {
+    await guardar('produtos/listar_por_categoria.php', {
+      'categoria': '62',
+      'empresa': '32',
+      'id_usuario': '1',
+      'pagina': '1',
+    }, []);
+    adapter.resposta = [almoco];
+
+    final lista =
+        await produtos.listarPorCategoria('62', 1, cachePrimeiro: true);
+    expect(lista.single.id, '436');
+    expect(adapter.consultas, 1);
+  });
+
   for (final rota in [
     'categorias/listar.php',
     'tela_nfe_saida/listar_bancos.php',

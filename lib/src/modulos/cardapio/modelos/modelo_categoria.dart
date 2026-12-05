@@ -23,12 +23,14 @@ class ModeloCategoria {
   String nomeCategoria;
   String quantidadeProdutos;
   List<ModeloTamanhosPizza>? tamanhosPizza;
+  final Set<String>? produtosPromocao;
 
   ModeloCategoria({
     required this.id,
     required this.nomeCategoria,
     required this.quantidadeProdutos,
     this.tamanhosPizza,
+    this.produtosPromocao,
   });
 
   Map<String, dynamic> toMap() {
@@ -37,6 +39,8 @@ class ModeloCategoria {
       'nomeCategoria': nomeCategoria,
       'quantidadeProdutos': quantidadeProdutos,
       'tamanhosPizza': tamanhosPizza?.map((x) => x.toMap()).toList(),
+      if (produtosPromocao != null)
+        'produtosPromocao': produtosPromocao!.toList(),
     };
   }
 
@@ -46,6 +50,10 @@ class ModeloCategoria {
       nomeCategoria: map['nomeCategoria']?.toString() ?? '',
       quantidadeProdutos: map['quantidadeProdutos']?.toString() ?? '0',
       tamanhosPizza: _tamanhosPizza(map['tamanhosPizza']),
+      produtosPromocao: switch (map['produtosPromocao']) {
+        List ids => ids.map((id) => id.toString()).toSet(),
+        _ => null,
+      },
     );
   }
 

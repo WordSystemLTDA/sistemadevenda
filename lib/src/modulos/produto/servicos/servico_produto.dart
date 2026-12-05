@@ -47,44 +47,64 @@ class ServicoProduto {
       String categoria, int pagina,
       {bool cachePrimeiro = false}) async {
     await _configurarCache();
-    var empresa = usuarioProvedor.usuario!.empresa;
-    var idusuario = usuarioProvedor.usuario!.id;
-    final filtroPersonalizados = usuarioProvedor
-        .configbigchef?.mostrarApenasProdutosAtivoVendaHabilitado;
-
-    final parametroPersonalizados = filtroPersonalizados == true
-        ? '&mostrar_apenas_produtos_ativo_venda=Sim'
-        : '';
-    final response = await dio.cliente.get(
-        'produtos/listar_por_categoria.php?categoria=$categoria&empresa=$empresa&id_usuario=$idusuario&pagina=$pagina$parametroPersonalizados',
+    final parametros = _parametrosCategoria(categoria, pagina);
+    final response = await dio.cliente.get('produtos/listar_por_categoria.php',
+        queryParameters: parametros,
         options: Options(extra: {
           if (cachePrimeiro) 'cachePrimeiro': true,
         }));
-    // print(response.realUri);
+    if (response.statusCode != 200 || response.data.isEmpty == true) return [];
+    final produtos = _lerProdutos(response.data as List, parametros);
+    _anteciparMontagensDoCatalogo(produtos);
+    return produtos;
+  }
 
-    if (response.statusCode == 200) {
-      if (response.data.isNotEmpty) {
-        var produtos =
-            List<Modelowordprodutos>.from(response.data.map((elemento) {
-          return Modelowordprodutos.fromMap(elemento);
-        }));
-        if (filtroPersonalizados == true) {
-          produtos = produtos
-              .where((produto) =>
-                  produto.ativarProdutoPersonalizadoNoCardapio
-                      .trim()
-                      .toLowerCase() ==
-                  'sim')
-              .toList(growable: false);
-        }
-        _anteciparMontagensDoCatalogo(produtos);
-        return produtos;
-      } else {
-        return [];
-      }
-    } else {
-      return [];
+  Future<Map<String, List<Modelowordprodutos>>> lerPrimeirasPaginasEmCache(
+      Iterable<String> categorias) async {
+    final cache = dio.cache;
+    if (cache == null || cache.escopo.isEmpty) return {};
+    final servidor = await dio.obterServidor();
+    final consultas = {
+      for (final categoria in categorias)
+        categoria: RequestOptions(
+          path: 'produtos/listar_por_categoria.php',
+          baseUrl: servidor,
+          queryParameters: _parametrosCategoria(categoria, 1),
+        ),
+    };
+    final paginas = await cache.lerPrimeirasPaginasDoCardapio(consultas);
+    return {
+      for (final entrada in paginas.entries)
+        entrada.key: _lerProdutos(
+            entrada.value, consultas[entrada.key]!.queryParameters),
+    };
+  }
+
+  Map<String, dynamic> _parametrosCategoria(String categoria, int pagina) => {
+        'categoria': categoria,
+        'empresa': usuarioProvedor.usuario!.empresa ?? 'null',
+        'id_usuario': usuarioProvedor.usuario!.id ?? 'null',
+        'pagina': pagina,
+        if (usuarioProvedor
+                .configbigchef?.mostrarApenasProdutosAtivoVendaHabilitado ==
+            true)
+          'mostrar_apenas_produtos_ativo_venda': 'Sim',
+      };
+
+  List<Modelowordprodutos> _lerProdutos(
+      List dados, Map<String, dynamic> parametros) {
+    final produtos =
+        dados.cast<Map<String, dynamic>>().map(Modelowordprodutos.fromMap);
+    if (parametros['mostrar_apenas_produtos_ativo_venda'] == 'Sim') {
+      return produtos
+          .where((produto) =>
+              produto.ativarProdutoPersonalizadoNoCardapio
+                  .trim()
+                  .toLowerCase() ==
+              'sim')
+          .toList();
     }
+    return produtos.toList();
   }
 
   Future<List<Modelowordprodutos>> listarPorNome(
