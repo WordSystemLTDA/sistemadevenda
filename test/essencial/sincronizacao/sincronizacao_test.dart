@@ -20,6 +20,7 @@ import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 import 'package:app/src/essencial/sincronizacao/pendencias_sincronizacao.dart';
+import 'package:app/src/essencial/utils/impressao.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
@@ -27,10 +28,12 @@ import 'package:app/src/modulos/cardapio/servicos/armazenamento_carrinhos.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_modular/flutter_modular.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../utils/impressao_preparo_test.dart' show produto;
+import '../utils/impressao_preparo_test.dart'
+    show ModuloImpressaoTeste, produto;
 
 class SocketOfflineTeste extends Server {
   @override
@@ -2259,6 +2262,61 @@ void main() {
     await socket.filaImpressao.confirmar('impressao-104');
     expect(sync.impressoesPendentes, 0);
     expect(socket.impressoesParaConferencia, isEmpty);
+  });
+
+  test('combo offline sincroniza preparo com a comanda uma única vez',
+      () async {
+    Modular.init(ModuloImpressaoTeste(socket, usuario: usuario));
+    addTearDown(Modular.destroy);
+    final combo = produto(id: '79', nome: 'Combo Econômico')
+      ..habilTipo = 'Combo'
+      ..opcoesPacotesListaFinal = [
+        ModeloOpcoesPacotes(
+          id: 2,
+          titulo: 'Produtos no combo',
+          fluxoCombo: true,
+          obrigatorio: false,
+          dados: null,
+          produtos: [
+            produto(id: '6', nome: 'Dog Alcatra', computador: 'Cozinha'),
+            produto(id: '8', nome: 'Suco', computador: 'Bar'),
+          ],
+        ),
+      ];
+    final impressoes = Impressao.prepararComprovanteDePedido(
+        produtos: [combo], tipoTela: TipoCardapio.comanda, comanda: '4');
+    expect(impressoes, hasLength(2));
+    await ArmazenamentoCarrinhos.instancia
+        .alterar(contexto, (itens) => itens.add(combo));
+    await sync.guardarPedido(
+        contexto: contexto,
+        itens: [combo],
+        idMesa: '0',
+        idComanda: contexto.idRecurso,
+        idCliente: '0',
+        impressoes: impressoes);
+    await sync.enviarPendentes();
+
+    final salvo = (await banco.operacoes(sync.escopo)).single;
+    expect(jsonDecode(salvo['impressoes'] as String), impressoes);
+    expect(socket.filaImpressao.itens, isEmpty);
+    expect(aplicados, isEmpty);
+
+    conectado = true;
+    impressaoPersistidaApi = true;
+    await sync.tentarNovamente();
+    final enviado =
+        tentativas.lastWhere((envio) => envio['acao'] == 'produtos');
+    final itemVenda = enviado['dados']['produtos'].single;
+    expect(itemVenda['opcoesPacotesListaFinal'].single['titulo'],
+        'Produtos no combo');
+    final preparos = (enviado['impressoes'] as List).cast<String>();
+    expect(preparos, impressoes);
+    expect(aplicados, {salvo['id']});
+    expect(await banco.operacoes(sync.escopo), isEmpty);
+    expect(socket.filaImpressao.itens, isEmpty);
+    expect(socket.mensagens.where((m) => m['tipo'] == 'PreparoPendente'),
+        hasLength(1));
   });
 
   test('preparo assumido pela API nao cria segunda via na fila local',

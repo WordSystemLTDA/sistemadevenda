@@ -38,18 +38,35 @@ class DadosImpressaoPreparo {
           ? 'opcoesPacotes'
           : 'opcoesPacotesListaFinal';
       final opcoes = dados[campoOpcoes] as List<Map<String, dynamic>>? ?? [];
-      if (opcoes.isEmpty ||
-          !opcoes.every((opcao) => opcao['titulo'] == 'Combos')) {
+      final ehCombo = item.ehComboVenda;
+      final gruposCombo = opcoes.every((opcao) => opcao['titulo'] == 'Combos')
+          ? opcoes
+          : opcoes
+              .where((opcao) =>
+                  opcao['id'] == 2 &&
+                  (opcao['fluxoCombo'] == true ||
+                      (ehCombo && opcao['fluxoKit'] != true)))
+              .toList();
+      if (gruposCombo.isEmpty || gruposCombo.length < opcoes.length) {
         final computador = computadorDe(dados);
         if (computador != null) {
-          pedidosPorComputador.putIfAbsent(computador, () => []).add(dados);
+          // As opções do produto pai continuam no seu destino cadastrado.
+          final dadosPai = gruposCombo.isEmpty
+              ? dados
+              : {
+                  ...dados,
+                  campoOpcoes: opcoes
+                      .where((opcao) => !gruposCombo.contains(opcao))
+                      .toList(),
+                };
+          pedidosPorComputador.putIfAbsent(computador, () => []).add(dadosPai);
         }
-        continue;
       }
+      if (gruposCombo.isEmpty) continue;
 
       // O destino recebe a quantidade do combo e a sua parte da composição.
       final opcoesPorComputador = <String, List<Map<String, dynamic>>>{};
-      for (final opcao in opcoes) {
+      for (final opcao in gruposCombo) {
         final componentesPorComputador = <String, List<Map<String, dynamic>>>{};
         final componentes =
             opcao['produtos'] as List<Map<String, dynamic>>? ?? [];
@@ -62,9 +79,13 @@ class DadosImpressaoPreparo {
           }
         }
         for (final destino in componentesPorComputador.entries) {
-          opcoesPorComputador
-              .putIfAbsent(destino.key, () => [])
-              .add({...opcao, 'produtos': destino.value});
+          // "Combos" identifica a composição no contrato da central,
+          // inclusive nas instalações que recebem pedidos de apps antigos.
+          opcoesPorComputador.putIfAbsent(destino.key, () => []).add({
+            ...opcao,
+            'titulo': 'Combos',
+            'produtos': destino.value,
+          });
         }
       }
 

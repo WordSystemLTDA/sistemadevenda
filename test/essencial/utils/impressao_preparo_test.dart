@@ -118,15 +118,18 @@ class ServidorTeste extends Fake implements Server {
 }
 
 class ModuloImpressaoTeste extends Module {
-  ModuloImpressaoTeste(this.servidor);
+  ModuloImpressaoTeste(this.servidor, {this.usuario});
 
-  final ServidorTeste servidor;
+  final Server servidor;
+  final UsuarioProvedor? usuario;
 
   @override
   void binds(Injector i) {
     i.addInstance<Server>(servidor);
-    i.addInstance<UsuarioProvedor>(UsuarioProvedor()
-      ..setUsuario(UsuarioModelo(id: '1', empresa: '31', nome: 'Vendedor')));
+    i.addInstance<UsuarioProvedor>(usuario ??
+        (UsuarioProvedor()
+          ..setUsuario(
+              UsuarioModelo(id: '1', empresa: '31', nome: 'Vendedor'))));
   }
 }
 
@@ -752,6 +755,111 @@ void main() {
     });
 
     tearDown(Modular.destroy);
+
+    for (final (titulo, id, fluxoCombo, tipo) in [
+      ('Produtos no combo', 2, true, 'Pacote'),
+      ('Produtos no combo', 2, false, 'Combo'),
+      ('Combos', 3, false, ''),
+    ]) {
+      test('envia componentes de $titulo ($id, $fluxoCombo, $tipo)', () {
+        final dog = produto(
+            id: '6',
+            nome: 'Dog Alcatra',
+            imprimirCodigo: 'Não',
+            computador: 'Cozinha')
+          ..opcoesPacotesListaFinal = [
+            ModeloOpcoesPacotes(
+              id: 5,
+              titulo: 'Acompanhamentos',
+              obrigatorio: false,
+              dados: [ModeloDadosOpcoesPacotes(id: '1', nome: 'Salsicha')],
+            ),
+          ];
+        final batata = produto(
+            id: '7',
+            nome: 'Batata Frita',
+            imprimirCodigo: 'Não',
+            computador: 'Cozinha');
+        final suco = produto(
+            id: '8', nome: 'Suco', imprimirCodigo: 'Não', computador: 'Bar')
+          ..quantidade = 2;
+        final semImpressora = produto(id: '9', nome: 'Sachê')
+          ..destinoDeImpressao = ModeloDestinoImpressao(
+            nome: 'Balcão',
+            nomeDaImpressora: 'Sem Impressora',
+            tamanhoDoPapel: '',
+            nomedopc: 'Balcão',
+          );
+        final combo = produto(id: '79', nome: 'Combo Econômico')
+          ..habilTipo = tipo
+          ..quantidade = 3
+          ..opcoesPacotesListaFinal = [
+            ModeloOpcoesPacotes(
+              id: id,
+              titulo: titulo,
+              obrigatorio: false,
+              dados: null,
+              fluxoCombo: fluxoCombo,
+              produtos: [dog, batata, suco, semImpressora],
+            ),
+          ];
+        final dadosVenda = combo.toJson();
+
+        final mensagens = Impressao.prepararComprovanteDePedido(
+          produtos: [Modelowordprodutos.fromMap(combo.toMap())],
+          tipoTela: TipoCardapio.comanda,
+          comanda: '1',
+        ).map((mensagem) => jsonDecode(mensagem) as Map).toList();
+
+        expect(mensagens.map((m) => m['nomedopc']), ['Cozinha', 'Bar']);
+        expect(mensagens.map((m) => m['idRequisicao']).toSet(), hasLength(2));
+        final itens = mensagens.map((m) => m['produtos'].single as Map);
+        expect(itens.map((item) => item['quantidade']), [3, 3]);
+        final grupos =
+            itens.map((item) => item['opcoesPacotesListaFinal'].single as Map);
+        expect(grupos.map((g) => g['titulo']), ['Combos', 'Combos']);
+        final cozinha = grupos.first['produtos'] as List;
+        expect(cozinha.map((p) => p['nome']), ['Dog Alcatra', 'Batata Frita']);
+        expect(
+            cozinha.first['opcoesPacotesListaFinal'].single['dados']
+                .single['nome'],
+            'Salsicha');
+        final bebida = grupos.last['produtos'].single;
+        expect(bebida['nome'], 'Suco');
+        expect(bebida['quantidade'], 2);
+        expect(combo.toJson(), dadosVenda);
+      });
+    }
+
+    test('opções próprias do combo seguem para o destino do produto pai', () {
+      final combo = produto(nome: 'Combo', computador: 'Caixa')
+        ..opcoesPacotesListaFinal = [
+          ModeloOpcoesPacotes(
+            id: 2,
+            titulo: 'Produtos no combo',
+            obrigatorio: false,
+            dados: null,
+            fluxoCombo: true,
+            produtos: [produto(id: '6', computador: 'Cozinha')],
+          ),
+          ModeloOpcoesPacotes(
+            id: 7,
+            titulo: 'Adicionais',
+            obrigatorio: false,
+            dados: [ModeloDadosOpcoesPacotes(id: '2', nome: 'Molho extra')],
+          ),
+        ];
+
+      final mensagens = DadosImpressaoPreparo.porComputador([combo]);
+      expect(mensagens.keys, unorderedEquals(['Caixa', 'Cozinha']));
+      final caixa =
+          mensagens['Caixa']!.single['opcoesPacotesListaFinal'].single;
+      expect(caixa['dados'].single['nome'], 'Molho extra');
+      final cozinha =
+          mensagens['Cozinha']!.single['opcoesPacotesListaFinal'].single;
+      expect(cozinha['titulo'], 'Combos');
+      expect(cozinha['produtos'].single['id'], '6');
+    });
 
     test('envia escolhas e retiradas para o computador aplicar o modo da empresa', () {
       Modular.get<UsuarioProvedor>().setConfigBigChef(
