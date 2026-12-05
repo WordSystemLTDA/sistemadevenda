@@ -14,6 +14,7 @@ import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -206,11 +207,17 @@ void main() {
       aoPersonalizarNovoCombo: () async => novasPersonalizacoes++,
     );
 
-    Future<void> escolher(String acao) async {
+    Future<void> escolher([String? acao]) async {
       await tester.tap(find.byTooltip('Aumentar quantidade'));
       await tester.pumpAndSettle();
       expect(find.text('Combo igual ou diferente?'), findsOneWidget);
-      await tester.tap(find.text(acao));
+      if (acao == null) {
+        expect(tester.getCenter(find.text('Diferente')).dx,
+            lessThan(tester.getCenter(find.text('Igual')).dx));
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      } else {
+        await tester.tap(find.text(acao));
+      }
       await tester.pumpAndSettle();
     }
 
@@ -220,7 +227,7 @@ void main() {
     await escolher('Diferente');
     expect(item.quantidade, 1);
     expect(novasPersonalizacoes, 1);
-    await escolher('Igual');
+    await escolher();
     expect(item.quantidade, 2);
     expect(item.opcoesPacotesListaFinal, same(escolhas));
     expect(novasPersonalizacoes, 1);

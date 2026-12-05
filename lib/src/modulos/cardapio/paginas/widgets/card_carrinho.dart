@@ -9,6 +9,7 @@ import 'package:app/src/modulos/cardapio/modelos/observacao_produto.dart';
 import 'package:app/src/modulos/cardapio/modelos/valores_pizza.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_pedido_kit.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/modal_editar_observacao.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/modal_novo_combo.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/conferencia_produto_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/titulo_opcoes_carrinho.dart';
@@ -129,7 +130,8 @@ class _CardCarrinhoState extends State<CardCarrinho>
     _escolhendoQuantidade = true;
     try {
       if (aumentar && item.ehComboVenda && personalizar != null) {
-        final igual = await _perguntarNovoCombo();
+        final igual =
+            await perguntarSeNovoComboIgual(context, nomeExibicaoProduto(item));
         if (!mounted || !identical(widget.item, item) || igual == null) return;
         if (!igual) {
           await personalizar();
@@ -165,30 +167,6 @@ class _CardCarrinhoState extends State<CardCarrinho>
       }
     }
   }
-
-  Future<bool?> _perguntarNovoCombo() => showDialog<bool>(
-        context: context,
-        builder: (dialogo) => AlertDialog(
-          scrollable: true,
-          title: const Text('Combo igual ou diferente?'),
-          content: Text('${nomeExibicaoProduto(widget.item)}\n\n'
-              'Repita as mesmas escolhas ou personalize um novo combo.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogo),
-              child: const Text('Cancelar'),
-            ),
-            OutlinedButton(
-              onPressed: () => Navigator.pop(dialogo, false),
-              child: const Text('Diferente'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogo, true),
-              child: const Text('Igual'),
-            ),
-          ],
-        ),
-      );
 
   Future<void> _confirmarExclusaoItem() async {
     if (widget.somenteLeitura || _processandoAcao) return;
