@@ -106,9 +106,7 @@ abstract final class ComposicaoVenda {
   static String? erroEtapa(
       ModeloOpcoesPacotes definicao, ModeloOpcoesPacotes? selecao) {
     final dados = selecao?.dados ?? [];
-    if ((definicao.obrigatorio || const {4, 9, 11}.contains(definicao.id)) &&
-        dados.isEmpty &&
-        definicao.tipo != 8) {
+    if (escolhaObrigatoria(definicao) && dados.isEmpty) {
       return 'Confira a seleção em “${definicao.tituloNaVenda}”.';
     }
     if (definicao.ehCategoriaOpcoes &&
@@ -118,6 +116,10 @@ abstract final class ComposicaoVenda {
     }
     return null;
   }
+
+  static bool escolhaObrigatoria(ModeloOpcoesPacotes grupo) =>
+      (grupo.obrigatorio || const {4, 9, 11}.contains(grupo.id)) &&
+      grupo.tipo != 8;
 
   static double numero(String? texto) => double.tryParse(texto ?? '') ?? 0;
 

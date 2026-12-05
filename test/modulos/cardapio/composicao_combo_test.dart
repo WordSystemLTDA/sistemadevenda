@@ -110,9 +110,11 @@ void main() {
                   ],
                 },
                 {
-                  'id': id == 3 ? 11 : 7,
+                  'id': id == 3 ? 11 : (id == 2 ? 5 : 7),
                   'tipo': id == 3 ? 1 : 2,
-                  'titulo': id == 3 ? 'Sabor do suco' : 'Adicionais',
+                  'titulo': id == 3
+                      ? 'Sabor do suco'
+                      : (id == 2 ? 'Guarnições' : 'Adicionais'),
                   'obrigatorio': id == 3,
                   'dados': [
                     {
@@ -200,22 +202,40 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      void conferirEtapa(
+          String progresso, String produto, String titulo, String informacao) {
+        final nome = find.text(produto);
+        final etapa = find.text(titulo);
+        expect(find.text(progresso), findsOneWidget);
+        expect(nome, findsOneWidget);
+        expect(etapa, findsOneWidget);
+        expect(find.text(informacao), findsOneWidget);
+        expect(
+            tester.getTopLeft(nome).dy, lessThan(tester.getTopLeft(etapa).dy));
+        expect(tester.widget<Text>(nome).style!.fontSize!,
+            greaterThan(tester.widget<Text>(etapa).style!.fontSize!));
+      }
+
       await voltar();
       await avancar();
-      expect(find.text('Item 1 de 3 · Dog Alcatra'), findsOneWidget);
+      conferirEtapa('Item 1 de 3', 'Dog Alcatra', 'Adicionais',
+          'Etapa 1 de 1 · Opcional');
+      await capturarTela(tester, 'combo_adicionais_${largura.toInt()}');
       await avancar();
-      expect(find.text('Item 2 de 3 · Batata Frita'), findsOneWidget);
+      conferirEtapa('Item 2 de 3', 'Batata Frita', 'Guarnições',
+          'Acompanhamentos · Etapa 1 de 1 · Opcional');
       await voltar();
-      expect(find.text('Item 1 de 3 · Dog Alcatra'), findsOneWidget);
+      expect(find.text('Dog Alcatra'), findsOneWidget);
       await avancar();
       await avancar();
-      expect(find.text('Item 3 de 3 · Suco'), findsOneWidget);
-      expect(find.text('Sabor do suco'), findsOneWidget);
+      conferirEtapa(
+          'Item 3 de 3', 'Suco', 'Sabor do suco', 'Etapa 1 de 2 · Obrigatória');
       await tester.ensureVisible(find.text('Uva'));
       await tester.tap(find.text('Uva'));
       await tester.pumpAndSettle();
       await avancar();
-      expect(find.text('Como preparar?'), findsOneWidget);
+      conferirEtapa('Item 3 de 3', 'Suco', 'Como preparar?',
+          'Opções · Etapa 2 de 2 · Obrigatória');
       await avancar();
       expect(find.text('Produtos no combo'), findsOneWidget);
       expect(noDog('Conferido'), findsOneWidget);

@@ -247,19 +247,22 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
             padding: const EdgeInsets.all(12),
             children: [
               if (etapa != null) ...[
-                if (componente != null)
-                  Text(
-                      'Item ${componente + 1} de ${itens.length} · ${itens[componente].nome}',
-                      style: tema.textTheme.bodyMedium),
-                const SizedBox(height: 6),
-                Text(etapa.tituloNaVenda, style: tema.textTheme.titleLarge),
-                Text('Etapa ${indice + 1} de ${etapas.length}',
-                    style: tema.textTheme.bodySmall),
-                if (componente != null)
+                if (componente != null) ...[
+                  _CabecalhoEtapaComposicao(
+                    produto: itens[componente].nome,
+                    progressoItem: 'Item ${componente + 1} de ${itens.length}',
+                    progressoEtapa: 'Etapa ${indice + 1} de ${etapas.length}',
+                    etapa: etapa,
+                  ),
                   ItensFixosComposicao(
                     escolhas: escolhas[componente],
                     tipo: tipo,
                   ),
+                ] else ...[
+                  Text(etapa.tituloNaVenda, style: tema.textTheme.titleLarge),
+                  Text('Etapa ${indice + 1} de ${etapas.length}',
+                      style: tema.textTheme.bodySmall),
+                ],
                 if (etapa.descricaoEtapa case final descricao?)
                   Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -463,6 +466,104 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
             destinoTipo: destino.tipo,
             quantidadeTroca: 1));
       },
+    );
+  }
+}
+
+class _CabecalhoEtapaComposicao extends StatelessWidget {
+  const _CabecalhoEtapaComposicao({
+    required this.produto,
+    required this.progressoItem,
+    required this.progressoEtapa,
+    required this.etapa,
+  });
+
+  final String produto;
+  final String progressoItem;
+  final String progressoEtapa;
+  final ModeloOpcoesPacotes etapa;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final tipo = switch (etapa.id) {
+      1 => 'Cortesia',
+      4 || 9 => 'Tamanho',
+      5 => 'Acompanhamentos',
+      6 => 'Bordas',
+      7 => 'Adicionais',
+      8 => 'Itens para retirar',
+      11 => 'Sabor',
+      12 => 'Ingredientes',
+      _ => 'Opções',
+    };
+    final tituloConfigurado = etapa.tituloNaVenda.trim();
+    final titulo = tituloConfigurado.isEmpty ? tipo : tituloConfigurado;
+    final mostrarTipo = !titulo.toLowerCase().contains(tipo.toLowerCase());
+    final exigencia =
+        ComposicaoVenda.escolhaObrigatoria(etapa) ? 'Obrigatória' : 'Opcional';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: cores.primaryContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(
+                  progressoItem,
+                  style: tema.textTheme.labelLarge?.copyWith(
+                    color: cores.onPrimaryContainer,
+                  ),
+                ),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    produto,
+                    style: tema.textTheme.headlineSmall?.copyWith(
+                      color: cores.onPrimaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Semantics(
+          header: true,
+          child: Text(
+            titulo,
+            style: tema.textTheme.titleLarge?.copyWith(
+              color: cores.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text.rich(
+          TextSpan(children: [
+            if (mostrarTipo)
+              TextSpan(
+                text: '$tipo · ',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            TextSpan(text: '$progressoEtapa · $exigencia'),
+          ]),
+          style: tema.textTheme.bodyMedium?.copyWith(
+            color: cores.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }
