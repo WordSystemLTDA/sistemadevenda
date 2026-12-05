@@ -68,7 +68,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
   bool carregando = false;
   bool _confirmandoFechamento = false;
   bool _fechandoConta = false;
-  bool _reimprimindoPreparo = false;
+  bool _reimprimindoComprovante = false;
   bool _preparandoFinalizacao = false;
   String? erroConsulta;
   bool _recuperandoDadosLocais = false;
@@ -114,7 +114,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
   }
 
   void _aoReceberEventoSocket() {
-    if (!mounted || carregando || _reimprimindoPreparo || _fechandoConta) {
+    if (!mounted || carregando || _reimprimindoComprovante || _fechandoConta) {
       return;
     }
     listarComandasPedidos();
@@ -472,38 +472,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
             'Não foi possível carregar os itens da conta para impressão. Tente novamente.');
         return;
       }
-      final abertura = DateTime.tryParse(atendimento.dataAbertura ?? '');
-      final permanencia = abertura == null
-          ? ''
-          : ConfigSistema.formatarHora(DateTime.now().difference(abertura));
-      final mensagens = Impressao.prepararComprovanteDeConsumo(
-        tipoTela: widget.tipo,
-        agruparPorDestino: false,
-        produtos: produtos,
-        nomelancamento: atendimento.nomelancamento ?? const [],
-        somaValorHistorico: atendimento.somaValorHistorico ?? '0',
-        celularEmpresa: atendimento.celularEmpresa ?? '',
-        cnpjEmpresa: atendimento.cnpjEmpresa ?? '',
-        enderecoEmpresa: atendimento.enderecoEmpresa ?? '',
-        nomeEmpresa: atendimento.nomeEmpresa ?? '',
-        numeroPedido: atendimento.numeroPedido ?? '',
-        total: atendimento.valorTotal ?? '0',
-        local: widget.tipo == TipoCardapio.mesa
-            ? (atendimento.nomeMesa ?? atendimento.nome ?? '')
-            : (atendimento.nome ?? ''),
-        permanencia: permanencia,
-        valorentrega: atendimento.valorentrega ?? '0',
-        valortaxadeservico: atendimento.valorTaxaServico ?? '0',
-        valordesconto: atendimento.valorDesconto ?? '0',
-        valoracrescimo: atendimento.valorAcrescimo ?? '0',
-        tipodeentrega: atendimento.tipodeentrega ?? '',
-        observacaoDoPedido: atendimento.observacaoDoPedido ?? '',
-        comanda: atendimento.nome ?? '',
-        nomeCliente: nomeClienteAtendimento(
-          atendimento.nomeCliente,
-          atendimento.observacaoDoPedido,
-        ),
-      );
+      final mensagens = _prepararComprovanteDeConsumo(atendimento);
       final resultado = await servicoCardapio.fecharAbrirComanda(
           idComandaPedido, 'Fechamento');
       if (!resultado.sucesso) {
@@ -610,8 +579,88 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
     );
   }
 
+  List<String> _prepararComprovanteDeConsumo(
+      Modeloworddadoscardapio atendimento) {
+    final abertura = DateTime.tryParse(atendimento.dataAbertura ?? '');
+    final permanencia = abertura == null
+        ? ''
+        : ConfigSistema.formatarHora(DateTime.now().difference(abertura));
+    return Impressao.prepararComprovanteDeConsumo(
+      tipoTela: widget.tipo,
+      agruparPorDestino: false,
+      produtos: atendimento.produtos ?? const [],
+      nomelancamento: atendimento.nomelancamento ?? const [],
+      somaValorHistorico: atendimento.somaValorHistorico ?? '0',
+      celularEmpresa: atendimento.celularEmpresa ?? '',
+      cnpjEmpresa: atendimento.cnpjEmpresa ?? '',
+      enderecoEmpresa: atendimento.enderecoEmpresa ?? '',
+      nomeEmpresa: atendimento.nomeEmpresa ?? '',
+      numeroPedido: atendimento.numeroPedido ?? '',
+      total: atendimento.valorTotal ?? '0',
+      local: widget.tipo == TipoCardapio.mesa
+          ? (atendimento.nomeMesa ?? atendimento.nome ?? '')
+          : (atendimento.nome ?? ''),
+      permanencia: permanencia,
+      valorentrega: atendimento.valorentrega ?? '0',
+      valortaxadeservico: atendimento.valorTaxaServico ?? '0',
+      valordesconto: atendimento.valorDesconto ?? '0',
+      valoracrescimo: atendimento.valorAcrescimo ?? '0',
+      tipodeentrega: atendimento.tipodeentrega ?? '',
+      observacaoDoPedido: atendimento.observacaoDoPedido ?? '',
+      comanda: atendimento.nome ?? '',
+      nomeCliente: nomeClienteAtendimento(
+        atendimento.nomeCliente,
+        atendimento.observacaoDoPedido,
+      ),
+    );
+  }
+
+  Future<void> _imprimirComprovanteConsumacao() async {
+    if (_reimprimindoComprovante ||
+        carregando ||
+        _confirmandoFechamento ||
+        _fechandoConta ||
+        _preparandoFinalizacao) {
+      return;
+    }
+    setState(() => _reimprimindoComprovante = true);
+    final id = idComandaPedido;
+    try {
+      final atendimento = await servicoCardapio.listarPorId(
+        id,
+        widget.tipo,
+        'Sim',
+        codigoQrcode: widget.codigoQrcode,
+        semCache: true,
+        sincronizarCarrinho: false,
+      );
+      if (!mounted) return;
+      if (atendimento.id != id ||
+          !['Andamento', 'Fechamento'].contains(atendimento.status)) {
+        _mostrarResultadoReimpressao(
+            'Esta conta não está mais aberta. Atualize a tela.');
+        return;
+      }
+      final mensagens = _prepararComprovanteDeConsumo(atendimento);
+      if (mensagens.isEmpty) {
+        _mostrarResultadoReimpressao(
+            'Não há itens para imprimir neste atendimento.');
+        return;
+      }
+      await _server.enviarImpressoes(mensagens);
+      _mostrarResultadoReimpressao(
+          'Impressão do comprovante de consumação solicitada.',
+          sucesso: true);
+    } catch (_) {
+      _mostrarResultadoReimpressao(
+          'Não foi possível solicitar a impressão do comprovante de consumação.');
+    } finally {
+      if (mounted) setState(() => _reimprimindoComprovante = false);
+    }
+  }
+
   Future<void> _reimprimirComprovantePreparo() async {
-    if (_reimprimindoPreparo || carregando) return;
+    if (_reimprimindoComprovante || carregando) return;
 
     final nomeTipo = widget.tipo.nome.toLowerCase();
     final ok = await _confirmar(
@@ -622,9 +671,9 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
       iconeAcao: Icons.print_outlined,
       labelAcao: 'Reimprimir',
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted || _reimprimindoComprovante) return;
 
-    setState(() => _reimprimindoPreparo = true);
+    setState(() => _reimprimindoComprovante = true);
     var mensagem = 'Não foi possível reimprimir o comprovante de preparo.';
     var sucesso = false;
     try {
@@ -669,9 +718,13 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
     } catch (_) {
       mensagem = 'Não foi possível reimprimir o comprovante de preparo.';
     } finally {
-      if (mounted) setState(() => _reimprimindoPreparo = false);
+      if (mounted) setState(() => _reimprimindoComprovante = false);
     }
 
+    _mostrarResultadoReimpressao(mensagem, sucesso: sucesso);
+  }
+
+  void _mostrarResultadoReimpressao(String mensagem, {bool sucesso = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..removeCurrentSnackBar()
@@ -877,6 +930,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
                       ));
                 },
                 onReimprimirPreparo: _reimprimirComprovantePreparo,
+                onImprimirConsumacao: _imprimirComprovanteConsumacao,
                 onEditar: () {
                   if (emFechamento) {
                     _avisoFechamento();
@@ -914,7 +968,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
           ),
           if ((carregando && dados == null) ||
               _fechandoConta ||
-              _reimprimindoPreparo ||
+              _reimprimindoComprovante ||
               _preparandoFinalizacao)
             Positioned.fill(
               child: ColoredBox(
@@ -1000,6 +1054,7 @@ class _AcoesGrid extends StatelessWidget {
   final VoidCallback onItensRecorrentes;
   final VoidCallback onPedidos;
   final VoidCallback onReimprimirPreparo;
+  final VoidCallback onImprimirConsumacao;
   final VoidCallback onEditar;
 
   const _AcoesGrid(
@@ -1008,6 +1063,7 @@ class _AcoesGrid extends StatelessWidget {
       required this.onItensRecorrentes,
       required this.onPedidos,
       required this.onReimprimirPreparo,
+      required this.onImprimirConsumacao,
       required this.onEditar});
 
   @override
@@ -1036,6 +1092,11 @@ class _AcoesGrid extends StatelessWidget {
           Icons.print_outlined,
           'Reimprimir comprovante de preparo',
           onReimprimirPreparo
+        ),
+        (
+          Icons.receipt_outlined,
+          'Imprimir comprovante de consumação',
+          onImprimirConsumacao
         ),
         (Icons.edit_outlined, 'Editar ${tipo.nome}', onEditar),
       ]) ...[

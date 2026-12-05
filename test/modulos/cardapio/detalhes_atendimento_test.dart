@@ -53,6 +53,7 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
   final List<String> consultasItens = [];
   final List<bool> consultasCachePrimeiro = [];
   final List<bool> consultasSemCache = [];
+  final List<bool> consultasSincronizarCarrinho = [];
   @override
   Future<Modeloworddadoscardapio> listarPorId(
       String id, TipoCardapio tipo, String mostraritens,
@@ -64,6 +65,7 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
     consultasItens.add(mostraritens);
     consultasCachePrimeiro.add(cachePrimeiro);
     consultasSemCache.add(semCache);
+    consultasSincronizarCarrinho.add(sincronizarCarrinho);
     if (falharConexao) {
       throw DioException(
           requestOptions: RequestOptions(path: 'cardapio/listar_por_id.php'),
@@ -171,6 +173,7 @@ class MesasDetalhesTeste extends Fake implements ProvedorMesas {
 class ServidorDetalhesTeste extends Server {
   final List<String> mensagens = [];
   bool falharImpressao = false;
+  Completer<void>? impressaoPendente;
 
   @override
   bool write(String message) => true;
@@ -178,6 +181,8 @@ class ServidorDetalhesTeste extends Server {
   @override
   Future<void> enviarImpressoes(List<String> novasMensagens) async {
     if (falharImpressao) throw StateError('Falha ao salvar a impressao');
+    final pendente = impressaoPendente;
+    if (pendente != null) await pendente.future;
     mensagens.addAll(novasMensagens);
   }
 }
@@ -372,6 +377,75 @@ void main() {
   });
 
   for (final tipo in [TipoCardapio.comanda, TipoCardapio.mesa]) {
+    testWidgets(
+        '${tipo.name} imprime a consumacao completa sem alterar a conta',
+        (tester) async {
+      const titulo = 'Imprimir comprovante de consumação';
+      modulo.servico.permitirFechamento = true;
+      modulo.servico.produtosCompletos = [
+        produtoConsumoTeste('Acai', '32', 'cozinha'),
+        produtoConsumoTeste('Agua', '5', 'bar'),
+        produtoConsumoTeste('Sorvete', '48', null),
+      ];
+      await abrir(tester, tipo: tipo);
+      final acao = find.text(titulo);
+      await tester.scrollUntilVisible(acao, 120);
+      expect(
+          tester.getTopLeft(acao).dy,
+          greaterThan(tester
+              .getTopLeft(find.text('Reimprimir comprovante de preparo'))
+              .dy));
+      final botao =
+          tester.widget<ListTile>(find.widgetWithText(ListTile, titulo));
+      final pendente = Completer<void>();
+      modulo.servidor.impressaoPendente = pendente;
+      await tester.tap(acao);
+      botao.onTap!();
+      expect(modulo.servico.consultasItens, ['Não', 'Sim']);
+      modulo.servidor.impressaoPendente = null;
+      pendente.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Dialog), findsNothing);
+      expect(modulo.servico.fechamentos, 0);
+      expect(modulo.servico.statusAtendimento, 'Andamento');
+      expect(find.text('Em andamento'), findsOneWidget);
+      expect(modulo.servico.consultasItens, ['Não', 'Sim']);
+      expect(modulo.servico.consultasSemCache, [false, true]);
+      expect(modulo.servico.consultasSincronizarCarrinho.last, isFalse);
+      expect(modulo.servidor.mensagens, hasLength(1));
+      final reimpressao =
+          ImpressaoPendente(modulo.servidor.mensagens.single).dados;
+
+      await tester.scrollUntilVisible(find.text('Fechar conta'), 120);
+      await tester.tap(find.text('Fechar conta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Fechar'));
+      await tester.pumpAndSettle();
+      expect(modulo.servico.fechamentos, 1);
+      expect(modulo.servidor.mensagens, hasLength(2));
+      final fechamento =
+          ImpressaoPendente(modulo.servidor.mensagens.last).dados;
+      expect(reimpressao['idRequisicao'], isNot(fechamento['idRequisicao']));
+      expect(
+        Map.of(reimpressao)
+          ..remove('idRequisicao')
+          ..remove('permanencia'),
+        Map.of(fechamento)
+          ..remove('idRequisicao')
+          ..remove('permanencia'),
+      );
+
+      await tester.ensureVisible(acao);
+      await tester.tap(acao);
+      await tester.pumpAndSettle();
+      expect(modulo.servidor.mensagens, hasLength(3));
+      expect(modulo.servico.fechamentos, 1);
+      expect(find.text('Em fechamento'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets(
         '${tipo.name} fecha e envia consumo completo ao caixa sem pagamento',
         (tester) async {
@@ -581,6 +655,30 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('consumacao sem itens ou com falha na fila preserva a conta',
+      (tester) async {
+    modulo.servico.produtosCompletos = [];
+    await abrir(tester);
+    final acao = find.text('Imprimir comprovante de consumação');
+    await tester.scrollUntilVisible(acao, 120);
+    await tester.tap(acao);
+    await tester.pumpAndSettle();
+    expect(find.text('Não há itens para imprimir neste atendimento.'),
+        findsOneWidget);
+
+    modulo.servico.produtosCompletos = null;
+    modulo.servidor.falharImpressao = true;
+    await tester.tap(acao);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Não foi possível solicitar a impressão'),
+        findsOneWidget);
+    expect(modulo.servidor.mensagens, isEmpty);
+    expect(modulo.servico.fechamentos, 0);
+    expect(find.text('Em andamento'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('mostra Finalizar Conta somente para o tipo autorizado',
       (tester) async {
