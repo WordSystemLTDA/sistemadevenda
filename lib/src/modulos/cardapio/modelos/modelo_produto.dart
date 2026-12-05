@@ -103,6 +103,13 @@ class Modelowordprodutos {
   bool? novo;
   ModeloDestinoImpressao? destinoDeImpressao;
   String habilTipo;
+  bool get ehComboVenda {
+    final tipo = habilTipo.trim().toLowerCase();
+    return tipo == 'combo' ||
+        (tipo == 'pacote' &&
+            [...?opcoesPacotesListaFinal, ...?opcoesPacotes]
+                .any((grupo) => grupo.fluxoCombo));
+  }
   String? habilItensRetirada;
   String? ativoLoja;
   List<Modelowordtamanhosproduto>? tamanhosPizza;

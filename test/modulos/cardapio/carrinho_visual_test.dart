@@ -1,9 +1,13 @@
 import 'package:app/src/app_widget.dart' as app;
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
+import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/conferencia_produto_carrinho.dart';
+import 'package:app/src/modulos/produto/paginas/pagina_produto.dart';
+import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
+import 'package:app/src/modulos/produto/servicos/servico_produto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +18,70 @@ import 'finalizacao_carrinhos_test.dart' show ModuloFinalizacaoTeste;
 
 void main() {
   setUpAll(carregarFontesDeTeste);
+
+  testWidgets('combo diferente reabre o produto e adiciona outra linha',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final modulo = _ModuloComboTeste();
+    Modular.init(modulo);
+    app.usuarioProvedor = modulo.usuario;
+    addTearDown(() {
+      modulo.servidor.dispose();
+      Modular.destroy();
+    });
+    await modulo.selecionar('4');
+    await modulo.adicionar('Combo da casa', '1010');
+    final produto = modulo.carrinho.itensCarrinho.listaComandosPedidos.single;
+    final grupo = ModeloOpcoesPacotes(
+      id: 2,
+      titulo: 'Combos',
+      obrigatorio: false,
+      fluxoCombo: true,
+      dados: [],
+      produtos: [
+        Modelowordprodutos.fromMap({
+          'id': '15',
+          'nome': 'Batata frita',
+          'valorVenda': '10',
+          'quantidade': 1,
+        }),
+      ],
+    );
+    modulo.servicoCombo.catalogo = Modelowordprodutos.fromMap(produto.toMap())
+      ..habilTipo = 'Combo'
+      ..opcoesPacotes = [grupo];
+    produto
+      ..habilTipo = 'Combo'
+      ..observacao = 'Sem sal'
+      ..opcoesPacotesListaFinal = [grupo];
+    expect(await modulo.carrinho.editar(produto, 0), isTrue);
+    await tester.binding.setSurfaceSize(const Size(393, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: PaginaCarrinho()));
+    await tester.pumpAndSettle();
+
+    Future<void> escolher(String escolha) async {
+      await tester.tap(find.byTooltip('Aumentar quantidade'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(escolha));
+      await tester.pumpAndSettle();
+    }
+
+    await escolher('Igual');
+    expect(modulo.carrinho.itensCarrinho.listaComandosPedidos.single.quantidade, 2);
+    await escolher('Diferente');
+    expect(find.byType(PaginaProduto), findsOneWidget);
+    expect(modulo.servicoCombo.consultas, ['1010']);
+    expect(find.text('Sem sal'), findsNothing);
+    await tester.tap(find.text('Adicionar ao carrinho'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PaginaCarrinho), findsOneWidget);
+    final itens = modulo.carrinho.itensCarrinho.listaComandosPedidos;
+    expect(itens.map((item) => item.quantidade), [1, 2]);
+    expect(itens.map((item) => item.observacao ?? ''), ['', 'Sem sal']);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (largura, escala) in [(393.0, 1.0), (320.0, 2.0), (800.0, 1.0)]) {
     testWidgets(
         'pizza expandida e conferida sem cobrir total em $largura/$escala',
@@ -150,5 +218,28 @@ void main() {
       expect(m.servidor.impressos, isEmpty);
       await tester.pumpWidget(const SizedBox());
     });
+  }
+}
+
+class _ServicoComboTeste extends Fake implements ServicoProduto {
+  late final Modelowordprodutos catalogo;
+  final consultas = <String>[];
+
+  @override
+  Future<Modelowordprodutos?> listarPorId(String id, String idtamanhospizza,
+      {bool modeloRecorrente = false}) async {
+    consultas.add(id);
+    return Modelowordprodutos.fromMap(catalogo.toMap());
+  }
+}
+
+class _ModuloComboTeste extends ModuloFinalizacaoTeste {
+  final servicoCombo = _ServicoComboTeste();
+
+  @override
+  void binds(Injector i) {
+    super.binds(i);
+    i.addInstance<ServicoProduto>(servicoCombo);
+    i.addInstance<ProvedorProduto>(ProvedorProduto(cardapio, usuario));
   }
 }

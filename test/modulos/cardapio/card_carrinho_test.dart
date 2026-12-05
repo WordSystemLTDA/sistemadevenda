@@ -57,6 +57,7 @@ Future<void> carregarCard(
   required Modelowordprodutos item,
   required Future<bool> Function(bool increase) setarQuantidade,
   VoidCallback? aoExcluirItem,
+  Future<void> Function()? aoPersonalizarNovoCombo,
 }) async {
   await tester.pumpWidget(MaterialApp(
     theme: ThemeData(
@@ -71,6 +72,7 @@ Future<void> carregarCard(
           value: '',
           setarQuantidade: setarQuantidade,
           aoExcluirItem: aoExcluirItem ?? () {},
+          aoPersonalizarNovoCombo: aoPersonalizarNovoCombo,
         ),
       ),
     ),
@@ -177,6 +179,61 @@ void main() {
     expect(item.quantidade, 1);
     expect(find.byTooltip('Excluir item'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('aumentar combo permite repetir, personalizar ou cancelar',
+      (tester) async {
+    final carrinho = ProvedorCarrinho(ServicosItensComanda(DioClienteTeste(),
+        UsuarioProvedor()..setUsuario(UsuarioModelo(empresa: '32'))));
+    addTearDown(carrinho.dispose);
+    Modular.init(ModuloCarrinhoTeste(carrinho));
+    final item = produtoCarrinho()
+      ..nome = 'Combo da casa'
+      ..habilTipo = 'Pacote'
+      ..opcoesPacotesListaFinal = [
+        ModeloOpcoesPacotes.fromMap({'id': 2, 'fluxoCombo': true}),
+      ];
+    final escolhas = item.opcoesPacotesListaFinal;
+    var novasPersonalizacoes = 0;
+    await carregarCard(
+      tester,
+      item: item,
+      setarQuantidade: (aumentar) async {
+        expect(aumentar, isTrue);
+        item.quantidade = item.quantidade! + 1;
+        return true;
+      },
+      aoPersonalizarNovoCombo: () async => novasPersonalizacoes++,
+    );
+
+    Future<void> escolher(String acao) async {
+      await tester.tap(find.byTooltip('Aumentar quantidade'));
+      await tester.pumpAndSettle();
+      expect(find.text('Combo igual ou diferente?'), findsOneWidget);
+      await tester.tap(find.text(acao));
+      await tester.pumpAndSettle();
+    }
+
+    await escolher('Cancelar');
+    expect(item.quantidade, 1);
+    expect(novasPersonalizacoes, 0);
+    await escolher('Diferente');
+    expect(item.quantidade, 1);
+    expect(novasPersonalizacoes, 1);
+    await escolher('Igual');
+    expect(item.quantidade, 2);
+    expect(item.opcoesPacotesListaFinal, same(escolhas));
+    expect(novasPersonalizacoes, 1);
+
+    item
+      ..habilTipo = 'kit'
+      ..opcoesPacotesListaFinal = [
+        ModeloOpcoesPacotes.fromMap({'id': 2, 'fluxoKit': true}),
+      ];
+    await tester.tap(find.byTooltip('Aumentar quantidade'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adicionar mais uma unidade?'), findsOneWidget);
+    expect(find.text('Combo igual ou diferente?'), findsNothing);
   });
 
   testWidgets('produto por peso exibe gramas e total proporcional',

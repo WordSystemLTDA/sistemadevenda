@@ -30,6 +30,7 @@ import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_finalizar_acr
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_finalizar_conta_atendimento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/provedores/provedor_finalizar_pagamento.dart';
 import 'package:app/src/modulos/mesas/provedores/provedor_mesas.dart';
+import 'package:app/src/modulos/produto/paginas/pagina_produto.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
@@ -116,6 +117,29 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
   String? _numeroPedidoBalcaoPreparado;
 
   bool get _ocupado => isLoading || _enviandoPedidoWhats;
+
+  Future<void> _abrirNovoCombo(Modelowordprodutos item) async {
+    if (_contextoCarrinho == null ||
+        _ocupado ||
+        _finalizacao.pedidoRegistrado ||
+        !identical(_contextoCarrinho, carrinhoProvedor.contexto)) {
+      return;
+    }
+    final produto = Modelowordprodutos.fromMap({
+      ...item.toMap(),
+      'iditensvenda': null,
+      'quantidade': 1,
+      'observacao': '',
+      'opcoesPacotes': [],
+      'opcoesPacotesListaFinal': [],
+    });
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => PaginaProduto(
+        produto: produto,
+        modeloRecorrente: widget.modeloRecorrente,
+      ),
+    ));
+  }
 
   Future<void> _carregarDisponibilidadeVoz() async {
     if (widget.modeloRecorrente) return;
@@ -950,12 +974,33 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
                               index: index,
                               value: resumo,
                               somenteLeitura: _finalizacao.pedidoRegistrado,
+                              aoPersonalizarNovoCombo: () =>
+                                  _abrirNovoCombo(item),
                               aoExcluirItem: () => setState(() {}),
                               setarQuantidade: (increase) async {
                                 final quantidadeAnterior = item.quantidade ?? 1;
                                 final novaQuantidade =
                                     quantidadeAnterior + (increase ? 1 : -1);
                                 if (novaQuantidade < 1) return false;
+
+                                if (item.ehComboVenda) {
+                                  final contexto = _contextoCarrinho;
+                                  if (contexto == null ||
+                                      !identical(
+                                          contexto, carrinhoProvedor.contexto)) {
+                                    return false;
+                                  }
+                                  final atualizado = Modelowordprodutos.fromMap({
+                                    ...item.toMap(),
+                                    'quantidade': novaQuantidade,
+                                  });
+                                  return carrinhoProvedor.editar(
+                                    atualizado,
+                                    index,
+                                    contexto: contexto,
+                                    original: item,
+                                  );
+                                }
 
                                 item.quantidade = novaQuantidade;
                                 if (mounted) setState(() {});

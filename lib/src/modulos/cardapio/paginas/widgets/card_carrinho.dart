@@ -52,6 +52,7 @@ class CardCarrinho extends StatefulWidget {
   final String idMesa;
   final dynamic value;
   final Future<bool> Function(bool increase) setarQuantidade;
+  final Future<void> Function()? aoPersonalizarNovoCombo;
   final VoidCallback aoExcluirItem;
   final bool somenteLeitura;
 
@@ -63,6 +64,7 @@ class CardCarrinho extends StatefulWidget {
     required this.idMesa,
     required this.value,
     required this.setarQuantidade,
+    this.aoPersonalizarNovoCombo,
     required this.aoExcluirItem,
     this.somenteLeitura = false,
   });
@@ -80,6 +82,7 @@ class _CardCarrinhoState extends State<CardCarrinho>
   late final Tween<double> _sizeTween;
   bool _isExpanded = false;
   bool _processandoAcao = false;
+  bool _escolhendoQuantidade = false;
 
   @override
   void initState() {
@@ -117,38 +120,75 @@ class _CardCarrinhoState extends State<CardCarrinho>
   }
 
   Future<void> _confirmarAlteracaoQuantidade(bool aumentar) async {
-    if (widget.somenteLeitura || _processandoAcao) return;
+    if (widget.somenteLeitura || _processandoAcao || _escolhendoQuantidade) {
+      return;
+    }
 
-    final quantidadeAtual = (widget.item.quantidade ?? 1).toInt();
-    final novaQuantidade = quantidadeAtual + (aumentar ? 1 : -1);
-    final confirmado = await _mostrarConfirmacaoItem(
-      tipo: aumentar
-          ? _TipoConfirmacaoCarrinho.aumentar
-          : _TipoConfirmacaoCarrinho.diminuir,
-      titulo:
-          aumentar ? 'Adicionar mais uma unidade?' : 'Diminuir uma unidade?',
-      mensagem: aumentar
-          ? 'Confirme para aumentar a quantidade deste item no carrinho.'
-          : 'A quantidade será reduzida, mas o item continuará no carrinho.',
-      textoAcao: aumentar ? 'Adicionar' : 'Diminuir',
-      quantidadeAtual: quantidadeAtual,
-      novaQuantidade: novaQuantidade,
-    );
-
-    if (!mounted || !confirmado) return;
-
-    setState(() => _processandoAcao = true);
+    final item = widget.item;
+    final personalizar = widget.aoPersonalizarNovoCombo;
+    _escolhendoQuantidade = true;
     try {
+      if (aumentar && item.ehComboVenda && personalizar != null) {
+        final igual = await _perguntarNovoCombo();
+        if (!mounted || !identical(widget.item, item) || igual == null) return;
+        if (!igual) {
+          await personalizar();
+          return;
+        }
+      } else {
+        final quantidadeAtual = (item.quantidade ?? 1).toInt();
+        final confirmado = await _mostrarConfirmacaoItem(
+          tipo: aumentar
+              ? _TipoConfirmacaoCarrinho.aumentar
+              : _TipoConfirmacaoCarrinho.diminuir,
+          titulo:
+              aumentar ? 'Adicionar mais uma unidade?' : 'Diminuir uma unidade?',
+          mensagem: aumentar
+              ? 'Confirme para aumentar a quantidade deste item no carrinho.'
+              : 'A quantidade será reduzida, mas o item continuará no carrinho.',
+          textoAcao: aumentar ? 'Adicionar' : 'Diminuir',
+          quantidadeAtual: quantidadeAtual,
+          novaQuantidade: quantidadeAtual + (aumentar ? 1 : -1),
+        );
+        if (!mounted || !identical(widget.item, item) || !confirmado) return;
+      }
+
+      setState(() => _processandoAcao = true);
       final sucesso = await widget.setarQuantidade(aumentar);
       if (!sucesso) _mostrarErro();
     } catch (_) {
       _mostrarErro();
     } finally {
-      if (mounted) {
+      _escolhendoQuantidade = false;
+      if (mounted && _processandoAcao) {
         setState(() => _processandoAcao = false);
       }
     }
   }
+
+  Future<bool?> _perguntarNovoCombo() => showDialog<bool>(
+        context: context,
+        builder: (dialogo) => AlertDialog(
+          scrollable: true,
+          title: const Text('Combo igual ou diferente?'),
+          content: Text('${nomeExibicaoProduto(widget.item)}\n\n'
+              'Repita as mesmas escolhas ou personalize um novo combo.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogo),
+              child: const Text('Cancelar'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(dialogo, false),
+              child: const Text('Diferente'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogo, true),
+              child: const Text('Igual'),
+            ),
+          ],
+        ),
+      );
 
   Future<void> _confirmarExclusaoItem() async {
     if (widget.somenteLeitura || _processandoAcao) return;
