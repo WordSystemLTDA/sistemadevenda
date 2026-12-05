@@ -662,6 +662,7 @@ class _PaginaFinalizarContaAtendimentoState
           tipo: widget.tipo,
           setarQuantidade: (_) {},
           cabecalhoAdaptavel: true,
+          configuracao: _usuario.configbigchef,
           destacado:
               _selecionados.contains(_chaveProduto(produtos[indice], indice)),
           corDestaque:

@@ -146,11 +146,14 @@ class ModeloConfigBigchef {
   bool get imprimePreparoNoComprovanteConsumacao =>
       _sim(imprimirpreparocomprovanteconsumacao);
   bool get imprimeCodigoSaboresPizza => _sim(imprimircodigoprodutopreparo);
-  bool get imprimirAcompanhamentosRetirados => tipoImpressaoAcompanhamento == 'retirar';
+  bool get imprimirAcompanhamentosRetirados =>
+      tipoImpressaoAcompanhamento == 'retirar';
 
-  late final Map<int, String>? titulosEtapasVenda = _lerTitulosEtapas();
+  late final Map<int, String>? titulosEtapasVenda = _lerTextosEtapas('titulo');
+  late final Map<int, String>? descricoesEtapasVenda =
+      _lerTextosEtapas('descricao');
 
-  Map<int, String>? _lerTitulosEtapas() {
+  Map<int, String>? _lerTextosEtapas(String campo) {
     final etapas = etapasPersonalizacao;
     if (etapas == null) return null;
     if (etapas.isEmpty) return const {};
@@ -159,8 +162,8 @@ class ModeloConfigBigchef {
       if (dados is! List) return null;
       return Map.unmodifiable({
         for (final etapa in dados)
-          if (etapa is Map && etapa['id'] is int && etapa['titulo'] is String)
-            etapa['id'] as int: (etapa['titulo'] as String).trim(),
+          if (etapa is Map && etapa['id'] is int && etapa[campo] is String)
+            etapa['id'] as int: (etapa[campo] as String).trim(),
       });
     } on FormatException {
       return null;
@@ -293,7 +296,9 @@ class ModeloConfigBigchef {
       imprimircodigoprodutopreparo: _textoConfig(map,
           'imprimircodigoprodutopreparo', 'imprimir_codigo_produto_preparo'),
       tipoImpressaoAcompanhamento:
-          map['tipo_impressao_acompanhamento'] == 'retirar' ? 'retirar' : 'mostrar',
+          map['tipo_impressao_acompanhamento'] == 'retirar'
+              ? 'retirar'
+              : 'mostrar',
       etapasPersonalizacao: map['etapas_personalizacao']?.toString(),
       modeloValorAdicionalPizza: (map['modelo_valor_adicional_pizza'] ??
               map['modelovaloradicionalpizza'])

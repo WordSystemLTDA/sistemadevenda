@@ -143,8 +143,9 @@ class _CardCarrinhoState extends State<CardCarrinho>
           tipo: aumentar
               ? _TipoConfirmacaoCarrinho.aumentar
               : _TipoConfirmacaoCarrinho.diminuir,
-          titulo:
-              aumentar ? 'Adicionar mais uma unidade?' : 'Diminuir uma unidade?',
+          titulo: aumentar
+              ? 'Adicionar mais uma unidade?'
+              : 'Diminuir uma unidade?',
           mensagem: aumentar
               ? 'Confirme para aumentar a quantidade deste item no carrinho.'
               : 'A quantidade será reduzida, mas o item continuará no carrinho.',
@@ -370,7 +371,8 @@ class _CardCarrinhoState extends State<CardCarrinho>
     );
   }
 
-  Widget _buildComConfiguracao(BuildContext context, ModeloConfigBigchef? config) {
+  Widget _buildComConfiguracao(
+      BuildContext context, ModeloConfigBigchef? config) {
     var item = widget.item;
     final nomeExibicao = nomeExibicaoProduto(item);
     final retirarAcompanhamentos =
@@ -558,6 +560,7 @@ class _CardCarrinhoState extends State<CardCarrinho>
                           item: item,
                           grupo: e,
                           titulosEtapas: titulosEtapas,
+                          descricoesEtapas: config?.descricoesEtapasVenda,
                         ),
                         ListView.builder(
                           padding: const EdgeInsets.only(
@@ -585,15 +588,18 @@ class _CardCarrinhoState extends State<CardCarrinho>
                                   style: const TextStyle(fontSize: 15),
                                 ),
                               ),
-                              valor: retirarAcompanhamentos && e.id == 5 ? const SizedBox.shrink() : Text(
-                                (double.parse(dado.valor ?? '0') *
-                                        (dado.quantidade ?? 1))
-                                    .obterReal(),
-                                style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
-                                    fontSize: 16),
-                              ),
+                              valor: retirarAcompanhamentos && e.id == 5
+                                  ? const SizedBox.shrink()
+                                  : Text(
+                                      (double.parse(dado.valor ?? '0') *
+                                              (dado.quantidade ?? 1))
+                                          .obterReal(),
+                                      style: TextStyle(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary,
+                                          fontSize: 16),
+                                    ),
                             );
                           },
                         ),
@@ -601,7 +607,8 @@ class _CardCarrinhoState extends State<CardCarrinho>
                           e.produtos!.isNotEmpty) ...[
                         Padding(
                           padding: const EdgeInsets.only(left: 10, top: 10),
-                          child: Text(e.tituloExibido(titulosEtapas: titulosEtapas),
+                          child: Text(
+                              e.tituloExibido(titulosEtapas: titulosEtapas),
                               style: const TextStyle(
                                   fontSize: 16, fontWeight: FontWeight.bold)),
                         ),
@@ -619,6 +626,7 @@ class _CardCarrinhoState extends State<CardCarrinho>
                               somarValores: false,
                               retirarAcompanhamentos: retirarAcompanhamentos,
                               titulosEtapas: titulosEtapas,
+                              descricoesEtapas: config?.descricoesEtapasVenda,
                             );
                           },
                         ),

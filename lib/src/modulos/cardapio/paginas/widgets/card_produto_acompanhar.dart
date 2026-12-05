@@ -2,8 +2,7 @@ import 'dart:async';
 
 import 'package:app/src/essencial/config_sistema.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
-import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
-import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
+import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_pedido_kit.dart';
@@ -11,17 +10,6 @@ import 'package:app/src/modulos/cardapio/uteis/nome_exibicao_produto.dart';
 import 'package:app/src/modulos/cardapio/uteis/produto_vendido_por_peso.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
-
-bool _idCardapioValido(Object? valor) {
-  final texto = (valor ?? '').toString().trim().toLowerCase();
-  return texto.isNotEmpty && texto != '0' && texto != 'null';
-}
-
-bool _grupoMontagemCardapio(ModeloOpcoesPacotes grupo) =>
-    grupo.tipo == 8 ||
-    (grupo.dados ?? const <ModeloDadosOpcoesPacotes>[]).any((dado) =>
-        dado.montagemCardapio != null ||
-        _idCardapioValido(dado.idCategoriaCardapio));
 
 class CardProdutoAcompanhar extends StatefulWidget {
   final Modelowordprodutos item;
@@ -37,6 +25,7 @@ class CardProdutoAcompanhar extends StatefulWidget {
   final bool podeExcluir;
   final VoidCallback? onExcluir;
   final bool cabecalhoAdaptavel;
+  final ModeloConfigBigchef? configuracao;
   final Widget? rodape;
   final bool destacado;
   final Color? corDestaque;
@@ -57,6 +46,7 @@ class CardProdutoAcompanhar extends StatefulWidget {
     this.podeExcluir = false,
     this.onExcluir,
     this.cabecalhoAdaptavel = false,
+    this.configuracao,
     this.rodape,
     this.destacado = false,
     this.corDestaque,
@@ -144,6 +134,8 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
     final valorUnitario = double.tryParse(item.valorVenda) ?? 0;
     final valorTotal = valorUnitario * quantidade;
     final nomeExibicao = nomeExibicaoProduto(item);
+    final grupos = OpcoesConferidas.paraPedido(
+        item.opcoesPacotesListaFinal, widget.configuracao);
     final linhasNome = '\n'.allMatches(nomeExibicao).length + 1;
     final acrescimoAlturaNome = (linhasNome - 1) * 18.0;
 
@@ -199,10 +191,15 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
 
     return Card(
       color: corDestaque,
+      elevation: widget.cabecalhoAdaptavel ? 0 : null,
+      clipBehavior: widget.cabecalhoAdaptavel ? Clip.antiAlias : null,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(widget.cabecalhoAdaptavel ? 14 : 5),
         side: corBordaDestaque == null
-            ? BorderSide.none
+            ? widget.cabecalhoAdaptavel
+                ? BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant)
+                : BorderSide.none
             : BorderSide(color: corBordaDestaque),
       ),
       margin: const EdgeInsets.only(bottom: 12),
@@ -210,7 +207,7 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (widget.cabecalhoAdaptavel)
-            _cabecalhoDetalhado(context, valorTotal)
+            _cabecalhoDetalhado(context, valorTotal, grupos.isNotEmpty)
           else
             ConstrainedBox(
               constraints: BoxConstraints(
@@ -543,87 +540,19 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if ((item.opcoesPacotesListaFinal ?? []).isNotEmpty) ...[
-                  const Divider(height: 1),
-                ],
-                ...(item.opcoesPacotesListaFinal ?? []).map((e) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (e.dados != null && e.dados!.isNotEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(left: 10, top: 10),
-                          child: Text(
-                              _grupoMontagemCardapio(e)
-                                  ? 'Ingredientes do Cardápio'
-                                  : e.titulo,
-                              style: const TextStyle(
-                                  fontSize: 14, fontWeight: FontWeight.bold)),
-                        ),
-                        ListView.builder(
-                          padding: const EdgeInsets.only(
-                              left: 10, top: 5, right: 10, bottom: 5),
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: e.dados!.length,
-                          itemBuilder: (context, index) {
-                            final dado = e.dados![index];
-                            final montagemCardapio = _grupoMontagemCardapio(e);
-                            return Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    montagemCardapio
-                                        ? (dado.alteracaoMontagemCardapio ??
-                                                    dado.montagemCardapio)
-                                                ?.descricaoVisualizacao ??
-                                            dado.nome
-                                        : dado.quantimaximaselecao != null
-                                            ? '(${dado.quantimaximaselecao}) ${dado.nome}'
-                                            : '${dado.quantidade != null ? '${dado.quantidade}x ' : ''}${dado.nome}',
-                                    style: const TextStyle(fontSize: 15),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  ((double.tryParse(dado.valor ?? '0') ?? 0) *
-                                          (dado.quantidade ?? 1))
-                                      .obterReal(),
-                                  style: TextStyle(
-                                      color:
-                                          Theme.of(context).colorScheme.primary,
-                                      fontSize: 14),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ] else if (e.produtos != null &&
-                          e.produtos!.isNotEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(left: 10, top: 10),
-                          child: Text(e.titulo,
-                              style: const TextStyle(
-                                  fontSize: 14, fontWeight: FontWeight.bold)),
-                        ),
-                        ListView.builder(
-                          padding: const EdgeInsets.only(
-                              left: 10, top: 5, right: 10, bottom: 5),
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: e.produtos!.length,
-                          itemBuilder: (context, index) {
-                            final produto = e.produtos![index];
-
-                            return CardPedidoKit(
-                                item: produto, somarValores: false);
-                          },
-                        ),
-                      ],
-                    ],
-                  );
-                }),
+                if (grupos.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                    child: OpcoesConferidas(
+                      grupos: grupos,
+                      retirarAcompanhamentos: widget
+                              .configuracao?.imprimirAcompanhamentosRetirados ==
+                          true,
+                      titulosEtapas: widget.configuracao?.titulosEtapasVenda,
+                      descricoesEtapas:
+                          widget.configuracao?.descricoesEtapasVenda,
+                    ),
+                  ),
                 //   if (item.cortesias.isNotEmpty) ...[
                 //     const Padding(
                 //       padding: EdgeInsets.only(left: 10, top: 10),
@@ -841,10 +770,12 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
     );
   }
 
-  Widget _cabecalhoDetalhado(BuildContext context, double total) {
+  Widget _cabecalhoDetalhado(
+      BuildContext context, double total, bool temOpcoes) {
     final item = widget.item;
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
     final nomeExibicao = nomeExibicaoProduto(item);
-    final temOpcoes = (item.opcoesPacotesListaFinal ?? []).isNotEmpty;
     final quantidade = item.quantidade ?? 1;
     final textoQuantidade = produtoVendidoPorPeso(item)
         ? formatarQuantidadeEmGramas(item)
@@ -856,22 +787,34 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-                child: Text(nomeExibicao,
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w600))),
-            const SizedBox(width: 12),
-            Text(total.obterReal(),
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.primary)),
-          ]),
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(child: Text('Código: ${item.codigo}')),
-            Text('Quant.: $textoQuantidade')
+          LayoutBuilder(builder: (context, limites) {
+            final nome = Text(nomeExibicao,
+                style: tema.textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700));
+            final preco = Text(total.obterReal(),
+                style: tema.textTheme.titleMedium?.copyWith(
+                    color: cores.primary, fontWeight: FontWeight.w700));
+            if (limites.maxWidth <
+                MediaQuery.textScalerOf(context).scale(215)) {
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [nome, preco]);
+            }
+            return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [Expanded(child: nome), preco]);
+          }),
+          const SizedBox(height: 6),
+          Wrap(spacing: 12, runSpacing: 4, children: [
+              if (item.codigo.trim().isNotEmpty && item.codigo != '0')
+              Text('Código: ${item.codigo}',
+                  style: tema.textTheme.bodySmall
+                      ?.copyWith(color: cores.onSurfaceVariant)),
+            Text('Quantidade: $textoQuantidade',
+                style: tema.textTheme.bodySmall
+                    ?.copyWith(color: cores.onSurfaceVariant)),
           ]),
           Row(children: [
             Expanded(
@@ -879,8 +822,11 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
                     stream: tempoLancadoController.stream,
                     initialData: 'agora',
                     builder: (_, snapshot) => Text(
-                        'Item lançado há: ${snapshot.data}',
-                        style: const TextStyle(fontSize: 13)))),
+                        snapshot.data == 'agora'
+                            ? 'Lançado agora'
+                            : 'Lançado há ${snapshot.data}',
+                        style: tema.textTheme.bodySmall
+                            ?.copyWith(color: cores.onSurfaceVariant)))),
             if (temOpcoes)
               IconButton(
                   tooltip: _isExpanded ? 'Ocultar detalhes' : 'Ver detalhes',

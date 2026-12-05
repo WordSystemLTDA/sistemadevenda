@@ -1,3 +1,4 @@
+import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/essencial/utils/dados_impressao_preparo.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
@@ -24,6 +25,7 @@ class DetalhesPedidoVenda extends StatelessWidget {
   final List<Modelowordprodutos> produtos;
   final double total, recebido, entrega, desconto, acrescimo;
   final Widget? pagamentos;
+  final ModeloConfigBigchef? configuracao;
   final VoidCallback? editarPedido;
   final ValueChanged<Modelowordprodutos>? editarProduto;
 
@@ -43,13 +45,15 @@ class DetalhesPedidoVenda extends StatelessWidget {
     this.desconto = 0,
     this.acrescimo = 0,
     this.pagamentos,
+    this.configuracao,
     this.editarPedido,
     this.editarProduto,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final tema = Theme.of(context);
+    final cs = tema.colorScheme;
     final quantidade = produtos.fold(0.0, (n, p) => n + (p.quantidade ?? 1));
     final quantidadeTexto = quantidade == quantidade.roundToDouble()
         ? quantidade.toInt().toString()
@@ -58,85 +62,115 @@ class DetalhesPedidoVenda extends StatelessWidget {
       Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: cs.primaryContainer.withValues(alpha: .55),
-          borderRadius: BorderRadius.circular(8),
+          color: Color.alphaBlend(
+              cs.primaryContainer.withValues(alpha: .55), cs.surface),
+          border: Border.all(color: cs.outlineVariant),
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(
-              tipo == TipoCardapio.delivery
-                  ? Icons.delivery_dining
-                  : Icons.point_of_sale,
-              color: cs.primary,
-              size: 28),
-          const SizedBox(width: 14),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text('${tipo.nome} #$numero',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                Text(cliente, style: Theme.of(context).textTheme.titleMedium),
-                if (telefone.isNotEmpty) Text(telefone),
-                if (modalidade.isNotEmpty)
-                  Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(modalidade)),
-                if (endereco.isNotEmpty)
-                  Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(endereco)),
-              ])),
-          if (editarPedido != null)
-            IconButton(
-                tooltip: 'Editar pedido',
-                onPressed: editarPedido,
-                icon: const Icon(Icons.edit_outlined)),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: 12,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(9),
+                    child: Icon(
+                        tipo == TipoCardapio.delivery
+                            ? Icons.delivery_dining
+                            : Icons.point_of_sale,
+                        color: cs.onPrimaryContainer,
+                        size: 22),
+                  ),
+                ),
+                Expanded(
+                    child: Text('${tipo.nome} #$numero',
+                        style: tema.textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w700))),
+                if (editarPedido != null)
+                  IconButton(
+                      tooltip: 'Editar pedido',
+                      onPressed: editarPedido,
+                      icon: const Icon(Icons.edit_outlined)),
+              ]),
+          if (cliente.isNotEmpty ||
+              telefone.isNotEmpty ||
+              modalidade.isNotEmpty ||
+              endereco.isNotEmpty)
+            const Divider(height: 22),
+          if (cliente.isNotEmpty || telefone.isNotEmpty)
+            _informacao(tema, Icons.person_outline,
+                [cliente, telefone].where((valor) => valor.isNotEmpty)),
+          if (modalidade.isNotEmpty || endereco.isNotEmpty)
+            _informacao(tema, Icons.place_outlined,
+                [modalidade, endereco].where((valor) => valor.isNotEmpty)),
         ]),
       ),
       const SizedBox(height: 14),
-      Row(children: [
-        Expanded(
-            child: _resumo(context, 'Itens', quantidadeTexto,
-                Icons.shopping_bag_outlined)),
-        const SizedBox(width: 10),
-        Expanded(
-            flex: 2,
-            child: _resumo(context, 'Total do pedido', total.obterReal(),
-                Icons.payments_outlined)),
-      ]),
+      LayoutBuilder(builder: (context, limites) {
+        final itens = _resumo(
+            context, 'Itens', quantidadeTexto, Icons.shopping_bag_outlined);
+        final valores = _resumo(context, 'Total do pedido', total.obterReal(),
+            Icons.payments_outlined);
+        if (limites.maxWidth < MediaQuery.textScalerOf(context).scale(220)) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [itens, valores]);
+        }
+        return Row(spacing: 8, children: [
+          Expanded(child: itens),
+          Expanded(flex: 2, child: valores)
+        ]);
+      }),
       if (observacao.isNotEmpty)
         Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text('Observação: $observacao')),
-      if ((total - recebido).abs() > .009)
-        _valor(recebido > total ? 'A devolver' : 'A receber',
-            (total - recebido).abs()),
-      ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        title: const Text('Valores e pagamentos'),
-        children: [
-          _valor(
-              'Produtos',
-              produtos.fold(
-                  0.0,
-                  (n, p) =>
-                      n +
-                      (double.tryParse(p.valorVenda) ?? 0) *
-                          (p.quantidade ?? 1))),
-          if (entrega != 0) _valor('Taxa de entrega', entrega),
-          if (acrescimo != 0) _valor('Acréscimo', acrescimo),
-          if (desconto != 0) _valor('Desconto', -desconto),
-          _valor('Total', total),
-          _valor('Recebido', recebido),
-          _valor(recebido > total + .009 ? 'A devolver' : 'A receber',
-              (total - recebido).abs()),
-          if (pagamentos != null) pagamentos!,
-        ],
-      ),
+      const SizedBox(height: 10),
+      Card(
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: cs.outlineVariant)),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: Icon(Icons.payments_outlined, size: 20, color: cs.primary),
+            title: Text('Valores e pagamentos',
+                style: tema.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w600)),
+            subtitle: (total - recebido).abs() > .009
+                ? Text(
+                    '${recebido > total ? 'A devolver' : 'A receber'}: ${(total - recebido).abs().obterReal()}')
+                : null,
+            children: [
+              _valor(
+                  'Produtos',
+                  produtos.fold(
+                      0.0,
+                      (n, p) =>
+                          n +
+                          (double.tryParse(p.valorVenda) ?? 0) *
+                              (p.quantidade ?? 1))),
+              if (entrega != 0) _valor('Taxa de entrega', entrega),
+              if (acrescimo != 0) _valor('Acréscimo', acrescimo),
+              if (desconto != 0) _valor('Desconto', -desconto),
+              _valor('Total', total),
+              _valor('Recebido', recebido),
+              _valor(recebido > total + .009 ? 'A devolver' : 'A receber',
+                  (total - recebido).abs()),
+              if (pagamentos != null) pagamentos!,
+            ],
+          )),
       const Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
         child: Row(children: [
@@ -157,6 +191,7 @@ class DetalhesPedidoVenda extends StatelessWidget {
               'item-pedido-${produto.iditensvenda ?? produto.hashprodutos ?? produto.id}'),
           item: produtoParaDetalhesPedido(produto),
           cabecalhoAdaptavel: true,
+          configuracao: configuracao,
           dados: null,
           idComanda: '0',
           idComandaPedido: '0',
@@ -171,14 +206,39 @@ class DetalhesPedidoVenda extends StatelessWidget {
     ]);
   }
 
+  Widget _informacao(ThemeData tema, IconData icone, Iterable<String> linhas) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              Icon(icone, size: 19, color: tema.colorScheme.primary),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                    for (final (indice, linha) in linhas.indexed)
+                      Text(linha,
+                          style: indice == 0
+                              ? tema.textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600)
+                              : tema.textTheme.bodySmall?.copyWith(
+                                  color: tema.colorScheme.onSurfaceVariant)),
+                  ])),
+            ]),
+      );
+
   Widget _resumo(
       BuildContext context, String titulo, String valor, IconData icone) {
     final cs = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-          color: cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8)),
+          color: cs.surfaceContainerLow,
+          border: Border.all(color: cs.outlineVariant),
+          borderRadius: BorderRadius.circular(12)),
       child: Row(children: [
         Icon(icone, size: 22),
         const SizedBox(width: 10),
@@ -206,7 +266,13 @@ class RodapeTotalPedidoVenda extends StatelessWidget {
   final double total;
   const RodapeTotalPedidoVenda({super.key, required this.total});
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        border: Border(
+            top: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant)),
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(children: [
         Icon(Icons.receipt_long_outlined,

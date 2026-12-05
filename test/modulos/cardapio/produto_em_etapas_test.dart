@@ -191,6 +191,9 @@ void main() {
       expect(find.text('400 ml'), findsOneWidget);
       await tocar(tester, find.text('Avançar'));
       expect(find.text('Confira a seleção em “Sabor do suco”.'), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(find.text('Sabor do suco')))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
       await tocar(tester, find.text('Uva'));
       await tocar(tester, find.text('Avançar'));
       expect(find.text('Como preparar?'), findsOneWidget);
@@ -198,7 +201,7 @@ void main() {
       expect(provedor.valorVenda, inicial + 3);
       await tocar(tester, find.text(kit ? 'Avançar' : 'Salvar escolhas'));
       expect(find.text('Produtos no $tipo'), findsOneWidget);
-      await tocar(tester, find.text('Adicionar ao carrinho'));
+      await tocar(tester, find.text(kit ? 'Adicionar ao carrinho' : 'Concluir'));
       expect(salvos, hasLength(1));
       final filhos = salvos.single.opcoesPacotesListaFinal!.single.produtos!;
       expect(filhos.map((item) => item.hashVinculoCombo), ['batata', 'suco']);

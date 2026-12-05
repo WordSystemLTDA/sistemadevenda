@@ -390,6 +390,131 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final retirar in [false, true]) {
+    testWidgets(
+        'detalhes do combo usam a configuração da empresa, retirar $retirar',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      ModeloOpcoesPacotes acompanhamento(String nome, {String? removido}) =>
+          ModeloOpcoesPacotes(
+            id: 5,
+            tipo: 2,
+            titulo: 'Acompanhamentos',
+            obrigatorio: false,
+            dados: [ModeloDadosOpcoesPacotes(id: '1', nome: nome)],
+            retirarAcompanhamentos: [
+              if (removido != null)
+                ModeloDadosOpcoesPacotes(id: '2', nome: removido),
+            ],
+          );
+      final dog = imp.produto(
+          id: '31', nome: 'Dog Alcatra', imprimirCodigo: 'Não')
+        ..idVinculoCombo = '1'
+        ..opcoesPacotesListaFinal = [
+          acompanhamento('Pão', removido: 'Tomate'),
+          ModeloOpcoesPacotes(
+              id: 7,
+              tipo: 3,
+              titulo: 'Adicionais',
+              obrigatorio: false,
+              dados: [
+                ModeloDadosOpcoesPacotes(id: '4', nome: 'Cheddar', valor: '5')
+              ]),
+        ];
+      final batata =
+          imp.produto(id: '32', nome: 'Batata Frita', imprimirCodigo: 'Não')
+            ..idVinculoCombo = '2'
+            ..opcoesPacotesListaFinal = [acompanhamento('Maionese')];
+      final suco = imp.produto(id: '33', nome: 'Suco', imprimirCodigo: 'Não')
+        ..idVinculoCombo = '3'
+        ..opcoesPacotesListaFinal = [
+          ModeloOpcoesPacotes(
+            id: 13,
+            tipo: 9,
+            titulo: 'Opções',
+            tituloEtapa: 'Título antigo',
+            descricaoEtapa: 'Descrição antiga',
+            obrigatorio: true,
+            dados: [ModeloDadosOpcoesPacotes(id: '5', nome: 'Com Água')],
+          ),
+        ];
+      final combo = imp.produto(id: '79', nome: 'Combo Econômico')
+        ..opcoesPacotesListaFinal = [
+          ModeloOpcoesPacotes(
+              id: 2,
+              titulo: 'Produtos no combo',
+              obrigatorio: false,
+              dados: [],
+              produtos: [dog, batata, suco],
+              fluxoCombo: true),
+        ];
+      final original = jsonEncode(combo.toMap());
+      final configuracao = ModeloConfigBigchef.fromMap({
+        'tipo_impressao_acompanhamento': retirar ? 'retirar' : 'mostrar',
+        'etapas_personalizacao': jsonEncode([
+          {
+            'id': 13,
+            'titulo': 'Selecione o Sabor',
+            'descricao': 'Escolha a base do suco.'
+          },
+        ]),
+      });
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(colorSchemeSeed: Colors.deepPurple),
+        home: RepaintBoundary(
+          key: const ValueKey('captura'),
+          child: Scaffold(
+            bottomNavigationBar: const RodapeTotalPedidoVenda(total: 123),
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(12),
+              child: DetalhesPedidoVenda(
+                tipo: TipoCardapio.delivery,
+                numero: '3',
+                cliente: 'Cliente de teste',
+                modalidade: 'Entrega',
+                endereco: 'Rua de teste, 169',
+                produtos: [combo],
+                total: 123,
+                recebido: 123,
+                configuracao: configuracao,
+                editarPedido: () {},
+                editarProduto: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ));
+      Future<void> tocar(Finder alvo) async {
+        await tester.ensureVisible(alvo);
+        await tester.pumpAndSettle();
+        await tester.tap(alvo);
+        await tester.pumpAndSettle();
+      }
+
+      await tocar(find.byTooltip('Ver detalhes'));
+      await tocar(find.text('Dog Alcatra'));
+      expect(find.text('Retirar - Tomate'),
+          retirar ? findsOneWidget : findsNothing);
+      expect(find.text('Pão'), retirar ? findsNothing : findsOneWidget);
+      expect(find.text('Cheddar'), findsOneWidget);
+      if (retirar) {
+        await capturarTela(tester, 'detalhes_delivery_combo_retiradas');
+      }
+      if (!retirar) await tocar(find.text('Batata Frita'));
+      expect(find.text('Maionese'), retirar ? findsNothing : findsOneWidget);
+      await tocar(find.text('Suco'));
+      expect(find.text('Selecione o Sabor'), findsOneWidget);
+      expect(find.text('Escolha a base do suco.'), findsOneWidget);
+      expect(find.text('Com Água'), findsOneWidget);
+      expect(find.text('Título antigo'), findsNothing);
+      expect(jsonEncode(combo.toMap()), original);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (largura, altura, escala) in [
     (430.0, 932.0, 1.0),
     (820.0, 1180.0, 1.0),

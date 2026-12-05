@@ -1,12 +1,17 @@
+import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
+import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
+import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
-class CardPedidoKit extends StatefulWidget {
+class CardPedidoKit extends StatelessWidget {
   final Modelowordprodutos item;
   final bool somarValores;
   final bool retirarAcompanhamentos;
   final Map<int, String>? titulosEtapas;
+  final Map<int, String>? descricoesEtapas;
 
   const CardPedidoKit({
     super.key,
@@ -14,265 +19,239 @@ class CardPedidoKit extends StatefulWidget {
     required this.somarValores,
     this.retirarAcompanhamentos = false,
     this.titulosEtapas,
+    this.descricoesEtapas,
   });
 
   @override
-  State<CardPedidoKit> createState() => _CardPedidoKitState();
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final componente = item.idVinculoCombo?.isNotEmpty == true;
+    final quantidade = item.quantidade ?? 1;
+    final valor =
+        (double.tryParse(item.valorVenda) ?? 0) * (componente ? 1 : quantidade);
+    final finais = item.opcoesPacotesListaFinal;
+    final catalogo = item.opcoesPacotes ?? const <ModeloOpcoesPacotes>[];
+    final base = componente || catalogo.isEmpty ? finais ?? catalogo : catalogo;
+    final acompanhamento = finais?.where((grupo) => grupo.id == 5).firstOrNull;
+    final grupos = OpcoesConferidas.visiveis([
+      for (final grupo in base)
+        grupo.id == 5 && retirarAcompanhamentos
+            ? acompanhamento ?? grupo
+            : grupo,
+      if (retirarAcompanhamentos &&
+          acompanhamento != null &&
+          !base.any((grupo) => grupo.id == 5))
+        acompanhamento,
+    ], retirarAcompanhamentos);
+
+    final observacao = item.observacao?.trim() ?? '';
+    final titulo = Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: cores.primaryContainer,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            child: Text('${NumberFormat('0.###', 'pt_BR').format(quantidade)}×',
+                style: tema.textTheme.labelMedium?.copyWith(
+                    color: cores.onPrimaryContainer,
+                    fontWeight: FontWeight.w700)),
+          ),
+        ),
+        Text(item.nome,
+            style: tema.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700)),
+      ],
+    );
+    final preco = Text(valor.obterReal(),
+        style: tema.textTheme.labelLarge?.copyWith(color: cores.primary));
+    const margens = EdgeInsets.symmetric(horizontal: 12, vertical: 4);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      elevation: 0,
+      color: cores.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: cores.outlineVariant),
+      ),
+      child: grupos.isEmpty && observacao.isEmpty
+          ? ListTile(contentPadding: margens, title: titulo, subtitle: preco)
+          : ExpansionTile(
+              tilePadding: margens,
+              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: titulo,
+              subtitle: preco,
+              children: [
+                OpcoesConferidas(
+                  grupos: grupos,
+                  retirarAcompanhamentos: retirarAcompanhamentos,
+                  titulosEtapas: titulosEtapas,
+                  descricoesEtapas: descricoesEtapas,
+                ),
+                if (observacao.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Observação: $observacao',
+                          style: tema.textTheme.bodySmall),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
 }
 
-class _CardPedidoKitState extends State<CardPedidoKit>
-    with TickerProviderStateMixin {
-  // control the state of the animation
-  late final AnimationController _controller;
+class OpcoesConferidas extends StatelessWidget {
+  final List<ModeloOpcoesPacotes> grupos;
+  final bool retirarAcompanhamentos;
+  final Map<int, String>? titulosEtapas;
+  final Map<int, String>? descricoesEtapas;
 
-  // animation that generates value depending on tween applied
-  late final Animation<double> _animation;
+  const OpcoesConferidas({
+    super.key,
+    required this.grupos,
+    required this.retirarAcompanhamentos,
+    this.titulosEtapas,
+    this.descricoesEtapas,
+  });
 
-  // define the begin and the end value of an animation
-  late final Tween<double> _sizeTween;
+  static List<ModeloOpcoesPacotes> paraPedido(List<ModeloOpcoesPacotes>? opcoes,
+          ModeloConfigBigchef? configuracao) =>
+      visiveis(opcoes ?? const [],
+          configuracao?.imprimirAcompanhamentosRetirados == true);
 
-  // expansion state
-  bool _isExpanded = false;
-
-  @override
-  void initState() {
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-    );
-    _animation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.fastOutSlowIn,
-    );
-    _sizeTween = Tween(begin: 0, end: 1);
-    super.initState();
+  static List<ModeloOpcoesPacotes> visiveis(
+      List<ModeloOpcoesPacotes> opcoes, bool retirar) {
+    return opcoes
+        .map((grupo) => grupo.paraExibicao(retirar: retirar))
+        .where((grupo) =>
+            grupo.produtos?.isNotEmpty == true ||
+            grupo.dados?.any((dado) => _mostrarDado(grupo, dado)) == true)
+        .toList();
   }
 
-  // toggle expandable without setState,
-  // so that the widget does not rebuild itself.
-  void _expandOnChanged() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-    });
-    _isExpanded ? _controller.forward() : _controller.reverse();
-  }
+  static bool _montagem(ModeloOpcoesPacotes grupo) =>
+      grupo.tipo == 8 ||
+      grupo.id == 12 ||
+      (grupo.dados ?? const []).any((dado) {
+        final categoria = dado.idCategoriaCardapio?.trim().toLowerCase();
+        return dado.montagemCardapio != null ||
+            (categoria != null &&
+                categoria.isNotEmpty &&
+                categoria != '0' &&
+                categoria != 'null');
+      });
 
-  // dispose the controller to release it from the memory
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  static bool _mostrarDado(
+          ModeloOpcoesPacotes grupo, ModeloDadosOpcoesPacotes dado) =>
+      dado.estaSelecionado != false || _montagem(grupo);
 
   @override
   Widget build(BuildContext context) {
-    var item = widget.item;
-    final componente = item.idVinculoCombo?.isNotEmpty == true;
-    final salvos = item.opcoesPacotesListaFinal;
-    final catalogo =
-        (componente ? salvos ?? item.opcoesPacotes : item.opcoesPacotes) ?? [];
-    final acompanhamento = widget.retirarAcompanhamentos
-        ? item.opcoesPacotesListaFinal
-            ?.where((grupo) => grupo.id == 5)
-            .firstOrNull
-        : null;
-    final grupos = [
-      for (final grupo in catalogo)
-        grupo.id == 5 ? acompanhamento ?? grupo : grupo,
-      if (acompanhamento != null && !catalogo.any((grupo) => grupo.id == 5))
-        acompanhamento,
-    ];
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final grupo in grupos)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _grupo(tema, cores, grupo),
+        ),
+    ]);
+  }
 
-    // var soma = item.adicionais.fold(
-    //   Modelowordadicionaisproduto(id: '', nome: '', valor: '0', quantidade: 0, foto: '', estaSelecionado: false, excluir: false),
-    //   (previousValue, element) {
-    //     return Modelowordadicionaisproduto(
-    //       id: '',
-    //       nome: '',
-    //       valor: (double.parse(previousValue.valor) + (double.parse(element.valor) * element.quantidade)).toString(),
-    //       quantidade: 0,
-    //       foto: '',
-    //       estaSelecionado: false,
-    //       excluir: false,
-    //     );
-    //   },
-    // );
-
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(5),
+  Widget _grupo(ThemeData tema, ColorScheme cores, ModeloOpcoesPacotes grupo) {
+    final montagem = _montagem(grupo);
+    final descricao =
+        grupo.descricaoExibida(descricoesEtapas: descricoesEtapas);
+    final retirada = retirarAcompanhamentos && grupo.id == 5;
+    final dados = (grupo.dados ?? const <ModeloDadosOpcoesPacotes>[])
+        .where((dado) => dado.estaSelecionado != false || montagem)
+        .toList();
+    final produtos = grupo.produtos ?? const <Modelowordprodutos>[];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: cores.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: 70,
-            child: InkWell(
-              onTap: () {
-                _expandOnChanged();
-              },
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Stack(
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  '${item.quantidade}x ${item.nome}',
-                                  maxLines: 1,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 30),
-                              Text(
-                                // ((double.parse(item.valorVenda) + (widget.somarValores ? double.parse(soma.valor) : 0)) * item.quantidade!).obterReal(),
-                                ((double.tryParse(item.valorVenda) ?? 0) *
-                                        (componente ? 1 : item.quantidade ?? 1))
-                                    .obterReal(),
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        // Text(item.tamanhos.isNotEmpty ? item.tamanhos.first.nome : ''),
-                      ],
-                    ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: SizedBox(
-                        width: 20,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          transitionBuilder: (child, anim) =>
-                              RotationTransition(
-                            turns: child.key == const ValueKey('icon1')
-                                ? Tween<double>(begin: 0.75, end: 1)
-                                    .animate(anim)
-                                : Tween<double>(begin: 1, end: 1).animate(anim),
-                            child: ScaleTransition(scale: anim, child: child),
-                          ),
-                          child: _isExpanded
-                              ? const Icon(Icons.keyboard_arrow_up_outlined,
-                                  key: ValueKey('icon2'))
-                              : const Icon(Icons.keyboard_arrow_down_outlined,
-                                  key: ValueKey('icon1')),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(
+            grupo.tituloExibido(
+                titulosEtapas: titulosEtapas,
+                padrao: montagem ? 'Ingredientes do Cardápio' : null),
+            style: tema.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          SizeTransition(
-            sizeFactor: _sizeTween.animate(_animation),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Divider(height: 1),
-                ...grupos
-                    .map((grupo) => grupo.paraExibicao(
-                        retirar: widget.retirarAcompanhamentos))
-                    .where((grupo) =>
-                        !componente ||
-                        grupo.dados?.isNotEmpty == true ||
-                        grupo.produtos?.isNotEmpty == true)
-                    .where((grupo) =>
-                        !widget.retirarAcompanhamentos ||
-                        grupo.id != 5 ||
-                        grupo.dados!.isNotEmpty)
-                    .map((e) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 10, top: 10),
-                        child: Text(
-                            e.tituloExibido(
-                                titulosEtapas: widget.titulosEtapas),
-                            style: const TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.bold)),
-                      ),
-                      if (e.dados != null) ...[
-                        ListView.builder(
-                          padding: const EdgeInsets.only(
-                              left: 10, top: 5, right: 10, bottom: 5),
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: e.dados!.length,
-                          itemBuilder: (context, index) {
-                            final dado = e.dados![index];
-
-                            return Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${dado.quantidade != null ? '${dado.quantidade}x ' : ''}${dado.nome}',
-                                    style: const TextStyle(fontSize: 15),
-                                  ),
-                                ),
-                                if (!widget.retirarAcompanhamentos || e.id != 5)
-                                  Text(
-                                    (double.parse(dado.valor ?? '0') *
-                                            (dado.quantidade ?? 1))
-                                        .obterReal(),
-                                    style: TextStyle(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary,
-                                        fontSize: 16),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                      ] else if (e.produtos != null) ...[
-                        ListView.builder(
-                          padding: const EdgeInsets.only(
-                              left: 10, top: 5, right: 10, bottom: 5),
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: e.produtos!.length,
-                          itemBuilder: (context, index) {
-                            final produto = e.produtos![index];
-
-                            return CardPedidoKit(
-                              item: produto,
-                              somarValores: false,
-                              retirarAcompanhamentos:
-                                  widget.retirarAcompanhamentos,
-                              titulosEtapas: widget.titulosEtapas,
-                            );
-                          },
-                        ),
-                      ],
-                    ],
-                  );
-                }),
-              ],
+          if (descricao != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(descricao,
+                  style: tema.textTheme.bodySmall
+                      ?.copyWith(color: cores.onSurfaceVariant)),
             ),
-          ),
-        ],
+          const SizedBox(height: 6),
+          for (final dado in dados)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: _linha(tema, cores, dado,
+                  montagem: montagem, retirada: retirada),
+            ),
+          for (final (indice, produto) in produtos.indexed)
+            CardPedidoKit(
+              key: ValueKey((produto.idVinculoCombo ?? produto.id, indice)),
+              item: produto,
+              somarValores: false,
+              retirarAcompanhamentos: retirarAcompanhamentos,
+              titulosEtapas: titulosEtapas,
+              descricoesEtapas: descricoesEtapas,
+            ),
+        ]),
       ),
     );
+  }
+
+  Widget _linha(
+      ThemeData tema, ColorScheme cores, ModeloDadosOpcoesPacotes dado,
+      {required bool montagem, required bool retirada}) {
+    final quantidade = dado.quantidade ?? 1;
+    final fracao = dado.quantimaximaselecao;
+    final nome = montagem
+        ? (dado.alteracaoMontagemCardapio ?? dado.montagemCardapio)
+                ?.descricaoVisualizacao ??
+            dado.nome
+        : fracao != null && fracao.isNotEmpty
+            ? '($fracao) ${dado.nome}'
+            : '${quantidade > 1 ? '$quantidade× ' : ''}${dado.nome}';
+    final valor = (double.tryParse(dado.valor ?? '') ?? 0) * quantidade;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (retirada) ...[
+        Icon(Icons.remove_circle_outline, size: 16, color: cores.error),
+        const SizedBox(width: 6),
+      ],
+      Expanded(
+        child: Text(nome,
+            style: tema.textTheme.bodyMedium
+                ?.copyWith(color: retirada ? cores.error : cores.onSurface)),
+      ),
+      if (!retirada && valor != 0) ...[
+        const SizedBox(width: 8),
+        Text(valor.obterReal(),
+            style: tema.textTheme.labelMedium?.copyWith(color: cores.primary)),
+      ],
+    ]);
   }
 }

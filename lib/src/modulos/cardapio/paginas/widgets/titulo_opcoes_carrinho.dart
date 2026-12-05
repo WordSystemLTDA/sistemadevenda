@@ -22,9 +22,14 @@ class TituloOpcoesCarrinho extends StatelessWidget {
   final Modelowordprodutos item;
   final ModeloOpcoesPacotes grupo;
   final Map<int, String>? titulosEtapas;
+  final Map<int, String>? descricoesEtapas;
 
   const TituloOpcoesCarrinho(
-      {super.key, required this.item, required this.grupo, this.titulosEtapas});
+      {super.key,
+      required this.item,
+      required this.grupo,
+      this.titulosEtapas,
+      this.descricoesEtapas});
 
   @override
   Widget build(BuildContext context) {
@@ -46,21 +51,34 @@ class TituloOpcoesCarrinho extends StatelessWidget {
       meiaBorda: grupo.id == 6 &&
           (grupo.dados ?? []).any((dado) => dado.somenteMetadeBorda),
     );
+    final descricao =
+        grupo.descricaoExibida(descricoesEtapas: descricoesEtapas);
+    final cabecalho = !montagemCardapio && [6, 7, 10, 13].contains(grupo.id)
+        ? LinhaValor(
+            descricao: titulo,
+            valor: Text(
+              ValoresPizza.subtotal(item, grupo).obterReal(),
+              key: ValueKey('subtotal_opcao_${grupo.id}'),
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.primary),
+            ),
+          )
+        : titulo;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 14, 10, 4),
-      child: !montagemCardapio && [6, 7, 10, 13].contains(grupo.id)
-          ? LinhaValor(
-              descricao: titulo,
-              valor: Text(
-                ValoresPizza.subtotal(item, grupo).obterReal(),
-                key: ValueKey('subtotal_opcao_${grupo.id}'),
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.primary),
-              ),
-            )
-          : titulo,
+      child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 4,
+          children: [
+            cabecalho,
+            if (descricao != null)
+              Text(descricao,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      )),
+          ]),
     );
   }
 }

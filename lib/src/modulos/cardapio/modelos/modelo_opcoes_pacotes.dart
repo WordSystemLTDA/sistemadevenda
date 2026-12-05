@@ -114,6 +114,15 @@ class ModeloOpcoesPacotes {
         ? personalizado
         : padrao ?? titulo;
   }
+
+  String? descricaoExibida({Map<int, String>? descricoesEtapas}) {
+    if (tipo == 7) return null;
+    final descricao =
+        (descricoesEtapas == null ? descricaoEtapa : descricoesEtapas[id])
+            ?.trim();
+    return descricao != null && descricao.isNotEmpty ? descricao : null;
+  }
+
   int get limiteOpcoes => limiteSelecao ?? 1;
 
   void registrarAcompanhamentosRetirados(
@@ -195,7 +204,9 @@ class ModeloOpcoesPacotes {
       if (fluxoCombo) 'fluxoCombo': true,
       if (fluxoKit) 'fluxoKit': true,
       if (fixoNoCombo) 'fixoNoCombo': true,
-      if (dadosFixosCombo != null) 'dadosFixosCombo': dadosFixosCombo!.map((dado) => dado.toMap()).toList(),
+      if (dadosFixosCombo != null)
+        'dadosFixosCombo':
+            dadosFixosCombo!.map((dado) => dado.toMap()).toList(),
       'opcoesPacote': opcoesPacote?.map((x) => x.toMap()).toList(),
       'dados': dados?.map((x) => x.toMap()).toList(),
       if (retirarAcompanhamentos != null)
@@ -216,9 +227,7 @@ class ModeloOpcoesPacotes {
         : '';
     return ModeloOpcoesPacotes(
       id: id,
-      ordemEtapa: idsEtapasVenda.contains(id) &&
-              ordem >= 0 &&
-              ordem < 10
+      ordemEtapa: idsEtapasVenda.contains(id) && ordem >= 0 && ordem < 10
           ? ordem
           : null,
       tituloEtapa: tituloEtapa.isEmpty ? null : tituloEtapa,

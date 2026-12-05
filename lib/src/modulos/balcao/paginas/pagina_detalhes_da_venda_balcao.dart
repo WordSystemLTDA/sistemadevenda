@@ -289,6 +289,7 @@ class _PaginaDetalhesDaVendaBalcaoState
                 if (pedido != null)
                   DetalhesPedidoVenda(
                       tipo: TipoCardapio.balcao,
+                      configuracao: _delivery.usuario.configbigchef,
                       numero: pedido.numero,
                       cliente: pedido.nome,
                       telefone: pedido.texto('celularCliente'),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
@@ -40,7 +42,11 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
   String? _erro;
   ServicoEdicaoPedido get _edicao => ServicoEdicaoPedido(widget.servico);
   bool get _podeEditar =>
-      _pedido != null && !_pedido!.encerradoOperacional && !_pedido!.pagamentoOnlineObrigatorio && !_ocupado && !_carregando;
+      _pedido != null &&
+      !_pedido!.encerradoOperacional &&
+      !_pedido!.pagamentoOnlineObrigatorio &&
+      !_ocupado &&
+      !_carregando;
 
   @override
   void initState() {
@@ -54,6 +60,7 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
       _carregando = true;
       _erro = null;
     });
+    unawaited(_atualizarConfiguracao());
     try {
       final resultados = await Future.wait([
         widget.servico.pedido(widget.id),
@@ -84,6 +91,15 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
       }
     } finally {
       if (mounted) setState(() => _carregando = false);
+    }
+  }
+
+  Future<void> _atualizarConfiguracao() async {
+    try {
+      await ServicoConfigBigchef(widget.servico.dio, widget.servico.usuario)
+          .listar(forcarAtualizacao: true);
+    } catch (erro) {
+      debugPrint('Não foi possível atualizar a configuração do pedido: $erro');
     }
   }
 
@@ -196,8 +212,8 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
                   onSelected: _imprimir,
                   itemBuilder: (_) => [
                         if (pedido?.aguardandoPagamentoOnline != true)
-                        PopupMenuItem(
-                            value: true, child: Text('Imprimir preparo')),
+                          PopupMenuItem(
+                              value: true, child: Text('Imprimir preparo')),
                         PopupMenuItem(
                             value: false, child: Text('Imprimir comprovante'))
                       ]),
@@ -235,7 +251,9 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
                                   },
                             icon: const Icon(Icons.add_shopping_cart),
                             label: const Text('Adicionar produtos')),
-                        if (!widget.modeloRecorrente && !pedido.pagamentoOnlineObrigatorio && pedido.restante > .009)
+                        if (!widget.modeloRecorrente &&
+                            !pedido.pagamentoOnlineObrigatorio &&
+                            pedido.restante > .009)
                           FilledButton.icon(
                               onPressed: _ocupado
                                   ? null
@@ -263,33 +281,41 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
                           onPressed: _listar,
                           icon: const Icon(Icons.refresh))),
                 if (pedido != null)
-                  DetalhesPedidoVenda(
-                    tipo: TipoCardapio.delivery,
-                    numero: pedido.numero,
-                    cliente: pedido.nome,
-                    telefone: pedido.texto('celularCliente'),
-                    modalidade: pedido.nomeEntrega,
-                    endereco: pedido.tipoEntrega == '1' ? pedido.endereco : '',
-                    observacao: pedido.observacao,
-                    produtos: _dados?.produtos ?? [],
-                    total: pedido.total,
-                    recebido: pedido.pago,
-                    entrega: pedido.taxaEntrega,
-                    desconto: valorDelivery(pedido.dados['valorDesconto']),
-                    acrescimo: valorDelivery(pedido.dados['valorAcrescimo']),
-                    editarPedido: _podeEditar && !widget.modeloRecorrente
-                        ? _editarPedido
-                        : null,
-                    editarProduto: _podeEditar ? _editarProduto : null,
-                    pagamentos: Column(children: [
-                      for (final p in pedido.pagamentos)
-                        ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('${p['nome']}'),
-                            trailing:
-                                Text(valorDelivery(p['valor']).obterReal()))
-                    ]),
-                  ),
+                  ListenableBuilder(
+                      listenable: widget.servico.usuario,
+                      builder: (context, _) => DetalhesPedidoVenda(
+                            tipo: TipoCardapio.delivery,
+                            numero: pedido.numero,
+                            cliente: pedido.nome,
+                            telefone: pedido.texto('celularCliente'),
+                            modalidade: pedido.nomeEntrega,
+                            endereco: pedido.tipoEntrega == '1'
+                                ? pedido.endereco
+                                : '',
+                            configuracao: widget.servico.usuario.configbigchef,
+                            observacao: pedido.observacao,
+                            produtos: _dados?.produtos ?? [],
+                            total: pedido.total,
+                            recebido: pedido.pago,
+                            entrega: pedido.taxaEntrega,
+                            desconto:
+                                valorDelivery(pedido.dados['valorDesconto']),
+                            acrescimo:
+                                valorDelivery(pedido.dados['valorAcrescimo']),
+                            editarPedido:
+                                _podeEditar && !widget.modeloRecorrente
+                                    ? _editarPedido
+                                    : null,
+                            editarProduto: _podeEditar ? _editarProduto : null,
+                            pagamentos: Column(children: [
+                              for (final p in pedido.pagamentos)
+                                ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text('${p['nome']}'),
+                                    trailing: Text(
+                                        valorDelivery(p['valor']).obterReal()))
+                            ]),
+                          )),
               ])),
     );
   }

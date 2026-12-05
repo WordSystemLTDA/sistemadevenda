@@ -534,6 +534,7 @@ class _PaginaAcompanharPedidoState extends State<PaginaAcompanharPedido>
                       setarQuantidade: (increase) {},
                       value: '',
                       tipo: widget.tipo,
+                      configuracao: _usuario.configbigchef ?? _configBigchef,
                       podeEditar: !itemAgrupado && _podeEditarProduto(item),
                       onEditar:
                           itemAgrupado ? null : () => _abrirEdicaoProduto(item),

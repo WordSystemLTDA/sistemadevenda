@@ -286,12 +286,20 @@ class _CardCarrinhoItensRecorrentesState
                 if ((item.opcoesPacotesListaFinal ?? []).isNotEmpty) ...[
                   const Divider(height: 1),
                 ],
-                ...(item.opcoesPacotesListaFinal ?? []).map((e) {
+                ...OpcoesConferidas.paraPedido(
+                        item.opcoesPacotesListaFinal, widget.configBigchef)
+                    .map((e) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (e.dados != null && e.dados!.isNotEmpty) ...[
-                        TituloOpcoesCarrinho(item: item, grupo: e),
+                        TituloOpcoesCarrinho(
+                            item: item,
+                            grupo: e,
+                            titulosEtapas:
+                                widget.configBigchef?.titulosEtapasVenda,
+                            descricoesEtapas:
+                                widget.configBigchef?.descricoesEtapasVenda),
                         ListView.builder(
                           padding: const EdgeInsets.only(
                               left: 10, top: 5, right: 10, bottom: 5),
@@ -307,15 +315,22 @@ class _CardCarrinhoItensRecorrentesState
                                     e.id, dado, e.dados!.length),
                                 style: const TextStyle(fontSize: 15),
                               ),
-                              valor: Text(
-                                (_valorNumerico(dado.valor) *
-                                        (dado.quantidade ?? 1))
-                                    .obterReal(),
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontSize: 16,
-                                ),
-                              ),
+                              valor: e.id == 5 &&
+                                      widget.configBigchef
+                                              ?.imprimirAcompanhamentosRetirados ==
+                                          true
+                                  ? const SizedBox.shrink()
+                                  : Text(
+                                      (_valorNumerico(dado.valor) *
+                                              (dado.quantidade ?? 1))
+                                          .obterReal(),
+                                      style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                        fontSize: 16,
+                                      ),
+                                    ),
                             );
                           },
                         ),
@@ -337,7 +352,15 @@ class _CardCarrinhoItensRecorrentesState
                             final produto = e.produtos![index];
 
                             return CardPedidoKit(
-                                item: produto, somarValores: false);
+                                item: produto,
+                                somarValores: false,
+                                retirarAcompanhamentos: widget.configBigchef
+                                        ?.imprimirAcompanhamentosRetirados ==
+                                    true,
+                                titulosEtapas:
+                                    widget.configBigchef?.titulosEtapasVenda,
+                                descricoesEtapas: widget
+                                    .configBigchef?.descricoesEtapasVenda);
                           },
                         ),
                       ],
