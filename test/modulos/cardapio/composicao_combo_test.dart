@@ -67,6 +67,7 @@ void main() {
       final cardapio = ProvedorCardapio(CategoriasTeste(), usuario);
       final provedor = ProvedorProduto(cardapio, usuario);
       final observacao = TextEditingController();
+      var conclusoes = 0;
       addTearDown(() {
         observacao.dispose();
         provedor.dispose();
@@ -110,6 +111,7 @@ void main() {
                 },
                 {
                   'id': id == 3 ? 11 : 7,
+                  'tipo': id == 3 ? 1 : 2,
                   'titulo': id == 3 ? 'Sabor do suco' : 'Adicionais',
                   'obrigatorio': id == 3,
                   'dados': [
@@ -120,6 +122,22 @@ void main() {
                     },
                   ],
                 },
+                if (id == 3)
+                  {
+                    'id': 13,
+                    'tipo': 9,
+                    'titulo': 'Como preparar?',
+                    'obrigatorio': true,
+                    'limiteSelecao': 1,
+                    'dados': [
+                      {
+                        'id': 'agua',
+                        'nome': 'Com água',
+                        'estaSelecionado': true
+                      },
+                      {'id': 'leite', 'nome': 'Com leite'},
+                    ],
+                  },
               ],
             },
         ],
@@ -144,7 +162,7 @@ void main() {
             catalogo: catalogo,
             provedor: provedor,
             observacao: observacao,
-            aoConcluir: () {},
+            aoConcluir: () => conclusoes++,
           ),
         ),
       ));
@@ -171,6 +189,41 @@ void main() {
       await tester.tap(noDog('Personalizar'));
       await tester.pumpAndSettle();
       expect(find.text('Adicionais'), findsOneWidget);
+
+      Future<void> avancar() async {
+        await tester.tap(find.text('Avançar'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> voltar() async {
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+      }
+
+      await voltar();
+      await avancar();
+      expect(find.text('Item 1 de 3 · Dog Alcatra'), findsOneWidget);
+      await avancar();
+      expect(find.text('Item 2 de 3 · Batata Frita'), findsOneWidget);
+      await voltar();
+      expect(find.text('Item 1 de 3 · Dog Alcatra'), findsOneWidget);
+      await avancar();
+      await avancar();
+      expect(find.text('Item 3 de 3 · Suco'), findsOneWidget);
+      expect(find.text('Sabor do suco'), findsOneWidget);
+      await tester.ensureVisible(find.text('Uva'));
+      await tester.tap(find.text('Uva'));
+      await tester.pumpAndSettle();
+      await avancar();
+      expect(find.text('Como preparar?'), findsOneWidget);
+      await avancar();
+      expect(find.text('Produtos no combo'), findsOneWidget);
+      expect(noDog('Conferido'), findsOneWidget);
+      expect(find.text('Escolha obrigatória'), findsNothing);
+      expect(conclusoes, 0);
+      await tester.tap(find.text('Concluir'));
+      await tester.pumpAndSettle();
+      expect(conclusoes, 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

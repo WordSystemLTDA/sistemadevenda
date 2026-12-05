@@ -54,9 +54,10 @@ class ComposicaoProduto extends StatefulWidget {
 
 class _ComposicaoProdutoState extends State<ComposicaoProduto> {
   final _rolagem = ScrollController();
+  final _conferidos = <int>{};
+  List<int> _sequenciaGuiada = const [];
   int? _componente;
   int? _etapa;
-  bool _guiado = false;
   String _baseHostImagens = 'https://bigchef.com.br';
 
   ProvedorProduto get provedor => widget.provedor;
@@ -102,32 +103,34 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
           .where((grupo) => grupo.id == id)
           .firstOrNull;
 
-  int _pendente({int? ignorar}) =>
-      itens
-          .asMap()
-          .keys
-          .where((indice) =>
-              indice != ignorar &&
-              _etapas(indice).any((etapa) =>
-                  ComposicaoVenda.erroEtapa(
-                      etapa, _escolha(etapa.id, indice)) !=
-                  null))
-          .firstOrNull ??
-      -1;
+  bool _exigeEscolha(int componente) => _etapas(componente).any((etapa) =>
+      ComposicaoVenda.erroEtapa(etapa, _escolha(etapa.id, componente)) != null);
 
-  void _mostrar(int? componente, int? etapa, {bool? guiado}) {
+  void _mostrar(int? componente, int? etapa) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _componente = componente;
       _etapa = etapa;
-      _guiado = guiado ?? _guiado;
+      if (componente == null) _sequenciaGuiada = const [];
     });
     if (_rolagem.hasClients) _rolagem.jumpTo(0);
   }
 
-  void _personalizar(int indice, {required bool guiado}) {
-    final primeira = _etapas(indice).firstOrNull;
-    if (primeira != null) _mostrar(indice, primeira.id, guiado: guiado);
+  void _personalizar(int indice, {bool ultimaEtapa = false}) {
+    final etapas = _etapas(indice);
+    final etapa = ultimaEtapa ? etapas.lastOrNull : etapas.firstOrNull;
+    if (etapa == null) return;
+    _conferidos.remove(indice);
+    _mostrar(indice, etapa.id);
+  }
+
+  int? _vizinhoNaSequencia(int componente, int deslocamento) {
+    final posicao = _sequenciaGuiada.indexOf(componente);
+    if (posicao < 0) return null;
+    final vizinho = posicao + deslocamento;
+    return vizinho >= 0 && vizinho < _sequenciaGuiada.length
+        ? _sequenciaGuiada[vizinho]
+        : null;
   }
 
   void _avancar() {
@@ -145,20 +148,33 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
       }
       if (indice < etapas.length - 1) {
         _mostrar(_componente, etapas[indice + 1].id);
-      } else if (_componente == null) {
-        widget.aoConcluir();
-      } else if (_guiado && _pendente(ignorar: _componente) >= 0) {
-        _personalizar(_pendente(ignorar: _componente), guiado: true);
+      } else if (_componente case final componente?) {
+        _conferidos.add(componente);
+        if (_vizinhoNaSequencia(componente, 1) case final proximo?) {
+          _personalizar(proximo);
+        } else {
+          _mostrar(null, null);
+        }
       } else {
-        _mostrar(null, null);
+        widget.aoConcluir();
       }
       return;
     }
-    final pendente = _pendente();
-    if (pendente >= 0) {
-      _personalizar(pendente, guiado: true);
+    final indices = itens.asMap().keys;
+    final pendentes = indices.where(_exigeEscolha).toSet();
+    if (pendentes.isNotEmpty) {
+      _sequenciaGuiada = widget.catalogo.fluxoCombo
+          ? [
+              for (final indice in indices)
+                if (pendentes.contains(indice) ||
+                    (!_conferidos.contains(indice) &&
+                        _etapas(indice).isNotEmpty))
+                  indice,
+            ]
+          : pendentes.toList();
+      _personalizar(_sequenciaGuiada.first);
     } else if (etapas.isNotEmpty) {
-      _mostrar(null, etapas.first.id, guiado: true);
+      _mostrar(null, etapas.first.id);
     } else {
       widget.aoConcluir();
     }
@@ -169,9 +185,15 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
     final indice = etapas.indexWhere((grupo) => grupo.id == _etapa);
     if (indice > 0) {
       _mostrar(_componente, etapas[indice - 1].id);
-    } else {
-      _mostrar(null, null);
+      return;
     }
+    if (widget.catalogo.fluxoCombo && _componente != null) {
+      if (_vizinhoNaSequencia(_componente!, -1) case final anterior?) {
+        _personalizar(anterior, ultimaEtapa: true);
+        return;
+      }
+    }
+    _mostrar(null, null);
   }
 
   @override
@@ -184,13 +206,19 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
     final etapa = indice < 0 ? null : etapas[indice];
     final erro = itens.any((item) => item.erroPersonalizacaoCombo != null);
     final concluir = componente == null &&
-        _pendente() < 0 &&
+        !itens.asMap().keys.any(_exigeEscolha) &&
         (etapa == null ? etapas.isEmpty : indice == etapas.length - 1);
+    final concluirCombo =
+        concluir && etapa == null && widget.catalogo.fluxoCombo;
     final rotulo = concluir
-        ? widget.editando
-            ? 'Salvar no carrinho'
-            : 'Adicionar ao carrinho'
-        : componente != null && indice == etapas.length - 1 && !_guiado
+        ? concluirCombo
+            ? 'Concluir'
+            : widget.editando
+                ? 'Salvar no carrinho'
+                : 'Adicionar ao carrinho'
+        : componente != null &&
+                indice == etapas.length - 1 &&
+                _sequenciaGuiada.isEmpty
             ? 'Salvar escolhas'
             : 'Avançar';
     return PopScope(
@@ -252,15 +280,14 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
                     escolhas: escolhas[indice],
                     baseHostImagens: widget.baseHostImagens ?? _baseHostImagens,
                     tipo: tipo,
-                    pendente: _etapas(indice).any((etapa) =>
-                        ComposicaoVenda.erroEtapa(
-                            etapa, _escolha(etapa.id, indice)) !=
-                        null),
+                    pendente: _exigeEscolha(indice),
+                    conferido: widget.catalogo.fluxoCombo &&
+                        _conferidos.contains(indice),
                     valor: ComposicaoVenda.valorComponente(
                         escolhas[indice], provedor.modeloValorBorda),
                     aoPersonalizar: item.erroPersonalizacaoCombo == null &&
                             _etapas(indice).isNotEmpty
-                        ? () => _personalizar(indice, guiado: false)
+                        ? () => _personalizar(indice)
                         : null,
                   ),
                 const SizedBox(height: 12),

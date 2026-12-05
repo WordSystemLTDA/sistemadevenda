@@ -16,6 +16,7 @@ class CardKit extends StatefulWidget {
     this.tipo = 'combo',
     this.valor,
     this.pendente = false,
+    this.conferido = false,
     this.baseHostImagens,
     this.aoPersonalizar,
   });
@@ -25,6 +26,7 @@ class CardKit extends StatefulWidget {
   final String tipo;
   final double? valor;
   final bool pendente;
+  final bool conferido;
   final String? baseHostImagens;
   final VoidCallback? aoPersonalizar;
 
@@ -182,6 +184,12 @@ class _CardKitState extends State<CardKit> {
                         texto: 'Escolha obrigatória',
                         icone: Icons.info_outline_rounded,
                         cor: cores.tertiary,
+                      )
+                    else if (widget.conferido)
+                      StatusAtendimento(
+                        texto: 'Conferido',
+                        icone: Icons.check_rounded,
+                        cor: cores.primary,
                       ),
                     if (item.erroPersonalizacaoCombo case final erro?)
                       Text(
