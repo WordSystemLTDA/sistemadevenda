@@ -77,7 +77,7 @@ class ImpressaoDelivery {
         ),
       if (!preparo || ambos)
         ...comprovantes(servico, pedidoConfirmado.comEndereco(dados), produtos,
-            config: configuracao),
+            config: configuracao, dadosCardapio: dados),
     ];
     return chaveRecorrente == null
         ? mensagens
@@ -517,7 +517,9 @@ class ImpressaoDelivery {
 
   static List<String> comprovantes(ServicoDelivery servico,
       PedidoDelivery pedido, List<Modelowordprodutos> produtos,
-      {TipoCardapio tipo = TipoCardapio.delivery, ConfigDelivery? config}) {
+      {TipoCardapio tipo = TipoCardapio.delivery,
+      ConfigDelivery? config,
+      Modeloworddadoscardapio? dadosCardapio}) {
     if (pedido.aguardandoPagamentoOnline) {
       throw StateError('Aguarde a confirmação do pagamento pelo Mercado Pago.');
     }
@@ -527,6 +529,11 @@ class ImpressaoDelivery {
     final comanda = tipo == TipoCardapio.balcao
         ? 'Balcão ${pedido.id}'
         : 'Delivery ${pedido.id}';
+    String dadoEmpresa(String campo, String? valorDetalhe) {
+      final valor = pedido.texto(campo).trim();
+      return valor.isEmpty ? (valorDetalhe?.trim() ?? '') : valor;
+    }
+
     // Sem a configuração local, preserva os detalhes para o servidor de
     // impressão aplicar a opção vigente da config_bigchef.
     final somenteResumo = pedido.tipoEntrega == '1' &&
@@ -561,14 +568,13 @@ class ImpressaoDelivery {
         'nomelancamento': pagamentos,
         'somaValorHistorico': pedido.pago.toStringAsFixed(2),
         'comanda': comanda,
-        for (final campo in [
-          'celularEmpresa',
-          'cnpjEmpresa',
-          'enderecoEmpresa',
-          'nomeEmpresa',
-          'celularCliente'
-        ])
-          campo: pedido.texto(campo),
+        'celularEmpresa':
+            dadoEmpresa('celularEmpresa', dadosCardapio?.celularEmpresa),
+        'cnpjEmpresa': dadoEmpresa('cnpjEmpresa', dadosCardapio?.cnpjEmpresa),
+        'enderecoEmpresa':
+            dadoEmpresa('enderecoEmpresa', dadosCardapio?.enderecoEmpresa),
+        'nomeEmpresa': dadoEmpresa('nomeEmpresa', dadosCardapio?.nomeEmpresa),
+        'celularCliente': pedido.texto('celularCliente'),
         ...camposEnderecoComprovante(pedido),
         'total': pedido.total.toStringAsFixed(2),
         'permanencia': '',

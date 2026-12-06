@@ -82,6 +82,8 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
         nomeMesa: nomeMesa,
         nomeCliente: 'Cliente teste',
         nomeEmpresa: 'Restaurante teste',
+        celularEmpresa: '(44) 90000-0001',
+        cnpjEmpresa: '12.345.678/0001-90',
         dataAbertura: '2026-09-12T16:00:00',
         numeroPedido: '30',
         valorTotal: '85.00',
@@ -418,6 +420,8 @@ void main() {
       expect(modulo.servidor.mensagens, hasLength(1));
       final reimpressao =
           ImpressaoPendente(modulo.servidor.mensagens.single).dados;
+      expect(reimpressao['celularEmpresa'], '(44) 90000-0001');
+      expect(reimpressao['cnpjEmpresa'], '12.345.678/0001-90');
 
       await tester.scrollUntilVisible(find.text('Fechar conta'), 120);
       await tester.tap(find.text('Fechar conta'));

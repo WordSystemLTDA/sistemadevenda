@@ -18,6 +18,15 @@ class _ServicoFalha extends ServicoDeliveryTeste {
       throw StateError('Dados indisponiveis');
 }
 
+class _ServicoComEmpresa extends ServicoDeliveryTeste {
+  @override
+  Future<Modeloworddadoscardapio> dadosCardapio(String id) async =>
+      (await super.dadosCardapio(id))
+        ..celularEmpresa = '(44) 90000-0001'
+        ..cnpjEmpresa = '12.345.678/0001-90'
+        ..enderecoEmpresa = 'Rua da Empresa, 100';
+}
+
 class _ServicoPix extends ServicoDeliveryTeste {
   final enviosPix = <Map<String, dynamic>>[];
   @override
@@ -32,6 +41,28 @@ class _ServicoPix extends ServicoDeliveryTeste {
 }
 
 void main() {
+  for (final (tipoEntrega, tipoImpressao) in [('1', '3'), ('2', '2')]) {
+    test('comprovante $tipoImpressao completa os dados da empresa pelo detalhe',
+        () async {
+      final servico = _ServicoComEmpresa()
+        ..produtosCardapio = [impressao.produto(computador: 'COZINHA')];
+      final pedido = pedidoTeste(campos: {
+        'tipodeentrega': tipoEntrega,
+        'celularEmpresa': '',
+        'cnpjEmpresa': '',
+        'celularCliente': '(44) 90000-0002',
+      });
+      final mensagens = await ImpressaoDelivery.prepararMensagens(servico, pedido,
+          config: const ConfigDelivery());
+      final comprovante = jsonDecode(mensagens.single) as Map;
+      expect(comprovante['tipoImpressao'], tipoImpressao);
+      expect(comprovante['celularEmpresa'], '(44) 90000-0001');
+      expect(comprovante['cnpjEmpresa'], '12.345.678/0001-90');
+      expect(comprovante['enderecoEmpresa'], 'Rua da Empresa, 100');
+      expect(comprovante['celularCliente'], '(44) 90000-0002');
+    });
+  }
+
   for (final enviarPix in [false, true]) {
     testWidgets('concluir controla envio Pix e retentativa: $enviarPix',
         (tester) async {

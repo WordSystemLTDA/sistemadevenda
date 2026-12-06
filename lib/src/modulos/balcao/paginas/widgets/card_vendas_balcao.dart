@@ -252,7 +252,7 @@ class _CardVendasBalcaoState extends State<CardVendasBalcao> {
                                     informacoes.informacoes.subtotal,
                                 cnpjEmpresa: informacoes.informacoes.docempresa,
                                 celularEmpresa:
-                                    informacoes.informacoes.celularcliente,
+                                    informacoes.informacoes.celularempresa,
                                 enderecoEmpresa:
                                     informacoes.informacoes.enderecoempresa,
                                 permanencia: newDuration,
@@ -313,7 +313,7 @@ class _CardVendasBalcaoState extends State<CardVendasBalcao> {
                                     informacoes.informacoes.subtotal,
                                 cnpjEmpresa: informacoes.informacoes.docempresa,
                                 celularEmpresa:
-                                    informacoes.informacoes.celularcliente,
+                                    informacoes.informacoes.celularempresa,
                                 enderecoEmpresa:
                                     informacoes.informacoes.enderecoempresa,
                                 permanencia: newDuration,

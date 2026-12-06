@@ -505,7 +505,7 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
             })),
             somaValorHistorico: informacoes.informacoes.subtotal,
             cnpjEmpresa: informacoes.informacoes.docempresa,
-            celularEmpresa: informacoes.informacoes.celularcliente,
+            celularEmpresa: informacoes.informacoes.celularempresa,
             enderecoEmpresa: informacoes.informacoes.enderecoempresa,
             permanencia: newDuration,
             local: '',

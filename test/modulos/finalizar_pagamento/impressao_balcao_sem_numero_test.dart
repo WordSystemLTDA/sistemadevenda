@@ -27,9 +27,11 @@ class _InformacoesTeste extends Fake implements InformacoesRetornoModelo {
   @override
   String get subtotal => '10.00';
   @override
-  String get docempresa => '';
+  String get docempresa => '12.345.678/0001-90';
   @override
-  String get celularcliente => '';
+  String get celularempresa => '(44) 90000-0001';
+  @override
+  String get celularcliente => '(44) 90000-0002';
   @override
   String get enderecoempresa => '';
   @override
@@ -209,6 +211,8 @@ void main() {
             .where((mensagem) => mensagem['tipoImpressao'] == '2');
         expect(preparos, hasLength(preparoUnido ? 0 : 1));
         expect(consumos, hasLength(1));
+        expect(consumos.single['celularEmpresa'], '(44) 90000-0001');
+        expect(consumos.single['cnpjEmpresa'], '12.345.678/0001-90');
         for (final mensagem in [...preparos, ...consumos]) {
           expect(mensagem['numeroPedido'], '');
           expect(mensagem['comanda'], 'Balcão 138');

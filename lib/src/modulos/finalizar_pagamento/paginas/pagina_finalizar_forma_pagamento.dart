@@ -698,7 +698,7 @@ class _PaginaFinalizarFormaPagamentoState
                                     informacoes.informacoes.subtotal,
                                 cnpjEmpresa: informacoes.informacoes.docempresa,
                                 celularEmpresa:
-                                    informacoes.informacoes.celularcliente,
+                                    informacoes.informacoes.celularempresa,
                                 enderecoEmpresa:
                                     informacoes.informacoes.enderecoempresa,
                                 permanencia: newDuration,
