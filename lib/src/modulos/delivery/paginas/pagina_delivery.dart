@@ -43,6 +43,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
   Timer? _debounce;
   late final MonitorAtualizacaoTela _monitorAtualizacao;
   StreamSubscription<PedidoDelivery>? _atualizacoes;
+  StreamSubscription<({String idLocal, PedidoDelivery pedido})>? _confirmacoes;
   bool _rotaAberta = false,
       _ativo = true,
       _processandoLote = false,
@@ -56,6 +57,11 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
     _atualizacoes = ServicoDelivery.pedidosAtualizados.listen((pedido) {
       if (!mounted) return;
       _provedor.atualizarPedido(pedido);
+    });
+    _confirmacoes = Sincronizador.instancia?.deliveryConfirmados.listen((evento) {
+      if (mounted) {
+        _provedor.receberDeliveryConfirmado(evento.idLocal, evento.pedido);
+      }
     });
     _provedor.listar();
     _monitorAtualizacao = MonitorAtualizacaoTela(
@@ -88,6 +94,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
     _monitorAtualizacao.dispose();
     _debounce?.cancel();
     _atualizacoes?.cancel();
+    _confirmacoes?.cancel();
     _busca.dispose();
     super.dispose();
   }

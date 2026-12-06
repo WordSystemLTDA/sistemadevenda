@@ -442,10 +442,19 @@ void main() {
   test('Delivery recebe recibo antes de liberar finalizacao em uma API rapida',
       () async {
     final fila = await guardarDelivery();
-    final id = (await banco.operacoes(sync.escopo)).single['id'] as String;
+    final operacao = (await banco.operacoes(sync.escopo)).single;
+    final id = operacao['id'] as String;
+    final evento = sync.deliveryConfirmados.first;
     conectado = true;
     await sync.enviarDeliveryAoFinalizar(id);
     expect(await banco.operacoes(sync.escopo), isEmpty);
+    final confirmado = await evento.timeout(const Duration(seconds: 1));
+    expect(confirmado.idLocal, operacao['atendimento']);
+    expect(confirmado.pedido.id, '401');
+    expect(confirmado.pedido.numero, '33');
+    expect(confirmado.pedido.salvoNoAparelho, isFalse);
+    expect(confirmado.pedido.total, 5);
+    expect(confirmado.pedido.pago, 5);
     expect(await fila.listar(), isEmpty);
     expect(tentativas, hasLength(1));
     expect(socket.filaImpressao.itens, isEmpty);

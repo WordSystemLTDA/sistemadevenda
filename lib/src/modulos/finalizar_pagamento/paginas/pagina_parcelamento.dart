@@ -208,15 +208,6 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
           ) ==
           (widget.valor * 100).round();
 
-  void _notificarDeliveryFinalizadoEmSegundoPlano(
-      ServicoDelivery servico, String id) {
-    unawaited(() async {
-      try {
-        servico.notificarPedidoAtualizado(await servico.pedido(id));
-      } catch (_) {}
-    }());
-  }
-
   void _retornarRecebimentoObrigatorioConcluido() {
     final navegador = Navigator.of(context, rootNavigator: true);
     navegador.popUntil(
@@ -262,6 +253,7 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
           behavior: SnackBarBehavior.floating,
         ));
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _finalizarDelivery() async {
@@ -297,20 +289,20 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
     final quitado = pagamentoIntegral || atualizado.restante <= 0.009;
     if (quitado) {
       if (provedor.recebimentoObrigatorioDelivery) {
-        final falhaConfirmacao =
-            await _enviarConfirmacaoPedidoAposFinalizar(servico, atualizado);
-        _notificarDeliveryFinalizadoEmSegundoPlano(servico, widget.idVenda);
+        servico.atualizarPedidoEmSegundoPlano(widget.idVenda);
+        final confirmarWhatsApp =
+            _enviarConfirmacaoPedidoAposFinalizar(servico, atualizado);
         if (!mounted) return;
         final mensageiro = ScaffoldMessenger.maybeOf(context);
         _retornarRecebimentoObrigatorioConcluido();
-        _mostrarFalhaConfirmacaoAposRetorno(mensageiro, falhaConfirmacao);
+        unawaited(confirmarWhatsApp.then(
+            (falha) => _mostrarFalhaConfirmacaoAposRetorno(mensageiro, falha)));
         return;
       }
       await servico.concluir(atualizado);
       await servico.confirmar(widget.idVenda);
-      final falhaConfirmacao =
-          await _enviarConfirmacaoPedidoAposFinalizar(servico, atualizado);
-      _notificarDeliveryFinalizadoEmSegundoPlano(servico, widget.idVenda);
+      final confirmarWhatsApp =
+          _enviarConfirmacaoPedidoAposFinalizar(servico, atualizado);
       provedorBalcao.observacaoDoPedido = '';
       final contexto = carrinhoProvedor.contexto;
       if (!pedido.salvoNoAparelho &&
@@ -323,7 +315,8 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
       final mensageiro = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context, rootNavigator: true).popUntil((rota) =>
           rota.settings.name == provedor.rotaRetornoDelivery || rota.isFirst);
-      _mostrarFalhaConfirmacaoAposRetorno(mensageiro, falhaConfirmacao);
+      unawaited(confirmarWhatsApp.then(
+          (falha) => _mostrarFalhaConfirmacaoAposRetorno(mensageiro, falha)));
       return;
     }
 

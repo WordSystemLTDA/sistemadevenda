@@ -108,6 +108,20 @@ class ServicoDelivery {
     if (!_pedidosAtualizados.isClosed) _pedidosAtualizados.add(pedido);
   }
 
+  void atualizarPedidoEmSegundoPlano(String id) {
+    final conta = usuario.usuario;
+    unawaited(() async {
+      try {
+        final atualizado = await pedido(id);
+        if (identical(conta, usuario.usuario)) {
+          notificarPedidoAtualizado(atualizado);
+        }
+      } catch (_) {
+        // O painel ainda pode carregar o pedido pela listagem normal.
+      }
+    }());
+  }
+
   Future<dynamic> consultar(String rota,
           [Map<String, dynamic> campos = const {}]) =>
       _requisicao(rota, campos, false);
@@ -664,6 +678,7 @@ class ServicoDelivery {
     if (FilaDeliveryOffline.local(id)) {
       await (await _exigirFilaLocal())
           .confirmar(id, pagamentoPendente: pagarDepois);
+      atualizarPedidoEmSegundoPlano(id);
       final sync = Sincronizador.instancia;
       try {
         await sync
@@ -684,6 +699,7 @@ class ServicoDelivery {
       'id': id,
       if (pagarDepois) 'pagar_depois': true,
     });
+    atualizarPedidoEmSegundoPlano(id);
   }
 
   Future<void> excluirRascunho(String id) async {

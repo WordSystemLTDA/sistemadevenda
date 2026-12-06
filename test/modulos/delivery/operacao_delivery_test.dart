@@ -601,11 +601,15 @@ void main() {
     await tester.drag(find.byType(TabBarView), const Offset(-700, 0));
     await tester.pumpAndSettle();
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
-    await p.listar();
+    final atualizar = p.listar();
+    await tester.pump(const Duration(milliseconds: 750));
+    await atualizar;
     await tester.pumpAndSettle();
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 1);
     s.respostaLista = () async => etapasTeste().skip(1).toList();
-    await p.listar();
+    final atualizarSemPrimeiraEtapa = p.listar();
+    await tester.pump(const Duration(milliseconds: 750));
+    await atualizarSemPrimeiraEtapa;
     await tester.pumpAndSettle();
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
     expect(tester.takeException(), isNull);

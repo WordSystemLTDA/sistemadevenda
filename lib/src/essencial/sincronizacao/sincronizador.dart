@@ -22,6 +22,8 @@ import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/servicos/armazenamento_carrinhos.dart';
 import 'package:app/src/modulos/delivery/servicos/preparacao_delivery_offline.dart';
 import 'package:app/src/modulos/delivery/servicos/cancelamentos_delivery_offline.dart';
+import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
+import 'package:app/src/modulos/delivery/servicos/fila_delivery_offline.dart';
 import 'package:app/src/modulos/finalizar_pagamento/uteis/calculo_finalizacao_atendimento.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -63,6 +65,10 @@ class Sincronizador extends ChangeNotifier {
   Future<void>? _retentativaManual;
   Future<void>? _retomandoEnvios;
   final _recebimentosDelivery = <String, Completer<void>>{};
+  final _deliveryConfirmados =
+      StreamController<({String idLocal, PedidoDelivery pedido})>.broadcast();
+  Stream<({String idLocal, PedidoDelivery pedido})> get deliveryConfirmados =>
+      _deliveryConfirmados.stream;
   final revisaoCatalogo = ValueNotifier<int>(0);
   Future<void>? _configurando;
   String escopo = '';
@@ -1909,6 +1915,10 @@ class Sincronizador extends ChangeNotifier {
             .registrar(mensagens, servidor: op['destino'] as String);
       }
       await banco.atualizarOperacao(id, {'estado': 'concluido', 'erro': null});
+      if (op['acao'] == 'delivery') {
+        await _publicarDeliveryConfirmado(alvo, atendimento, recibo);
+        _deliveryRecebido(alvo, id);
+      }
       unawaited(_pedidosRede.processar());
       _detalhesAtualizados.remove(atendimento);
       socket.write(jsonEncode({
@@ -1932,15 +1942,60 @@ class Sincronizador extends ChangeNotifier {
       // O servidor nao devolve o aviso WebSocket ao aparelho que o enviou.
       // Atualiza a tela de origem somente depois de persistir o recibo e
       // liberar o pedido local; a API ja conserva a etapa operacional confirmada.
-      if (op['acao'] == 'delivery') {
-        _deliveryRecebido(alvo, id);
-      }
       if (op['acao'] != 'abertura') aoAtualizarTelas?.call();
     }
     // Preparos antigos ja persistidos no PC nao atrasam o POST de uma venda
     // nova. Sua etapa segue protegida pelo retrato LAN ate a reconciliacao.
     await _reconciliarPreparosDelivery(alvo, url);
     if (fila.isEmpty && alvo == escopo && !_descartado) _erroDeEnvio = null;
+  }
+
+  Future<void> _publicarDeliveryConfirmado(
+      String alvo, String idLocal, Map<String, dynamic> recibo) async {
+    final conta = usuario.usuario;
+    if (_descartado ||
+        alvo != escopo ||
+        conta == null ||
+        !_deliveryConfirmados.hasListener ||
+        !FilaDeliveryOffline.local(idLocal)) {
+      return;
+    }
+    try {
+      final local = await FilaDeliveryOffline(banco,
+              escopo: alvo,
+              empresa: conta.empresa ?? '',
+              usuario: conta.id ?? '',
+              destino: destino)
+          .pedido(idLocal);
+      if (_descartado ||
+          alvo != escopo ||
+          !identical(conta, usuario.usuario) ||
+          local.dados['preparoRedePendente'] == true) {
+        return;
+      }
+      _deliveryConfirmados.add((
+        idLocal: idLocal,
+        pedido: PedidoDelivery.fromMap({
+          ...local.dados,
+          'id': recibo['idDelivery'].toString(),
+          'idVenda': recibo['idVenda']?.toString() ?? '0',
+          'numeroPedido': recibo['numeroPedido'].toString(),
+          'idopcoescarrossel': recibo['idopcoescarrossel']?.toString() ?? '',
+          'dataAbertura': DateTime.fromMillisecondsSinceEpoch(
+                  (recibo['confirmado_em'] as num?)?.toInt() ??
+                      DateTime.now().millisecondsSinceEpoch)
+              .toIso8601String(),
+          'valorVenda': recibo['valorTotal'] ?? local.total,
+          'valorTotal': recibo['valorTotal'] ?? local.total,
+          'somaValorHistorico': recibo['valorPago'] ?? local.pago,
+          'recebidoNaRede': false,
+        }),
+      ));
+    } catch (erro) {
+      // O recibo ja foi salvo. A listagem normal tambem encontra o pedido.
+      debugPrint(
+          '[Delivery] Retrato do pedido confirmado indisponivel: ${erro.runtimeType}');
+    }
   }
 
   Map<String, dynamic> _normalizarDadosOperacao(Map<String, dynamic> dados) {
@@ -2173,6 +2228,7 @@ class Sincronizador extends ChangeNotifier {
     _descartado = true;
     socket.atualizarImpressoesAguardandoPedido(const []);
     _liberarRecebimentosDelivery();
+    unawaited(_deliveryConfirmados.close());
     _cancelamentoPreparacao?.cancel('Sincronizador encerrado.');
     _timer?.cancel();
     _consultaEstadoAdiada?.cancel();

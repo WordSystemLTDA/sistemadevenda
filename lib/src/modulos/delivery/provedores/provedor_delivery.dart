@@ -40,7 +40,9 @@ class ProvedorDelivery extends ChangeNotifier {
   void usarPeriodoDeHoje() => _periodoSelecionado = null;
   int _consulta = 0;
   bool _descartado = false;
-  final _pedidosRecentes = <String, ({PedidoDelivery pedido, DateTime ate})>{};
+  final _pedidosRecentes =
+      <String, ({PedidoDelivery pedido, DateTime ate, bool novaConfirmacao})>{};
+  final _locaisConfirmados = <String, DateTime>{};
   Set<String> _cancelamentosLocais = {};
 
   final _atualizacao = AtualizacaoAgrupada(intervaloMinimo: const Duration(milliseconds: 750));
@@ -70,6 +72,7 @@ class ProvedorDelivery extends ChangeNotifier {
             tipo: tipo);
         final cancelamentos = await servico.pedidosComCancelamentoLocal();
         if (_descartado || consulta != _consulta) return;
+        _locaisConfirmados.removeWhere((_, ate) => ate.isBefore(_agora()));
         _cancelamentosLocais = cancelamentos;
         _pedidosRecentes.removeWhere((id, _) => cancelamentos.contains(id));
         etapas = _ordenarEtapas(
@@ -112,7 +115,10 @@ class ProvedorDelivery extends ChangeNotifier {
       removerPedido(pedido.id);
       return;
     }
-    if (_cancelamentosLocais.contains(pedido.id)) return;
+    if (_cancelamentosLocais.contains(pedido.id) ||
+        _locaisConfirmados.containsKey(pedido.id)) {
+      return;
+    }
     if (!pedido.visivelNoPainelDelivery ||
         (pedido.salvoNoAparelho && pedido.pagamentoMercadoPagoObrigatorio)) {
       removerPedido(pedido.id);
@@ -127,10 +133,61 @@ class ProvedorDelivery extends ChangeNotifier {
       removerPedido(pedido.id);
       return;
     }
-    _pedidosRecentes[pedido.id] =
-        (pedido: pedido, ate: DateTime.now().add(validade));
+    _pedidosRecentes[pedido.id] = (
+      pedido: pedido,
+      ate: DateTime.now().add(validade),
+      novaConfirmacao: false,
+    );
     etapas = _ordenarEtapas(_mesclarPedidosRecentes(etapas));
     notifyListeners();
+  }
+
+  void receberDeliveryConfirmado(String idLocal, PedidoDelivery pedido) {
+    final agora = _agora();
+    _locaisConfirmados.removeWhere((_, ate) => ate.isBefore(agora));
+    const validade = Duration(seconds: 45);
+    _locaisConfirmados[idLocal] = agora.add(validade);
+    _pedidosRecentes.remove(idLocal);
+    // A fila abre o Delivery na primeira etapa ativa da empresa.
+    final destino = pedido.etapa.isNotEmpty
+        ? etapas.where((etapa) => etapa.id == pedido.etapa).firstOrNull
+        : etapas.where((etapa) => (int.tryParse(etapa.id) ?? 0) > 0).firstOrNull;
+    final jaExibido = etapas.any(
+        (etapa) => etapa.pedidos.any((existente) => existente.id == pedido.id));
+    if (destino != null &&
+        !jaExibido &&
+        !_cancelamentosLocais.contains(pedido.id) &&
+        pedido.visivelNoPainelDelivery &&
+        _atendeFiltros(pedido)) {
+      _pedidosRecentes[pedido.id] = (
+        pedido: pedido.comEtapa(destino.id),
+        ate: DateTime.now().add(validade),
+        novaConfirmacao: true,
+      );
+    }
+    etapas = _ordenarEtapas(_mesclarPedidosRecentes(etapas));
+    notifyListeners();
+  }
+
+  bool _atendeFiltros(PedidoDelivery pedido) {
+    final janela = periodo;
+    final operacional = periodoOperacionalDelivery(
+        inicio: janela.start,
+        fim: janela.end,
+        horaInicio: horaInicio,
+        horaFim: horaFim,
+        agora: _agora());
+    final abertura = pedido.abertura;
+    if (abertura == null ||
+        abertura.isBefore(operacional.inicio) ||
+        abertura.isAfter(operacional.fim)) {
+      return false;
+    }
+    final termo = pesquisa.trim().toLowerCase();
+    return (tipo == '0' || tipo == pedido.tipoEntrega) &&
+        (termo.isEmpty ||
+            '${pedido.id} ${pedido.numero} ${pedido.nome} ${pedido.texto('celularCliente')}'
+                .toLowerCase().contains(termo));
   }
 
   void moverPedidoParaEtapa(PedidoDelivery pedido, String etapa,
@@ -155,7 +212,9 @@ class ProvedorDelivery extends ChangeNotifier {
             etapa,
             [
               ...etapa.pedidos
-                  .where((pedido) => !_cancelamentosLocais.contains(pedido.id))
+                  .where((pedido) =>
+                      !_cancelamentosLocais.contains(pedido.id) &&
+                      !_locaisConfirmados.containsKey(pedido.id))
             ]..sort(_compararPedidos),
           ),
       ];
@@ -217,6 +276,8 @@ class ProvedorDelivery extends ChangeNotifier {
           remoto.total >= item.pedido.total - 0.009;
       // O ACK do PC prevalece sobre a exibicao otimista do rascunho local.
       return item.ate.isBefore(agora) ||
+          (item.novaConfirmacao && consultaConcluida &&
+              (remoto != null || !_atendeFiltros(item.pedido))) ||
           pagamentoOnlineOmitido ||
           pagamentoOnlineAtualizado ||
           confirmado ||

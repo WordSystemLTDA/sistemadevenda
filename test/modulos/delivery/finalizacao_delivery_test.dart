@@ -954,7 +954,7 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
   });
 
-  testWidgets('finalizacao aguarda a confirmacao do WhatsApp antes de sair',
+  testWidgets('finalizacao volta ao Delivery enquanto o WhatsApp ainda espera',
       (tester) async {
     final m = await abrir(tester);
     await tester.tap(find.text('Finalizar'));
@@ -969,12 +969,13 @@ void main() {
     m.delivery.esperaConfirmacaoWhatsApp = Completer<void>();
 
     await tester.tap(find.text('Finalizar'));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(m.delivery.conclusoes, 1);
     expect(m.delivery.confirmacoes, 1);
     expect(m.delivery.confirmacoesWhatsApp, 1);
-    expect(find.byType(PaginaFinalizarFormaPagamento), findsOneWidget);
+    expect(m.delivery.esperaConfirmacaoWhatsApp!.isCompleted, isFalse);
+    expect(find.byType(PaginaFinalizarFormaPagamento), findsNothing);
 
     m.delivery.esperaConfirmacaoWhatsApp!.complete();
     await tester.pumpAndSettle();

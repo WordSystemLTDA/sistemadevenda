@@ -25,6 +25,64 @@ class _ConfiguracaoLenta extends ServicoDeliveryTeste {
 }
 
 void main() {
+  testWidgets('recibo mostra o pedido enquanto a listagem ainda esta em voo',
+      (tester) async {
+    final agora = DateTime(2026, 12, 5, 20);
+    final servico = ServicoDeliveryTeste();
+    final provedor = ProvedorDelivery(servico, agora: () => agora);
+    addTearDown(provedor.dispose);
+    final confirmado = pedidoTeste(campos: {
+      'id': '28',
+      'numeroPedido': '28',
+      'idopcoescarrossel': '',
+      'dataAbertura': agora.toIso8601String(),
+      'somaValorHistorico': '86.00',
+    });
+    final local = pedidoTeste(campos: {
+      'id': 'delivery-local:28',
+      'idopcoescarrossel': 'local',
+      'faseLocal': 'enfileirado',
+    });
+    EtapaDelivery aguardando() => EtapaDelivery.fromMap({
+          'id': '1', 'nomeOpcao': 'AGUARDANDO', 'vendas': [],
+        });
+    EtapaDelivery noAparelho() => EtapaDelivery.fromMap({
+          'id': 'local', 'nomeOpcao': 'No aparelho', 'vendas': [local.dados],
+        });
+    servico.respostaLista = () async => [aguardando(), noAparelho()];
+    await tester
+        .pumpWidget(MaterialApp(home: PaginaDelivery(provedor: provedor)));
+    await tester.pumpAndSettle();
+    expect(find.text('AGUARDANDO (0)'), findsOneWidget);
+
+    final listaLenta = Completer<List<EtapaDelivery>>();
+    servico.respostaLista = () => listaLenta.future;
+    await tester.tap(find.byTooltip('Atualizar pedidos'));
+    await tester.pump();
+    provedor.receberDeliveryConfirmado(local.id, confirmado);
+    await tester.pump();
+    expect(listaLenta.isCompleted, isFalse);
+    expect(find.textContaining('#28'), findsOneWidget);
+    expect(find.text('Pagamento registrado'), findsOneWidget);
+    expect(provedor.etapas.expand((etapa) => etapa.pedidos).map((p) => p.id),
+        ['28']);
+
+    listaLenta.complete([
+      aguardando(),
+      noAparelho(),
+      EtapaDelivery.fromMap({
+        'id': '2',
+        'nomeOpcao': 'PREPARANDO',
+        'vendas': [confirmado.comEtapa('2').dados],
+      }),
+    ]);
+    await tester.pumpAndSettle();
+    expect(provedor.etapas.expand((etapa) => etapa.pedidos).map((p) => p.id),
+        ['28']);
+    expect(provedor.etapas.last.pedidos.single.etapa, '2');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test(
       'retorno da finalizacao mostra espera antes de iniciar consulta agrupada',
       () async {

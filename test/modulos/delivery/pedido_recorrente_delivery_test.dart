@@ -57,7 +57,9 @@ void main() {
 
       for (final valor in [null, false, true]) {
         recorrente = valor;
-        await provedor.listar();
+        final atualizar = provedor.listar();
+        await tester.pump(const Duration(milliseconds: 750));
+        await atualizar;
         await tester.pumpAndSettle();
         expect(find.text('Recorrente'),
             valor == true ? findsOneWidget : findsNothing);
