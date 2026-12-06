@@ -32,7 +32,7 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace "br.com.bigchefgarcom"
     compileSdkVersion 36
-    ndkVersion "27.0.12077973"
+    ndkVersion "28.2.13676358"
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
@@ -87,6 +87,13 @@ flutter {
 }
 
 dependencies {
+  constraints {
+    // shared_preferences_android resolves DataStore 1.2.0 by default.
+    // The 1.2.1 native binaries fix RELRO alignment for 16 KB page sizes.
+    implementation 'androidx.datastore:datastore:1.2.1'
+    implementation 'androidx.datastore:datastore-preferences:1.2.1'
+  }
+
   // Import the Firebase BoM
   implementation platform('com.google.firebase:firebase-bom:34.1.0')
 
