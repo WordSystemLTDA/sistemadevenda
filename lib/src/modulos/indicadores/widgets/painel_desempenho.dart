@@ -28,7 +28,6 @@ class PainelDesempenho extends StatelessWidget {
     final resumo = dados.resumir(canal);
     final anterior = dados.resumirComparacao(canal);
     final cs = Theme.of(context).colorScheme;
-    final pico = resumo.pico;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -49,7 +48,7 @@ class PainelDesempenho extends StatelessWidget {
         ]),
       ),
       Container(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
               begin: Alignment.topLeft,
@@ -79,7 +78,7 @@ class PainelDesempenho extends StatelessWidget {
             const Icon(Icons.insights_rounded,
                 color: Color(0xFF92D5C9), size: 27),
           ]),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           const Text('Consumo registrado',
               style: TextStyle(color: Colors.white, fontSize: 14)),
           const SizedBox(height: 6),
@@ -90,18 +89,20 @@ class PainelDesempenho extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                   letterSpacing: -1,
                   color: Colors.white)),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _Comparacao(
               atual: resumo.consumoCentavos,
               anterior: anterior?.consumoCentavos,
               claro: true),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           const Text(
               'Inclui contas abertas • não representa o valor recebido no caixa',
               style: TextStyle(
                   color: Color(0xFFC3DFE5), fontSize: 11, height: 1.5)),
         ]),
       ),
+      const SizedBox(height: 12),
+      _PicoAtendimento(resumo: resumo),
       const SizedBox(height: 16),
       LayoutBuilder(builder: (context, constraints) {
         final estreito = constraints.maxWidth < 340 ||
@@ -157,41 +158,19 @@ class PainelDesempenho extends StatelessWidget {
       _Metas(dados: dados, canal: canal, onEditar: onEditarMetas),
       const SizedBox(height: 22),
       GraficosDesempenho(dados: dados, canal: canal),
-      const SizedBox(height: 22),
-      _Superficie(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const _Titulo('Para o seu próximo atendimento',
-            Icons.lightbulb_outline_rounded, _roxo),
-        const SizedBox(height: 14),
-        _Dica(
-            icone: Icons.schedule_rounded,
-            cor: _azul,
-            titulo: pico == null
-                ? 'O movimento começa aqui'
-                : 'Maior movimento às ${pico.posicao.toString().padLeft(2, '0')}h',
-            texto: pico == null
-                ? 'Os gráficos serão preenchidos conforme os atendimentos forem registrados.'
-                : '${pico.quantidade} atendimento(s) aberto(s) nesse horário no período. Use esse histórico para se preparar para os horários mais movimentados.'),
-        if (canal != CanalIndicadores.balcao &&
-            (resumo.emAndamento + resumo.emFechamento) > 0) ...[
-          const SizedBox(height: 16),
-          _Dica(
+      if (canal != CanalIndicadores.balcao &&
+          (resumo.emAndamento + resumo.emFechamento) > 0) ...[
+        const SizedBox(height: 22),
+        _Superficie(
+          child: _Dica(
               icone: Icons.room_service_outlined,
               cor: _verde,
               titulo:
-                  '${resumo.emAndamento + resumo.emFechamento} atendimento(s) em aberto',
+                  '${resumo.emAndamento + resumo.emFechamento} em aberto',
               texto:
-                  '${resumo.emAndamento} em andamento e ${resumo.emFechamento} em fechamento entre os iniciados no período. Confira se os clientes precisam de algo.'),
-        ],
-        const SizedBox(height: 16),
-        const _Dica(
-            icone: Icons.restaurant_menu_rounded,
-            cor: _roxo,
-            titulo: 'Uma sugestão que combina com o pedido',
-            texto:
-                'Ofereça uma bebida, acompanhamento ou sobremesa quando fizer sentido para o cliente. Acompanhe o resultado pelo ticket médio.'),
-      ])),
+                  '${resumo.emAndamento} em andamento · ${resumo.emFechamento} em fechamento'),
+        ),
+      ],
       const SizedBox(height: 22),
       _Produtos(dados: dados, canal: canal),
       const SizedBox(height: 18),
@@ -209,6 +188,7 @@ class PainelDesempenho extends StatelessWidget {
           Text(
               'Os dados consideram atendimentos iniciados no período, no dia operacional das 05:00 às 04:59. Contas canceladas não entram no consumo nem no ticket médio. Mesas e comandas são contadas uma única vez.\n\n'
               'O ticket médio é o consumo registrado dividido pelos atendimentos válidos; não é o gasto por pessoa. Metas de consumo e atendimentos são diárias e multiplicadas pelos dias selecionados.\n\n'
+              'O ranking usa os valores gravados em cada item, incluindo combos e kits. No Balcão, o consumo usa o subtotal da venda.\n\n'
               '${dados.pessoal ? dados.criterioPessoal : 'Visão da empresa: reúne os atendimentos registrados por todos os usuários.'}\n\n'
               'Cobertura deste painel: mesas, comandas e balcão. Delivery e recorrentes não compõem estes totais.',
               style: TextStyle(
@@ -216,6 +196,88 @@ class PainelDesempenho extends StatelessWidget {
         ],
       )),
     ]);
+  }
+}
+
+class _PicoAtendimento extends StatelessWidget {
+  const _PicoAtendimento({required this.resumo});
+
+  final ResumoIndicadores resumo;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final movimento = resumo.movimento;
+    final picos = movimento.picos;
+    final atualizado = resumo.modelo.atualizadoEm.toLocal();
+    final podeEstarEmCurso = !resumo.modelo.offline &&
+        resumo.diasNoPeriodo == 1 &&
+        diasEntreDatas(resumo.modelo.inicio,
+                dataOperacionalIndicadores(atualizado)) ==
+            0;
+    final emCurso = podeEstarEmCurso
+        ? picos
+            .where((faixa) =>
+                faixa.posicao == movimento.posicaoDoHorario(atualizado))
+            .firstOrNull
+        : null;
+    final pico = emCurso ?? picos.firstOrNull;
+    final cor = tema.brightness == Brightness.dark
+        ? const Color(0xFF8EE1C2)
+        : _verde;
+    final quantidade = pico?.quantidade ?? 0;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: cores.surface,
+        border: Border.all(color: cores.outlineVariant),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: cor.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Icon(Icons.stacked_line_chart_rounded, color: cor, size: 21),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Pico de atendimento',
+                style: tema.textTheme.labelLarge
+                    ?.copyWith(color: cores.onSurfaceVariant)),
+            const SizedBox(height: 3),
+            Text(
+              pico != null
+                  ? movimento.rotuloDaFaixa(pico)
+                  : resumo.quantidade == 0
+                      ? 'Sem movimento registrado'
+                      : 'Sem horário registrado',
+              style: tema.textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            if (pico != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                [
+                  '$quantidade ${quantidade == 1 ? 'atendimento iniciado' : 'atendimentos iniciados'}',
+                  if (emCurso != null) 'faixa em curso',
+                  if (picos.length > 1) '${picos.length} faixas empatadas',
+                ].join(' · '),
+                style: tema.textTheme.bodySmall
+                    ?.copyWith(color: cores.onSurfaceVariant),
+              ),
+            ],
+          ]),
+        ),
+      ]),
+    );
   }
 }
 
@@ -535,26 +597,26 @@ class _Dica extends StatelessWidget {
       ]);
 }
 
-class _Produtos extends StatelessWidget {
+class _Produtos extends StatefulWidget {
   const _Produtos({required this.dados, required this.canal});
   final ModeloIndicadores dados;
   final CanalIndicadores canal;
+
+  @override
+  State<_Produtos> createState() => _ProdutosState();
+}
+
+class _ProdutosState extends State<_Produtos> {
+  bool _porQuantidade = false;
+
   @override
   Widget build(BuildContext context) {
-    // Um mesmo produto pode vir em mais de um canal; o ranking agrupa antes de ordenar.
-    final itens = <String, ({String nome, double quantidade, int centavos})>{};
-    for (final p in dados.produtos.where(
-        (p) => canal == CanalIndicadores.todos || p.canal == canal.codigo)) {
-      final antigo = itens[p.id];
-      itens[p.id] = (
-        nome: p.nome,
-        quantidade: (antigo?.quantidade ?? 0) + p.quantidade,
-        centavos: (antigo?.centavos ?? 0) + p.consumoCentavos
-      );
-    }
-    final produtos = itens.values.toList()
-      ..sort((a, b) => b.centavos.compareTo(a.centavos));
-    final maiores = produtos.take(5).toList();
+    final maiores = widget.dados
+        .rankingProdutos(widget.canal, porQuantidade: _porQuantidade)
+        .take(5)
+        .toList();
+    num destaque(ProdutoIndicadores produto) =>
+        _porQuantidade ? produto.quantidade : produto.consumoCentavos;
     final cs = Theme.of(context).colorScheme;
     return _Superficie(
         child:
@@ -562,13 +624,25 @@ class _Produtos extends StatelessWidget {
       const _Titulo(
           'Produtos em destaque', Icons.restaurant_menu_rounded, _verde),
       const SizedBox(height: 8),
-      Text('Os 5 produtos com maior consumo registrado no período.',
-          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-      const SizedBox(height: 18),
       if (maiores.isEmpty)
         Text('Ainda não há dados de produtos para esta seleção.',
             style: TextStyle(
                 fontSize: 12, height: 1.5, color: cs.onSurfaceVariant)),
+      if (maiores.isNotEmpty) ...[
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          ChoiceChip(
+            label: const Text('Por valor'),
+            selected: !_porQuantidade,
+            onSelected: (_) => setState(() => _porQuantidade = false),
+          ),
+          ChoiceChip(
+            label: const Text('Por quantidade'),
+            selected: _porQuantidade,
+            onSelected: (_) => setState(() => _porQuantidade = true),
+          ),
+        ]),
+        const SizedBox(height: 14),
+      ],
       for (var i = 0; i < maiores.length; i++)
         Padding(
             padding: EdgeInsets.only(bottom: i == maiores.length - 1 ? 0 : 18),
@@ -601,7 +675,7 @@ class _Produtos extends StatelessWidget {
                           'Qtd.: ${NumberFormat('0.###', 'pt_BR').format(maiores[i].quantidade)}',
                           style: TextStyle(
                               fontSize: 11, color: cs.onSurfaceVariant)),
-                      Text(moedaIndicadores(maiores[i].centavos),
+                      Text(moedaIndicadores(maiores[i].consumoCentavos),
                           style: const TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w700)),
                     ]),
@@ -610,8 +684,8 @@ class _Produtos extends StatelessWidget {
                         borderRadius: BorderRadius.circular(4),
                         child: LinearProgressIndicator(
                             minHeight: 5,
-                            value: maiores.first.centavos > 0
-                                ? (maiores[i].centavos / maiores.first.centavos)
+                            value: destaque(maiores.first) > 0
+                                ? (destaque(maiores[i]) / destaque(maiores.first))
                                     .clamp(0, 1)
                                 : 0,
                             color: _verde,

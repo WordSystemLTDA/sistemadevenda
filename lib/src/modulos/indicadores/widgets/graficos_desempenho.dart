@@ -55,35 +55,24 @@ class _MovimentoHorario extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final porHora = resumo.porHora;
-    final pontos = List.generate(24, (index) {
-      final hora = (index + horaInicioDiaOperacionalIndicadores) % 24;
-      return _PontoGrafico(
-        '${hora.toString().padLeft(2, '0')}h',
-        porHora[hora].quantidade.toDouble(),
-      );
-    });
-    final maior =
-        pontos.fold<double>(0, (valor, p) => math.max(valor, p.valor));
-    final picos = pontos.where((p) => p.valor == maior && maior > 0).toList();
-    final totalComHora =
-        pontos.fold<int>(0, (soma, p) => soma + p.valor.toInt());
-    final semHora = resumo.quantidade - totalComHora;
+    final movimento = resumo.movimento;
+    final faixaPorHora = 60 ~/ movimento.intervaloMinutos;
+    final pontos = [
+      for (final faixa in movimento.faixas)
+        _PontoGrafico(movimento.inicioDaFaixa(faixa), faixa.quantidade.toDouble()),
+    ];
+    final maior = (movimento.picos.firstOrNull?.quantidade ?? 0).toDouble();
+    final semHora = resumo.quantidade - movimento.totalComHora;
     final cor = _corAdaptada(context, _azul);
     return _CardGrafico(
       titulo: 'Movimento por horário',
-      subtitulo: 'Descubra quando o atendimento fica mais intenso.',
+      subtitulo: movimento.intervaloMinutos == 60
+          ? 'Faixas de 1 hora'
+          : 'Faixas de 15 minutos',
       icone: Icons.bar_chart_rounded,
       cor: cor,
       children: [
-        if (picos.isNotEmpty) ...[
-          _DestaqueGrafico(
-            icone: Icons.schedule_rounded,
-            cor: cor,
-            texto:
-                '${picos.first.rotulo} · ${maior.toInt()} ${maior == 1 ? 'atendimento' : 'atendimentos'}${picos.length > 1 ? ' · pico empatado' : ' no pico'}',
-          ),
-          const SizedBox(height: 16),
+        if (maior > 0) ...[
           const _LegendaEixo(texto: 'Atendimentos iniciados'),
           const SizedBox(height: 8),
           Semantics(
@@ -103,7 +92,8 @@ class _MovimentoHorario extends StatelessWidget {
                   ),
                   primaryXAxis: _eixoCategorias(
                     context,
-                    intervalo: constraints.maxWidth < 380 ? 4 : 3,
+                    intervalo: (constraints.maxWidth < 380 ? 4 : 3) *
+                        faixaPorHora.toDouble(),
                   ),
                   primaryYAxis: _eixoValores(context, maior),
                   series: <CartesianSeries<_PontoGrafico, String>>[
@@ -130,11 +120,14 @@ class _MovimentoHorario extends StatelessWidget {
             texto:
                 'Os horários aparecem assim que houver atendimentos com hora registrada.',
           ),
-        const SizedBox(height: 12),
-        _NotaGrafico(
-          texto:
-              'Dia operacional: 05h às 04h59. Cancelados não entram neste gráfico.${semHora > 0 ? ' $semHora atendimento(s) sem horário informado.' : ''}',
-        ),
+        if (semHora > 0) ...[
+          const SizedBox(height: 12),
+          _NotaGrafico(
+            texto: semHora == 1
+                ? '1 atendimento sem horário informado.'
+                : '$semHora atendimentos sem horário informado.',
+          ),
+        ],
       ],
     );
   }

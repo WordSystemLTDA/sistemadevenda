@@ -5,6 +5,7 @@ import 'package:app/src/modulos/indicadores/modelo_indicadores.dart';
 import 'package:app/src/modulos/indicadores/pagina_indicadores.dart';
 import 'package:app/src/modulos/indicadores/servico_indicadores.dart';
 import 'package:app/src/modulos/indicadores/widgets/editor_metas_indicadores.dart';
+import 'package:app/src/modulos/indicadores/widgets/painel_desempenho.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -185,6 +186,55 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
+  testWidgets('destaca o pico em curso e alterna o critério do ranking',
+      (tester) async {
+    final dados = ModeloIndicadores.fromMap({
+      ...relatorio(inicio: '2026-12-05', fim: '2026-12-05', grupos: [
+        {...grupo(dia: '2026-12-05', hora: 21, quantidade: 4), 'minuto': 41},
+        {...grupo(dia: '2026-12-05', hora: 20, quantidade: 2), 'minuto': 20},
+      ]),
+      'atualizado_em': '2026-12-05T21:41:00',
+      'produtos': [
+        {
+          'id': 10,
+          'nome': 'Combo econômico',
+          'canal': 'Mesa',
+          'quantidade': 2,
+          'consumo_centavos': 12600,
+        },
+        {
+          'id': 11,
+          'nome': 'Kit almoço',
+          'canal': 'Comanda',
+          'quantidade': 4,
+          'consumo_centavos': 9600,
+        },
+      ],
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: PainelDesempenho(
+              dados: dados, canal: CanalIndicadores.todos, onEditarMetas: null),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Pico de atendimento'), findsOneWidget);
+    expect(find.text('21:30–21:45'), findsOneWidget);
+    expect(find.text('4 atendimentos iniciados · faixa em curso'), findsOneWidget);
+    expect(find.text('Faixas de 15 minutos'), findsOneWidget);
+    final porQuantidade = find.text('Por quantidade');
+    final combo = find.text('Combo econômico');
+    final kit = find.text('Kit almoço');
+    await mostrar(tester, porQuantidade);
+    expect(tester.getTopLeft(combo).dy, lessThan(tester.getTopLeft(kit).dy));
+    await tester.tap(porQuantidade);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(kit).dy, lessThan(tester.getTopLeft(combo).dy));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final tela in [
     (390.0, 844.0, 1.0, false),
     (320.0, 700.0, 1.6, false),
@@ -196,6 +246,8 @@ void main() {
           largura: tela.$1, altura: tela.$2, escala: tela.$3, escuro: tela.$4);
       final nome = '${tela.$1}_${tela.$3}_${tela.$4}';
       expect(find.text('DESEMPENHO DO ATENDIMENTO'), findsOneWidget);
+      expect(find.text('Pico de atendimento'), findsOneWidget);
+      expect(find.text('12:00–13:00'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await capturarTela(tester, 'indicadores_novo_inicio_$nome');
       await mostrar(tester, find.text('Metas do atendimento'));

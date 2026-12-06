@@ -224,21 +224,6 @@ class _PaginaIndicadoresState extends State<PaginaIndicadores>
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('Cada atendimento conta.',
-                            style: TextStyle(
-                                fontSize: 26,
-                                height: 1.2,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -.6,
-                                color: tinta)),
-                        const SizedBox(height: 8),
-                        Text(
-                            'Acompanhe seus resultados e dê o próximo passo nas suas metas.',
-                            style: TextStyle(
-                                fontSize: 13,
-                                height: 1.5,
-                                color: cs.onSurfaceVariant)),
-                        const SizedBox(height: 20),
                         Container(
                           decoration: BoxDecoration(
                               color: escuro

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 Map<String, dynamic> _grupo({
   String dia = '2026-09-22',
   int? hora = 12,
+  int? minuto,
   String canal = 'Comanda',
   String status = 'Andamento',
   int quantidade = 1,
@@ -12,6 +13,7 @@ Map<String, dynamic> _grupo({
     {
       'dia': dia,
       'hora': hora,
+      if (minuto != null) 'minuto': minuto,
       'canal': canal,
       'status': status,
       'quantidade': quantidade,
@@ -32,6 +34,79 @@ Map<String, dynamic> _relatorio({
     };
 
 void main() {
+  test('minutos completos formam faixas de 15 minutos no dia operacional', () {
+    final modelo = ModeloIndicadores.fromMap(_relatorio(grupos: [
+      _grupo(hora: 21, minuto: 30, quantidade: 2),
+      _grupo(hora: 21, minuto: 41, quantidade: 3),
+      _grupo(hora: 21, minuto: 45, quantidade: 1),
+      _grupo(hora: 5, minuto: 0, quantidade: 1),
+      _grupo(hora: 4, minuto: 59, quantidade: 5),
+      _grupo(hora: 12, status: 'Cancelado', quantidade: 20),
+      _grupo(hora: null, quantidade: 2),
+    ]));
+    final resumo = modelo.resumir(CanalIndicadores.todos);
+    final movimento = resumo.movimento;
+    expect(movimento.intervaloMinutos, 15);
+    expect(movimento.faixas.length, 96);
+    expect(movimento.rotuloDaFaixa(movimento.faixas.first), '05:00–05:15');
+    expect(movimento.rotuloDaFaixa(movimento.faixas.last), '04:45–05:00');
+    expect(movimento.picos.map(movimento.rotuloDaFaixa),
+        ['21:30–21:45', '04:45–05:00']);
+    expect(movimento.picos.first.quantidade, 5);
+    expect(movimento.totalComHora, 12);
+    expect(resumo.quantidade - movimento.totalComHora, 2);
+  });
+
+  test('dados mistos conservam o movimento completo em faixas de hora', () {
+    final resumo = ModeloIndicadores.fromMap(_relatorio(grupos: [
+      _grupo(hora: 21, minuto: 41, quantidade: 3),
+      _grupo(hora: 21, quantidade: 4),
+      _grupo(hora: 23, minuto: 99, quantidade: 1),
+    ])).resumir(CanalIndicadores.todos);
+    final movimento = resumo.movimento;
+    expect(movimento.intervaloMinutos, 60);
+    expect(movimento.faixas.length, 24);
+    expect(movimento.rotuloDaFaixa(movimento.picos.single), '21:00–22:00');
+    expect(movimento.picos.single.quantidade, 7);
+    expect(movimento.totalComHora, 8);
+  });
+
+  test('ranking consolida combo e kit pelos totais registrados do canal', () {
+    Map<String, dynamic> produto(int id, String nome, String canal,
+            num quantidade, int centavos) =>
+        {
+          'id': id,
+          'nome': nome,
+          'canal': canal,
+          'quantidade': quantidade,
+          'consumo_centavos': centavos,
+        };
+    final modelo = ModeloIndicadores.fromMap({
+      ..._relatorio(),
+      'produtos': [
+        produto(10, 'Combo econômico', 'Mesa', 1, 6300),
+        produto(10, 'Combo econômico', 'Comanda', 2, 11000),
+        produto(11, 'Kit almoço', 'Balcao', 5, 14500),
+        produto(12, 'Porção a peso', 'Balcao', 0.375, 2250),
+      ],
+    });
+    final ranking = modelo.rankingProdutos(CanalIndicadores.todos);
+    expect(ranking.map((p) => p.nome),
+        ['Combo econômico', 'Kit almoço', 'Porção a peso']);
+    expect(ranking.first.quantidade, 3);
+    expect(ranking.first.consumoCentavos, 17300);
+    expect(ranking.last.quantidade, 0.375);
+    expect(
+        modelo
+            .rankingProdutos(CanalIndicadores.todos, porQuantidade: true)
+            .first
+            .nome,
+        'Kit almoço');
+    final mesa = modelo.rankingProdutos(CanalIndicadores.mesa).single;
+    expect(mesa.quantidade, 1);
+    expect(mesa.consumoCentavos, 6300);
+  });
+
   test('resposta antiga continua válida sem metas ou comparação inventadas',
       () {
     final modelo = ModeloIndicadores.fromMap(_relatorio());

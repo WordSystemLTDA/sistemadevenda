@@ -71,6 +71,9 @@ class MetasIndicadores {
 }
 
 class ProdutoIndicadores {
+  const ProdutoIndicadores._(
+      this.id, this.nome, this.canal, this.quantidade, this.consumoCentavos);
+
   ProdutoIndicadores.fromMap(Map<String, dynamic> map)
       : id = map['id'].toString(),
         nome = map['nome'] as String,
@@ -104,6 +107,7 @@ class GrupoIndicadores {
   GrupoIndicadores.fromMap(Map<String, dynamic> map)
       : dia = DateTime.parse(map['dia'] as String),
         hora = map['hora'] as int?,
+        minuto = _minutoValido(map['minuto']),
         canal = map['canal'] as String,
         status = map['status'] as String,
         quantidade = map['quantidade'] as int,
@@ -114,6 +118,7 @@ class GrupoIndicadores {
   }
   final DateTime dia;
   final int? hora;
+  final int? minuto;
   final String canal;
   final String status;
   final int quantidade;
@@ -131,6 +136,9 @@ class GrupoIndicadores {
         'encerrado',
       }.contains(_normalizarStatus(status));
 }
+
+int? _minutoValido(Object? valor) =>
+    valor is int && valor >= 0 && valor < 60 ? valor : null;
 
 class ModeloIndicadores {
   ModeloIndicadores.fromMap(Map<String, dynamic> map, {this.offline = false})
@@ -189,6 +197,34 @@ class ModeloIndicadores {
       .where((p) => canal == CanalIndicadores.todos || p.canal == canal.codigo)
       .toList(growable: false);
 
+  List<ProdutoIndicadores> rankingProdutos(CanalIndicadores canal,
+      {bool porQuantidade = false}) {
+    final itens = <String, ProdutoIndicadores>{};
+    for (final produto in produtosDoCanal(canal)) {
+      final chave = const {'0', 'null', ''}.contains(produto.id)
+          ? 'nome:${produto.nome.trim().toLowerCase()}'
+          : produto.id;
+      final acumulado = itens[chave];
+      itens[chave] = ProdutoIndicadores._(
+        produto.id,
+        produto.nome,
+        canal.codigo,
+        produto.quantidade + (acumulado?.quantidade ?? 0),
+        produto.consumoCentavos + (acumulado?.consumoCentavos ?? 0),
+      );
+    }
+    return itens.values.toList()
+      ..sort((a, b) {
+        final valor = b.consumoCentavos.compareTo(a.consumoCentavos);
+        final quantidade = b.quantidade.compareTo(a.quantidade);
+        final principal = porQuantidade ? quantidade : valor;
+        if (principal != 0) return principal;
+        final secundario = porQuantidade ? valor : quantidade;
+        if (secundario != 0) return secundario;
+        return a.nome.toLowerCase().compareTo(b.nome.toLowerCase());
+      });
+  }
+
   ResumoIndicadores resumir(CanalIndicadores canal) => ResumoIndicadores(
       this,
       grupos
@@ -203,6 +239,36 @@ class PontoIndicadores {
   final int posicao;
   final int quantidade;
   final int consumoCentavos;
+}
+
+class MovimentoIndicadores {
+  const MovimentoIndicadores(this.intervaloMinutos, this.faixas);
+
+  final int intervaloMinutos;
+  final List<PontoIndicadores> faixas;
+
+  List<PontoIndicadores> get picos {
+    final maior = faixas.fold<int>(0,
+        (maximo, faixa) => faixa.quantidade > maximo ? faixa.quantidade : maximo);
+    return maior == 0
+        ? const []
+        : faixas.where((faixa) => faixa.quantidade == maior).toList();
+  }
+
+  int get totalComHora =>
+      faixas.fold(0, (total, faixa) => total + faixa.quantidade);
+
+  int posicaoDoHorario(DateTime horario) =>
+      (horario.hour * 60 + horario.minute) ~/ intervaloMinutos;
+
+  String inicioDaFaixa(PontoIndicadores faixa) =>
+      _formatarHora(faixa.posicao * intervaloMinutos);
+
+  String rotuloDaFaixa(PontoIndicadores faixa) =>
+      '${inicioDaFaixa(faixa)}–${_formatarHora((faixa.posicao + 1) * intervaloMinutos)}';
+
+  String _formatarHora(int minutos) =>
+      '${(minutos ~/ 60 % 24).toString().padLeft(2, '0')}:${(minutos % 60).toString().padLeft(2, '0')}';
 }
 
 class ResumoIndicadores {
@@ -254,6 +320,22 @@ class ResumoIndicadores {
       ...horas.skip(horaInicioDiaOperacionalIndicadores),
       ...horas.take(horaInicioDiaOperacionalIndicadores),
     ];
+  }
+
+  MovimentoIndicadores get movimento {
+    final comHorario = validos.where((g) => g.hora != null && g.quantidade > 0);
+    if (comHorario.isEmpty || comHorario.any((g) => g.minuto == null)) {
+      return MovimentoIndicadores(60, porHoraOperacional);
+    }
+    const intervalo = 15;
+    final faixas = _agrupar(
+        24 * 60 ~/ intervalo,
+        (g) => g.hora == null || g.minuto == null
+            ? null
+            : (g.hora! * 60 + g.minuto!) ~/ intervalo);
+    const inicio = horaInicioDiaOperacionalIndicadores * 60 ~/ intervalo;
+    return MovimentoIndicadores(
+        intervalo, [...faixas.skip(inicio), ...faixas.take(inicio)]);
   }
 
   List<PontoIndicadores> get porDia =>
