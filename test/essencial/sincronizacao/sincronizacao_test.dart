@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:app/src/app_widget.dart' as app;
 import 'package:app/src/essencial/api/dio_cliente.dart';
 import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/essencial/api/socket/fila_impressao.dart';
@@ -364,6 +365,7 @@ void main() {
         recorrentes: recorrentes,
         impressoes: [
           jsonEncode({
+            'tipo': 'Comanda',
             'idRequisicao': 'impressao-${alvo.idAtendimento}',
             'tipoImpressao': '1',
             'idEmpresa': '32',
@@ -1113,6 +1115,149 @@ void main() {
     expect(await banco.operacoes(sync.escopo), isEmpty);
     expect(aplicados, hasLength(1));
   });
+
+  test(
+    'queda do WebSocket retoma pedidos e impressoes automaticamente',
+    () async {
+      final httpAnterior = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = httpAnterior);
+      final servidor = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final sockets = <WebSocket>[];
+      final garcom = Server();
+      app.usuarioProvedor = usuario;
+      final conectou = Completer<void>();
+      final desconectou = Completer<void>();
+    final tentouSemRede = Completer<void>();
+      final impressoes = <String>[];
+      var avisosComanda = 0;
+      var aceitarConexao = true;
+      servidor.listen((request) async {
+        if (!aceitarConexao) {
+        await (request.response..statusCode = HttpStatus.serviceUnavailable).close();
+        if (!tentouSemRede.isCompleted) tentouSemRede.complete();
+          return;
+        }
+        final cliente = await WebSocketTransformer.upgrade(request);
+        sockets.add(cliente);
+        if (!conectou.isCompleted) conectou.complete();
+        cliente.listen((evento) {
+          final envelope = jsonDecode(evento as String) as Map;
+          final dados = envelope['data']?['customData'];
+          if (dados is! Map) return;
+          if (dados['tipo'] == 'Comanda' && dados['tipoImpressao'] == null) {
+            avisosComanda++;
+          }
+          if (dados['tipoImpressao'] == '1') {
+            impressoes.add(dados['idRequisicao'] as String);
+            cliente.add(
+              jsonEncode({
+                'tipo': 'RespostaImpressao',
+                'tipoResposta': 'impressao',
+                'idRequisicao': dados['idRequisicao'],
+                'idEmpresa': dados['idEmpresa'],
+                'protocoloImpressao': 2,
+                'statusResposta': 'sucesso',
+              }),
+            );
+          }
+        });
+      });
+      addTearDown(() async {
+        garcom.dispose();
+        for (final cliente in sockets) {
+          unawaited(cliente.close());
+        }
+        await servidor.close(force: true);
+      });
+      final estadoSalvo = (await banco.ler('estado:${sync.escopo}'))!;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'conexao',
+        jsonEncode({
+          'tipoConexao': 'local',
+          'servidor': '127.0.0.1',
+          'porta': '${servidor.port}',
+        }),
+      );
+      sync.dispose();
+      sync = Sincronizador(api, usuario, garcom, banco: banco);
+      await sync.configurar();
+      await banco.gravar('estado:${sync.escopo}', estadoSalvo);
+      conectado = true;
+      sync.iniciar();
+      final atualizacoesOrigem = Completer<void>();
+      var atualizacoesAposRetorno = 0;
+      sync.aoAtualizarTelas = () {
+        if (garcom.connected &&
+            sockets.length == 2 &&
+            ++atualizacoesAposRetorno == 2 &&
+            !atualizacoesOrigem.isCompleted) {
+          atualizacoesOrigem.complete();
+        }
+      };
+      expect(await garcom.connect('127.0.0.1', '${servidor.port}'), isTrue);
+      await conectou.future.timeout(const Duration(seconds: 3));
+      expect(sockets, hasLength(1));
+      garcom.addListener(() {
+        if (!garcom.connected && !desconectou.isCompleted) {
+          desconectou.complete();
+        }
+      });
+      aceitarConexao = false;
+      conectado = false;
+      await sockets.single.close();
+      await desconectou.future.timeout(const Duration(seconds: 3));
+
+      const outraComanda = ContextoCarrinho(
+        empresa: '32',
+        tipo: 'comanda',
+        idAtendimento: '106',
+        idRecurso: '6',
+      );
+      await guardar();
+      await guardar(alvo: outraComanda);
+      final pedidos = await banco.operacoes(sync.escopo);
+      expect(pedidos.map((pedido) => pedido['estado']), [
+        'pendente',
+        'pendente',
+      ]);
+      expect(aplicados, isEmpty);
+      expect(impressoes, isEmpty);
+      final ids = pedidos.map((pedido) => pedido['id'] as String).toSet();
+      for (final id in ids) {
+        await banco.atualizarOperacao(id, {
+          'proxima': DateTime.now()
+              .add(const Duration(minutes: 1))
+              .millisecondsSinceEpoch,
+        });
+      }
+
+    await tentouSemRede.future.timeout(const Duration(seconds: 5));
+    final tentativasSemRede = tentativas.length;
+      aceitarConexao = true;
+      conectado = true;
+      await atualizacoesOrigem.future.timeout(const Duration(seconds: 8));
+      final prazo = DateTime.now().add(const Duration(seconds: 3));
+      while ((impressoes.length < 2 || garcom.filaImpressao.itens.isNotEmpty) &&
+          DateTime.now().isBefore(prazo)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(garcom.connected, isTrue);
+      expect(sockets, hasLength(2));
+      expect(aplicados, ids);
+      expect(
+        tentativas
+            .skip(tentativasSemRede)
+            .map((pedido) => pedido['id_operacao']),
+        unorderedEquals(ids),
+      );
+      expect(await banco.operacoes(sync.escopo), isEmpty);
+      expect(avisosComanda, 2);
+      expect(impressoes, unorderedEquals(['impressao-104', 'impressao-106']));
+      expect(garcom.filaImpressao.itens, isEmpty);
+    },
+  );
 
   test(
       'retomar rede ignora espera antiga, preserva ID e atualiza a tela de origem',
