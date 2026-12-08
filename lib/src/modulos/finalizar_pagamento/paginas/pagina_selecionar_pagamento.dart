@@ -106,19 +106,17 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
     final dados =
         await context.read<ServicoFinalizarPagamento>().listarBancos();
     if (!mounted) return;
-    final novas = bancos.take(4).toList();
-    for (final opcao in [
-      ('5', dados.ativoBancoPix, dados.nomeBancoPix),
-      ('6', dados.ativoBancoOpcao2, dados.nomeBancoOpcao2),
-      ('7', dados.ativoBancoOpcao3, dados.nomeBancoOpcao3),
-      ('8', dados.ativoBancoOpcao4, dados.nomeBancoOpcao4),
-      ('9', dados.ativoBancoOpcao5, dados.nomeBancoOpcao5),
-    ]) {
-      if (opcao.$2 == 'Sim') {
-        novas.add(BancoPixModelo(id: opcao.$1, nome: opcao.$3));
+    final novas = [
+      ...bancos.take(4),
+      for (final forma in dados.opcoesAdicionais(usarSequencia: _recorrencia != null).entries)
+        BancoPixModelo(id: forma.key.toString(), nome: forma.value),
+    ];
+    setState(() {
+      bancos = novas;
+      if (!novas.any((forma) => forma.id == pagamentoSelecionado)) {
+        pagamentoSelecionado = '1';
       }
-    }
-    setState(() => bancos = novas);
+    });
   }
 
   void listarBancos() async {
@@ -137,6 +135,9 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
           consultarRecorrencia) {
         _recorrencia = await Modular.get<ServicoDelivery>()
             .pagamentoRecorrente(provedor.idVenda);
+        if (!mounted) return;
+        if (_recorrencia != null) await _atualizarFormas();
+        if (!mounted) return;
         if (_recorrencia?.mensal == true) {
           pagamentoSelecionado = '2';
         } else if (_recorrencia?.definida == true &&

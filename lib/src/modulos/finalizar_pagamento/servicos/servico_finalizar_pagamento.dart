@@ -403,7 +403,8 @@ class ServicoFinalizarPagamento {
   Future<List<BancoPixModelo>> listarBancoPix() async {
     final empresa = usuarioProvedor.usuario!.empresa;
 
-    final url = '/tela_nfe_saida/listar_banco_pix.php?empresa=$empresa';
+    final usuario = usuarioProvedor.usuario!.id;
+    final url = '/tela_nfe_saida/listar_banco_pix.php?empresa=$empresa&id_usuario=$usuario';
 
     try {
       final response = await dio.cliente.get(url);

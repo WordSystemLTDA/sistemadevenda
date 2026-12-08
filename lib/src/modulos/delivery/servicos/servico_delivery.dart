@@ -1296,7 +1296,7 @@ class ServicoDelivery {
     final totalOriginal = valorOriginal ?? pedido.total;
     final totalAPagar = valorAPagar ?? pedido.restante;
     if (forma < 1 ||
-        forma > 9 ||
+        (forma > 9 && forma <= 1000000) ||
         pedido.encerradoOperacional ||
         pedido.restante <= 0.009 ||
         totalAPagar <= 0.009 ||

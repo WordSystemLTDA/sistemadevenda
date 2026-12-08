@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 class BancosAtivosPdvModelo {
+  final List<Map<String, dynamic>>? formasRecebimento;
   final String idBancoPix;
   final String idBancoOpcao2;
   final String idBancoOpcao3;
@@ -25,6 +26,7 @@ class BancosAtivosPdvModelo {
   final String pixdinamicoopcao5;
 
   BancosAtivosPdvModelo({
+    this.formasRecebimento,
     required this.idBancoPix,
     required this.idBancoOpcao2,
     required this.idBancoOpcao3,
@@ -49,6 +51,7 @@ class BancosAtivosPdvModelo {
 
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
+      if (formasRecebimento != null) 'formasRecebimento': formasRecebimento,
       'idBancoPix': idBancoPix,
       'idBancoOpcao2': idBancoOpcao2,
       'idBancoOpcao3': idBancoOpcao3,
@@ -74,30 +77,63 @@ class BancosAtivosPdvModelo {
 
   factory BancosAtivosPdvModelo.fromMap(Map<String, dynamic> map) {
     return BancosAtivosPdvModelo(
-      idBancoPix: map['idBancoPix'] as String,
-      idBancoOpcao2: map['idBancoOpcao2'] as String,
-      idBancoOpcao3: map['idBancoOpcao3'] as String,
-      idBancoOpcao4: map['idBancoOpcao4'] as String,
-      idBancoOpcao5: map['idBancoOpcao5'] as String,
-      ativoBancoPix: map['ativoBancoPix'] as String,
-      ativoBancoOpcao2: map['ativoBancoOpcao2'] as String,
-      ativoBancoOpcao3: map['ativoBancoOpcao3'] as String,
-      ativoBancoOpcao4: map['ativoBancoOpcao4'] as String,
-      ativoBancoOpcao5: map['ativoBancoOpcao5'] as String,
-      nomeBancoPix: map['nomeBancoPix'] as String,
-      nomeBancoOpcao2: map['nomeBancoOpcao2'] as String,
-      nomeBancoOpcao3: map['nomeBancoOpcao3'] as String,
-      nomeBancoOpcao4: map['nomeBancoOpcao4'] as String,
-      nomeBancoOpcao5: map['nomeBancoOpcao5'] as String,
-      pixdinamicopix: map['pixdinamicopix'] as String,
-      pixdinamicoopcao2: map['pixdinamicoopcao2'] as String,
-      pixdinamicoopcao3: map['pixdinamicoopcao3'] as String,
-      pixdinamicoopcao4: map['pixdinamicoopcao4'] as String,
-      pixdinamicoopcao5: map['pixdinamicoopcao5'] as String,
+      formasRecebimento: map['formasRecebimento'] is List
+          ? (map['formasRecebimento'] as List)
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+          : null,
+      idBancoPix: map['idBancoPix']?.toString() ?? '',
+      idBancoOpcao2: map['idBancoOpcao2']?.toString() ?? '',
+      idBancoOpcao3: map['idBancoOpcao3']?.toString() ?? '',
+      idBancoOpcao4: map['idBancoOpcao4']?.toString() ?? '',
+      idBancoOpcao5: map['idBancoOpcao5']?.toString() ?? '',
+      ativoBancoPix: map['ativoBancoPix']?.toString() ?? '',
+      ativoBancoOpcao2: map['ativoBancoOpcao2']?.toString() ?? '',
+      ativoBancoOpcao3: map['ativoBancoOpcao3']?.toString() ?? '',
+      ativoBancoOpcao4: map['ativoBancoOpcao4']?.toString() ?? '',
+      ativoBancoOpcao5: map['ativoBancoOpcao5']?.toString() ?? '',
+      nomeBancoPix: map['nomeBancoPix']?.toString() ?? '',
+      nomeBancoOpcao2: map['nomeBancoOpcao2']?.toString() ?? '',
+      nomeBancoOpcao3: map['nomeBancoOpcao3']?.toString() ?? '',
+      nomeBancoOpcao4: map['nomeBancoOpcao4']?.toString() ?? '',
+      nomeBancoOpcao5: map['nomeBancoOpcao5']?.toString() ?? '',
+      pixdinamicopix: map['pixdinamicopix']?.toString() ?? '',
+      pixdinamicoopcao2: map['pixdinamicoopcao2']?.toString() ?? '',
+      pixdinamicoopcao3: map['pixdinamicoopcao3']?.toString() ?? '',
+      pixdinamicoopcao4: map['pixdinamicoopcao4']?.toString() ?? '',
+      pixdinamicoopcao5: map['pixdinamicoopcao5']?.toString() ?? '',
     );
+  }
+
+  Map<int, String> opcoesAdicionais({bool usarSequencia = false}) {
+    final cadastradas = formasRecebimento;
+    if (cadastradas == null || usarSequencia) {
+      return {
+        for (final (codigo, ativo, nome) in [
+          (5, ativoBancoPix, nomeBancoPix),
+          (6, ativoBancoOpcao2, nomeBancoOpcao2),
+          (7, ativoBancoOpcao3, nomeBancoOpcao3),
+          (8, ativoBancoOpcao4, nomeBancoOpcao4),
+          (9, ativoBancoOpcao5, nomeBancoOpcao5),
+        ])
+          if (ativo == 'Sim' && nome.trim().isNotEmpty) codigo: nome,
+      };
+    }
+    final opcoes = <int, String>{};
+    for (final forma in cadastradas) {
+      final id = int.tryParse(forma['id'].toString()) ?? 0;
+      final nome = forma['nome']?.toString().trim() ?? '';
+      if (id > 0 && nome.isNotEmpty && forma['ativo'] == 'Sim') {
+        opcoes[1000000 + id] = nome;
+      }
+    }
+    return opcoes;
   }
 
   String toJson() => json.encode(toMap());
 
-  factory BancosAtivosPdvModelo.fromJson(String source) => BancosAtivosPdvModelo.fromMap(json.decode(source) as Map<String, dynamic>);
+  factory BancosAtivosPdvModelo.fromJson(String source) =>
+      BancosAtivosPdvModelo.fromMap(
+          json.decode(source) as Map<String, dynamic>);
 }

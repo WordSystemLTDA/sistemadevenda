@@ -1,3 +1,4 @@
+import 'package:app/src/modulos/finalizar_pagamento/modelos/bancos_ativos_pdv_modelo.dart';
 import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:brasil_fields/brasil_fields.dart';
@@ -84,17 +85,9 @@ class _AlterarPedidoDeliveryState extends State<AlterarPedidoDelivery> {
         final bancos = await widget.servico.consultar(
             'tela_nfe_saida/listar_bancos.php',
             {'id_empresa': widget.servico.usuario.usuario?.empresa});
-        for (final (forma, sufixo) in [
-          ('5', 'Pix'),
-          ('6', 'Opcao2'),
-          ('7', 'Opcao3'),
-          ('8', 'Opcao4'),
-          ('9', 'Opcao5')
-        ]) {
-          if (bancos['ativoBanco$sufixo'] == 'Sim') {
-            final id = '${bancos['idBanco$sufixo'] ?? '0'}';
-            if (id != '0') _bancos[forma] = '${bancos['nomeBanco$sufixo']}';
-          }
+        final catalogo = BancosAtivosPdvModelo.fromMap(Map<String, dynamic>.from(bancos as Map));
+        for (final forma in catalogo.opcoesAdicionais().entries) {
+          _bancos[forma.key.toString()] = forma.value;
         }
         if (_pagamentos.length == 1) _mov = '${_pagamentos.first['id']}';
       }

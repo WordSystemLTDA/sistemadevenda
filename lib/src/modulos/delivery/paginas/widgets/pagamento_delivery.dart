@@ -1,3 +1,4 @@
+import 'package:app/src/modulos/finalizar_pagamento/modelos/bancos_ativos_pdv_modelo.dart';
 import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:brasil_fields/brasil_fields.dart';
@@ -44,6 +45,7 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
     4: 'Cartão de crédito'
   };
   int _forma = 1;
+  DateTime _vencimentoConta = DateTime.now().add(const Duration(days: 1));
   bool _carregando = true, _salvando = false;
   String? _erro;
   @override
@@ -66,7 +68,8 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
     try {
       final pedido = await widget.servico.pedido(widget.id);
       if (pedido.pagamentoOnlineObrigatorio) {
-        throw StateError('O pagamento deste pedido é confirmado pelo Mercado Pago.');
+        throw StateError(
+            'O pagamento deste pedido é confirmado pelo Mercado Pago.');
       }
       final recorrencia = await widget.servico.pagamentoRecorrente(widget.id);
       final bancos =
@@ -80,14 +83,12 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
         _valor.text = pedido.restante.toStringAsFixed(2).replaceAll('.', ',');
         _formas = {
           1: 'Dinheiro',
-          if (recorrencia != null) 2: 'Em conta',
+          2: 'Conta',
           3: 'Cartão de débito',
           4: 'Cartão de crédito',
-          if (bancos['ativoBancoPix'] == 'Sim')
-            5: '${bancos['nomeBancoPix'] ?? 'Pix'}',
-          for (var i = 2; i <= 5; i++)
-            if (bancos['ativoBancoOpcao$i'] == 'Sim')
-              i + 4: '${bancos['nomeBancoOpcao$i']}',
+          ...BancosAtivosPdvModelo.fromMap(
+                  Map<String, dynamic>.from(bancos as Map))
+              .opcoesAdicionais(usarSequencia: recorrencia != null),
         };
         if (recorrencia?.mensal == true) {
           _forma = 2;
@@ -105,6 +106,18 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
     }
   }
 
+  Future<void> _escolherVencimento() async {
+    final hoje = DateUtils.dateOnly(DateTime.now());
+    final amanha = DateTime(hoje.year, hoje.month, hoje.day + 1);
+    final data = await showDatePicker(
+      context: context,
+      initialDate: _vencimentoConta.isBefore(amanha) ? amanha : _vencimentoConta,
+      firstDate: amanha,
+      lastDate: DateTime(hoje.year + 5, 12, 31),
+    );
+    if (data != null && mounted) setState(() => _vencimentoConta = data);
+  }
+
   Future<void> _salvar() async {
     if (_salvando || _pedido == null) return;
     final valor = valorDelivery(_valor.text);
@@ -119,7 +132,8 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
     try {
       final atual = await widget.servico.pedido(widget.id);
       if (atual.pagamentoOnlineObrigatorio) {
-        throw StateError('O pagamento deste pedido é confirmado pelo Mercado Pago.');
+        throw StateError(
+            'O pagamento deste pedido é confirmado pelo Mercado Pago.');
       }
       if ((atual.restante - _pedido!.restante).abs() > .009 ||
           atual.encerradoOperacional ||
@@ -127,9 +141,17 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
         throw StateError(
             'O saldo do pedido mudou. Feche e abra o pagamento novamente.');
       }
-      final vencimento = _recorrencia?.vencimento;
+      final vencimento =
+          _forma == 2 ? _recorrencia?.vencimento ?? _vencimentoConta : null;
+      if (vencimento != null &&
+          _recorrencia?.vencimento == null &&
+          !DateUtils.dateOnly(vencimento)
+              .isAfter(DateUtils.dateOnly(DateTime.now()))) {
+        throw StateError('Selecione um vencimento posterior a hoje.');
+      }
       final resposta = await widget.servico.pagar(atual, _forma, valor,
           chavePagamento: _chavePagamento,
+          nomePagamento: _formas[_forma],
           confirmarRecorrente: widget.confirmarRecorrente,
           dataLancamento: vencimento == null
               ? null
@@ -236,6 +258,13 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
                                   : 'Valor recebido',
                               prefixText: 'R\$ ',
                               border: OutlineInputBorder())),
+                      if (_forma == 2 && _recorrencia?.vencimento == null)
+                        TextButton.icon(
+                          onPressed: _salvando ? null : _escolherVencimento,
+                          icon: const Icon(Icons.calendar_today_outlined),
+                          label: Text(
+                              'Vencimento ${DateFormat('dd/MM/yyyy').format(_vencimentoConta)}'),
+                        ),
                       if (troco > .009)
                         Padding(
                             padding: const EdgeInsets.only(top: 12),
