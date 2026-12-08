@@ -3,11 +3,41 @@ import 'dart:typed_data';
 
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
+import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
+import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
 import 'package:app/src/modulos/voz/acao_pedido_voz.dart';
+import 'package:app/src/modulos/voz/configuracao_voz.dart';
 import 'package:app/src/modulos/voz/falha_pedido_voz.dart';
 import 'package:app/src/modulos/voz/servico_pedido_voz.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _ConfiguracaoEmpresaTeste extends Fake implements ServicoConfigBigchef {
+  final bool? vozHabilitada;
+  int consultas = 0;
+
+  _ConfiguracaoEmpresaTeste(this.vozHabilitada);
+
+  @override
+  Future<ModeloConfigBigchef?> listar({bool forcarAtualizacao = false}) async {
+    consultas++;
+    final config = ModeloConfigBigchef.fromMap({
+      if (vozHabilitada != null) 'pedidos_por_voz_habilitados': vozHabilitada,
+    });
+    return ModeloConfigBigchef.fromMap(config.toMap());
+  }
+}
+
+class _ModuloConfiguracaoVoz extends Module {
+  final ServicoConfigBigchef configuracao;
+
+  _ModuloConfiguracaoVoz(this.configuracao);
+
+  @override
+  void binds(i) => i.addInstance<ServicoConfigBigchef>(configuracao);
+}
 
 class AdaptadorVozTeste implements HttpClientAdapter {
   int status = 200;
@@ -35,6 +65,8 @@ class AdaptadorVozTeste implements HttpClientAdapter {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late ServicoPedidoVoz servico;
   late AdaptadorVozTeste adaptador;
   late UsuarioProvedor usuario;
@@ -94,6 +126,27 @@ void main() {
     expect(await servico.disponivel(), isFalse);
     expect(adaptador.chamadas, hasLength(1));
   });
+
+  for (final habilitado in [false, true, null]) {
+    test('configuração local define a voz sem solicitar sessão ($habilitado)',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'conexao': jsonEncode({
+          'tipoConexao': 'localhost',
+          'servidor': '127.0.0.1',
+          'porta': '9980',
+        }),
+      });
+      final configuracao = _ConfiguracaoEmpresaTeste(habilitado);
+      Modular.init(_ModuloConfiguracaoVoz(configuracao));
+      addTearDown(Modular.destroy);
+      addTearDown(ConfiguracaoVoz.invalidar);
+
+      expect(await ConfiguracaoVoz.carregar(usuario), habilitado == true);
+      expect(await ConfiguracaoVoz.carregar(usuario), habilitado == true);
+      expect(configuracao.consultas, 1);
+    });
+  }
 
   test(
       'protocolo2 envia rascunho e contexto e preserva pergunta sem consultar catálogo',

@@ -149,10 +149,13 @@ class ProvedorCarrinho extends ChangeNotifier {
       idProduto,
       String nomeProduto,
       quantidade,
-      observacao, {ContextoCarrinho? contextoEsperado}) async {
+      observacao,
+      {ContextoCarrinho? contextoEsperado}) async {
     final alvo = _contexto;
     if (alvo == null || !alvo.valido) return false;
-    if (contextoEsperado != null && !identical(contextoEsperado, alvo)) return false;
+    if (contextoEsperado != null && !identical(contextoEsperado, alvo)) {
+      return false;
+    }
     if (alvo.empresa != _servico.usuarioProvedor.usuario?.empresa) return false;
     if (alvo.idRecurso.isNotEmpty &&
         ((alvo.tipo == 'comanda' && idComanda.toString() != alvo.idRecurso) ||
@@ -164,7 +167,7 @@ class ProvedorCarrinho extends ChangeNotifier {
         contexto: alvo);
     if (res && alvo == _contexto && !_descartado) {
       _numeroAdicoes++;
-      await listarComandasPedidos();
+      await _atualizarDepoisDeSalvar();
     }
     return res;
   }
@@ -178,8 +181,20 @@ class ProvedorCarrinho extends ChangeNotifier {
         ? await _servico.editar(produto, index, contexto: alvo)
         : await _servico.armazenamento
             .substituirItem(alvo, index, original, produto);
-    if (res && alvo == _contexto) await listarComandasPedidos();
+    if (res && alvo == _contexto && !_descartado) {
+      await _atualizarDepoisDeSalvar();
+    }
     return res;
+  }
+
+  Future<void> _atualizarDepoisDeSalvar() async {
+    try {
+      await listarComandasPedidos();
+    } catch (erro, pilha) {
+      // A escrita já foi confirmada. Uma nova tentativa duplicaria o item.
+      log('Falha ao atualizar o carrinho após salvar o produto',
+          name: 'carrinho.produto', error: erro, stackTrace: pilha);
+    }
   }
 
   Future<bool> prepararEnvioVoz(

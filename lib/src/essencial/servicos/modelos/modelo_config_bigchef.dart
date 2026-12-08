@@ -58,6 +58,7 @@ class ModeloConfigBigchef {
   final String permitirfinalizarcomanda;
   final String ativarcardapiodigital;
   final String mostrarapenasprodutosativovenda;
+  final bool? pedidosPorVozHabilitados;
 
   ModeloConfigBigchef({
     this.clientecompedidosdecorrentes = 'Não',
@@ -105,6 +106,7 @@ class ModeloConfigBigchef {
     this.permitirfinalizarcomanda = 'Não',
     this.ativarcardapiodigital = '',
     this.mostrarapenasprodutosativovenda = 'Não',
+    this.pedidosPorVozHabilitados,
   });
 
   bool get permiteEditarQuantidadeAposFinalizar =>
@@ -227,11 +229,14 @@ class ModeloConfigBigchef {
       'permitirfinalizarmesa': permitirfinalizarmesa,
       'permitirfinalizarcomanda': permitirfinalizarcomanda,
       'ativarcardapiodigital': ativarcardapiodigital,
+      if (pedidosPorVozHabilitados != null)
+        'pedidos_por_voz_habilitados': pedidosPorVozHabilitados,
       'mostrarapenasprodutosativovenda': mostrarapenasprodutosativovenda,
     };
   }
 
   factory ModeloConfigBigchef.fromMap(Map<String, dynamic> map) {
+    final pedidosPorVoz = map['pedidos_por_voz_habilitados'];
     return ModeloConfigBigchef(
       clientecompedidosdecorrentes: (map['clientecompedidosdecorrentes'] ??
               map['cliente_com_pedidos_decorrentes'] ??
@@ -329,6 +334,7 @@ class ModeloConfigBigchef {
           map, 'permitirfinalizarcomanda', 'permitir_finalizar_comanda'),
       ativarcardapiodigital:
           _textoConfig(map, 'ativarcardapiodigital', 'ativar_cardapio_digital'),
+      pedidosPorVozHabilitados: pedidosPorVoz is bool ? pedidosPorVoz : null,
       mostrarapenasprodutosativovenda: _textoConfig(
           map,
           'mostrarapenasprodutosativovenda',

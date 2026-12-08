@@ -946,9 +946,12 @@ void main() {
     await tester.tap(acao);
     await tester.pumpAndSettle();
     expect(tester.widget<BotaoAcaoPedido>(acao).total, contains('59,00'));
+    // Uma atualização do estado do cardápio não troca o carrinho já aberto.
+    cardapio.idComanda = '4';
     await tester.tap(acao);
     await tester.pumpAndSettle();
     final item = Modular.get<ProvedorCarrinho>().itensCarrinho.listaComandosPedidos.single;
+    expect(Modular.get<ProvedorCarrinho>().contexto?.idRecurso, '3');
     expect(item.valorVenda, '59.00');
     expect(item.opcoesPacotesListaFinal!.firstWhere((grupo) => grupo.id == 6).dados!.single.somenteMetadeBorda, isTrue);
     expect(produtos.consultasPorId, [('Mussarela', 'G')]);

@@ -1,3 +1,4 @@
+import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart';
 import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/essencial/utils/url_imagem.dart';
@@ -313,7 +314,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
     });
   }
 
-  void inserirNoCarrinho() async {
+  Future<void> inserirNoCarrinho() async {
     if (carregando || itemProduto == null) return;
     if (widget.inserirEmItensRecorrentes == null &&
         (_contextoPedido == null ||
@@ -341,16 +342,6 @@ class _PaginaProdutoState extends State<PaginaProduto>
       return;
     }
 
-    final idComanda = provedorCardapio.idComanda;
-    final idMesa = provedorCardapio.idMesa;
-
-    var comanda = idComanda.isEmpty ? 0 : idComanda;
-    var mesa = idMesa.isEmpty ? 0 : idMesa;
-    var valor = itemProduto!.valorVenda;
-    var idProduto = itemProduto!.id;
-    var observacaoMesa = '';
-    var observacao = normalizarObservacaoProduto(obsController.text);
-
     if ((itemProduto?.opcoesPacotes?.where((element) => element.id == 4) ?? [])
             .isNotEmpty &&
         _provedorProduto.retornarDadosPorID([4], false, '0').isEmpty) {
@@ -377,8 +368,20 @@ class _PaginaProdutoState extends State<PaginaProduto>
 
     FocusManager.instance.primaryFocus?.unfocus();
 
-    setState(() => carregando = !carregando);
+    setState(() => carregando = true);
+    try {
+      await _salvarNoCarrinho(normalizarObservacaoProduto(obsController.text));
+    } catch (erro, pilha) {
+      log('Falha ao gravar o produto no carrinho',
+          name: 'carrinho.produto', error: erro, stackTrace: pilha);
+      _mostrarFalhaCarrinho(
+          'Não foi possível salvar o produto neste aparelho. Tente novamente.');
+    } finally {
+      if (mounted) setState(() => carregando = false);
+    }
+  }
 
+  Future<void> _salvarNoCarrinho(String observacao) async {
     if (widget.montagemPizza && provedorCardapio.tamanhosPizza != null) {
       _provedorProduto.opcoesPacotesListaFinal
           .removeWhere((opcao) => opcao.id == 9 || opcao.id == 10);
@@ -435,28 +438,31 @@ class _PaginaProdutoState extends State<PaginaProduto>
       return;
     }
 
-    bool sucesso = false;
+    final contexto = _contextoPedido!;
+    final mesa = contexto.tipo == 'mesa' ? contexto.idRecurso : '0';
+    final comanda = contexto.tipo == 'comanda' ? contexto.idRecurso : '0';
+    bool sucesso;
 
     if (widget.editar) {
-      sucesso = await carrinhoProvedor.editar(
-          itemProduto!, widget.indexProduto!,
-          contexto: _contextoPedido);
+      sucesso = await carrinhoProvedor
+          .editar(itemProduto!, widget.indexProduto!, contexto: contexto);
     } else {
       sucesso = await carrinhoProvedor.inserir(
         itemProduto!,
         provedorCardapio.tipo.nome,
         mesa,
         comanda,
-        valor,
-        observacaoMesa,
-        idProduto,
+        itemProduto!.valorVenda,
+        '',
+        itemProduto!.id,
         itemProduto!.nome,
         itemProduto!.quantidade,
         observacao,
-        contextoEsperado: _contextoPedido,
+        contextoEsperado: contexto,
       );
     }
 
+    if (!mounted) return;
     if (sucesso) {
       if (widget.montagemPizza) {
         provedorCardapio.limiteSaborBordaSelecionado = -1;
@@ -471,15 +477,17 @@ class _PaginaProdutoState extends State<PaginaProduto>
       return;
     }
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Ocorreu um erro'),
-        showCloseIcon: true,
-      ));
-    }
+    log('O carrinho recusou a gravação do produto no atendimento selecionado',
+        name: 'carrinho.produto', level: 1000);
+    _mostrarFalhaCarrinho(
+        'Confira se o atendimento está aberto e tente adicionar o produto novamente.');
+  }
 
-    setState(() => carregando = !carregando);
+  void _mostrarFalhaCarrinho(String mensagem) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(mensagem), showCloseIcon: true));
   }
 
   bool _idCardapioValido(String? id) {

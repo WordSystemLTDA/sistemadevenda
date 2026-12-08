@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:app/src/app_widget.dart' as app;
 import 'package:app/src/essencial/api/conexao.dart';
+import 'package:app/src/essencial/sincronizacao/banco_local.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
@@ -10,14 +11,44 @@ import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
 import '../cardapio/finalizacao_carrinhos_test.dart'
     show ModuloFinalizacaoTeste;
+
+class _BancoSemPendencias extends Fake implements Database {
+  @override
+  Future<List<Map<String, Object?>>> query(String table,
+          {bool? distinct,
+          List<String>? columns,
+          String? where,
+          List<Object?>? whereArgs,
+          String? groupBy,
+          String? having,
+          String? orderBy,
+          int? limit,
+          int? offset}) async =>
+      [];
+}
+
+class _BancoLocalVozTeste extends BancoLocal {
+  _BancoLocalVozTeste() : super(_BancoSemPendencias());
+
+  @override
+  Future<String?> ler(String chave) async => null;
+}
 
 class FilaVozTeste extends Fake implements Sincronizador {
   int envios = 0;
   String? atendimento;
   List<String> comprovantes = [];
   List<Modelowordprodutos> produtos = [];
+  @override
+  final BancoLocal banco = _BancoLocalVozTeste();
+  @override
+  String get escopo => 'voz-teste';
+  @override
+  Future<void> configurar() async {}
+
   @override
   Future<void> guardarPedido(
       {required ContextoCarrinho contexto,
