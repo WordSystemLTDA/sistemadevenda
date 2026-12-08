@@ -86,7 +86,7 @@ void main() {
     return jsonDecode(prefs.getString('conexao')!) as Map<String, dynamic>;
   }
 
-  testWidgets('online salva sem aguardar o servidor local e mantem api43',
+  testWidgets('online salva sem aguardar o servidor local e mantem a API HTTPS',
       (tester) async {
     modulo.servidor.resposta = Completer<bool>();
     await abrir(tester);
@@ -97,7 +97,7 @@ void main() {
     expect(modulo.servidor.desconexoes, 1);
     expect((await configuracaoSalva())['tipoConexao'], 'online');
     expect((await Apis().getConexao()).servidor,
-        'https://bigchef.com.br/sistema/apis_restaurantes/api_restaurantes_venda/api43/');
+        'https://bigchef.com.br/sistema/apis_restaurantes/api_restaurantes_venda/api46/');
 
     modulo.servidor.resposta!.complete(false);
     await tester.pumpAndSettle();
@@ -152,7 +152,7 @@ void main() {
       expect(find.byType(PaginaConfiguracao), findsNothing);
       expect(modulo.servidor.chamadas, [('192.168.2.113', '9980')]);
       expect((await Apis().getConexao()).servidor,
-          'http://192.168.2.113/sistema/apis_restaurantes/api_restaurantes_venda/api43/');
+          'http://192.168.2.113/sistema/apis_restaurantes/api_restaurantes_venda/api46/');
       expect(
           find.textContaining(
               'Não foi possível conectar ao servidor 192.168.2.113:9980'),
@@ -179,7 +179,7 @@ void main() {
     expect(modulo.servidor.chamadas, [('192.168.2.113', '9990')]);
     expect((await configuracaoSalva())['porta'], '9990');
     expect((await Apis().getConexao()).servidor,
-        'http://192.168.2.113/sistema/apis_restaurantes/api_restaurantes_venda/api43/');
+        'http://192.168.2.113/sistema/apis_restaurantes/api_restaurantes_venda/api46/');
     expect(find.text('Sucesso ao conectar ao servidor 192.168.2.113:9990'),
         findsOneWidget);
     await tester.pumpWidget(const SizedBox());

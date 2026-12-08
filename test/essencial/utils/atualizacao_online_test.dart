@@ -181,6 +181,10 @@ void main() {
     expect(server.hostname, '127.0.0.1');
     final handshake = await primeira.timeout(const Duration(seconds: 3));
     expect(handshake[CanalAtualizacaoOnline.chaveEscopo], escopo);
+    final heartbeat = entrada.firstWhere((e) => e['type'] == 'heartbeat_pong');
+    socket!.add(jsonEncode({'type': 'heartbeat_ping'}));
+    expect(await heartbeat.timeout(const Duration(seconds: 3)),
+        isNot(contains(CanalAtualizacaoOnline.chaveEscopo)));
     final proxima = entrada.first;
     expect(server.write(jsonEncode({'tipo': 'Mesa', 'id': '88'})), isTrue);
     final aviso = await proxima.timeout(const Duration(seconds: 3));

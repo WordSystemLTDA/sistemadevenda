@@ -165,10 +165,16 @@ void main() {
     final sockets = <WebSocket>[];
     final reconectou = Completer<void>();
     final atualizou = Completer<String>();
+    final heartbeat = Completer<void>();
     local.listen((request) async {
       final socket = await WebSocketTransformer.upgrade(request);
       sockets.add(socket);
-      socket.listen((_) {});
+      socket.listen((data) {
+        if (jsonDecode(data as String)['type'] == 'heartbeat_pong' &&
+            !heartbeat.isCompleted) {
+          heartbeat.complete();
+        }
+      });
       if (sockets.length == 2) reconectou.complete();
     });
     final server = Server();
@@ -193,6 +199,9 @@ void main() {
     server.aoAtualizarDados = (tipo) {
       if (!atualizou.isCompleted) atualizou.complete(tipo);
     };
+    sockets.last.add(jsonEncode({'type': 'heartbeat_ping'}));
+    await heartbeat.future.timeout(const Duration(seconds: 2));
+    expect(atualizou.isCompleted, isFalse);
     sockets.last.add(jsonEncode({'tipo': 'Comanda'}));
     expect(
         await atualizou.future.timeout(const Duration(seconds: 2)), 'Comanda');

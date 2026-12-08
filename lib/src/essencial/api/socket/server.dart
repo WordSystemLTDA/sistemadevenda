@@ -826,37 +826,17 @@ class Server extends ChangeNotifier {
     });
   }
 
-  Map<String, dynamic>? _desserializarMensagem(dynamic data) {
-    try {
-      final dynamic mensagemBruta = data is String ? jsonDecode(data) : data;
-      if (mensagemBruta is! Map) {
-        return null;
+  Map<String, dynamic>? _desserializarMensagem(Map envelope) {
+    final dados = envelope['data'];
+    if (envelope['type'] == 'customMessage' && dados is Map) {
+      final customData = dados['customData'];
+      if (customData is Map && customData['tipo'] != null) {
+        return Map<String, dynamic>.from(customData);
       }
-
-      final Map<String, dynamic> mapa =
-          Map<String, dynamic>.from(mensagemBruta);
-
-      if (mapa['type'] == 'customMessage' && mapa['data'] is Map) {
-        final Map<String, dynamic> dadosEnvelope =
-            Map<String, dynamic>.from(mapa['data'] as Map);
-        final dynamic customData = dadosEnvelope['customData'];
-        if (customData is Map) {
-          final Map<String, dynamic> mapaCustom =
-              Map<String, dynamic>.from(customData);
-          if (mapaCustom['tipo'] != null) {
-            return mapaCustom;
-          }
-        }
-      }
-
-      if (mapa['tipo'] != null) {
-        return mapa;
-      }
-    } catch (_) {
-      return null;
     }
-
-    return null;
+    return envelope['tipo'] == null
+        ? null
+        : Map<String, dynamic>.from(envelope);
   }
 
   Map<String, dynamic>? _decodificarMensagemParaMapa(String mensagem) {
@@ -1121,15 +1101,24 @@ class Server extends ChangeNotifier {
 
   Future<void> onData(dynamic data) async {
     try {
+      final envelope =
+          data is String ? _decodificarMensagemParaMapa(data) : data;
+      if (envelope is! Map) return;
+      if (envelope['type'] == 'heartbeat_ping') {
+        channel?.sink.add(jsonEncode({
+          'type': 'heartbeat_pong',
+          'timestamp': DateTime.now().toIso8601String(),
+        }));
+        return;
+      }
+
       Map<String, dynamic>? mensagem;
       if (_escopoOnline != null) {
         if (_obterEscopoOnline == null &&
             usuarioProvedor.usuario?.empresa != _empresaOnline) {
           return;
         }
-        final envelope = data is String ? jsonDecode(data) : data;
-        if (envelope is! Map ||
-            envelope[CanalAtualizacaoOnline.chaveEscopo] != _escopoOnline) {
+        if (envelope[CanalAtualizacaoOnline.chaveEscopo] != _escopoOnline) {
           return;
         }
         final payload = envelope['data'];
@@ -1139,7 +1128,7 @@ class Server extends ChangeNotifier {
             Map<String, dynamic>.from(mapa), _escopoOnline!,
             aceitarResposta: true);
       } else {
-        mensagem = _desserializarMensagem(data);
+        mensagem = _desserializarMensagem(envelope);
       }
       if (mensagem == null || mensagem['tipo'] == null) {
         return;
