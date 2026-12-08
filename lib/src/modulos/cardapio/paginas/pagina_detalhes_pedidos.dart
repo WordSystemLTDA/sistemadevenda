@@ -9,6 +9,7 @@ import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/essencial/utils/nome_cliente_atendimento.dart';
 
 import 'package:app/src/app_widget.dart';
+import 'package:app/src/essencial/api/socket/atualizacao_agrupada.dart';
 import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/essencial/config_sistema.dart';
 import 'package:app/src/essencial/utils/impressao.dart';
@@ -63,6 +64,8 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
   final ProvedorComanda provedorComanda = Modular.get<ProvedorComanda>();
   final ProvedorMesas provedorMesas = Modular.get<ProvedorMesas>();
   final Server _server = Modular.get<Server>();
+  final _atualizacaoDetalhes = AtualizacaoAgrupada(
+      intervaloMinimo: const Duration(milliseconds: 750));
 
   Modeloworddadoscardapio? dados;
   bool carregando = false;
@@ -100,6 +103,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
   @override
   void dispose() {
     _novaTentativa?.cancel();
+    _atualizacaoDetalhes.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _server.removeListener(_aoReceberEventoSocket);
     super.dispose();
@@ -114,7 +118,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
   }
 
   void _aoReceberEventoSocket() {
-    if (!mounted || carregando || _reimprimindoComprovante || _fechandoConta) {
+    if (!mounted || _reimprimindoComprovante || _fechandoConta) {
       return;
     }
     listarComandasPedidos();
@@ -257,7 +261,10 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
       ));
   }
 
-  Future<void> listarComandasPedidos() async {
+  Future<void> listarComandasPedidos() =>
+      _atualizacaoDetalhes.executar(_consultarDetalhes);
+
+  Future<void> _consultarDetalhes() async {
     if (!mounted || carregando || _fechandoConta) return;
     final primeiraCarga = dados == null;
     setState(() => carregando = true);

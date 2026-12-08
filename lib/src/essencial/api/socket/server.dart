@@ -173,6 +173,8 @@ class Server extends ChangeNotifier {
   }
 
   void Function(String tipo)? aoAtualizarDados;
+  final _avisosDeTela = StreamController<String>.broadcast();
+  Stream<String> get avisosDeTela => _avisosDeTela.stream;
 
   Future<void> enviarImpressoes(List<String> mensagens) async {
     if (mensagens.isEmpty) return;
@@ -594,7 +596,7 @@ class Server extends ChangeNotifier {
       notifyListeners();
 
       for (final tipo in ['Mesa', 'Comanda', 'Balcão', 'Delivery']) {
-        aoAtualizarDados?.call(tipo);
+        _notificarAtualizacao(tipo);
         AtualizacaoDeTela().call(ModeloRetornoSocket(tipo: tipo));
       }
 
@@ -1231,7 +1233,7 @@ class Server extends ChangeNotifier {
         return;
       }
 
-      aoAtualizarDados?.call(dados.tipo);
+      _notificarAtualizacao(dados.tipo);
       AtualizacaoDeTela().call(dados);
       notifyListeners();
     } catch (e, stackTrace) {
@@ -1239,9 +1241,16 @@ class Server extends ChangeNotifier {
     }
   }
 
+  void _notificarAtualizacao(String tipo) {
+    if (_descartado) return;
+    _avisosDeTela.add(tipo);
+    aoAtualizarDados?.call(tipo);
+  }
+
   @override
   void dispose() {
     _descartado = true;
+    unawaited(_avisosDeTela.close());
     _proximoLoteImpressao?.cancel();
     _cancelarTentativaConexao();
     unawaited(_encerrarCanalAtual());

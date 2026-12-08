@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/essencial/utils/dados_impressao_preparo.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
@@ -387,6 +388,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('(1/3) Catupiry Especial'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Delivery aberto reflete cancelamento de outro terminal',
+      (tester) async {
+    final servidor = Server();
+    Modular.init(imp.ModuloImpressaoTeste(servidor));
+    addTearDown(Modular.destroy);
+    addTearDown(servidor.dispose);
+    final servico = ServicoDeliveryTeste();
+    await tester.pumpWidget(MaterialApp(
+        home: PaginaDetalhesDelivery(servico: servico, id: '25')));
+    await tester.pumpAndSettle();
+    expect(find.text('Adicionar produtos'), findsOneWidget);
+
+    servico.atual = pedidoTeste(campos: {'status': 'Cancelado'});
+    await servidor.onData({'tipo': 'Comanda'});
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(find.text('Adicionar produtos'), findsOneWidget);
+
+    await servidor.onData({'tipo': 'Delivery'});
+    await tester.pumpAndSettle();
+    expect(find.text('Adicionar produtos'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

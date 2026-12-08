@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app/src/essencial/api/socket/atualizacao_agrupada.dart';
 import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
@@ -36,6 +37,9 @@ class PaginaDetalhesDelivery extends StatefulWidget {
 }
 
 class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
+  final _atualizacao = AtualizacaoAgrupada(
+      intervaloMinimo: const Duration(milliseconds: 750));
+  StreamSubscription<String>? _avisosDeTela;
   PedidoDelivery? _pedido;
   Modeloworddadoscardapio? _dados;
   bool _carregando = false, _ocupado = false;
@@ -51,16 +55,39 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
   @override
   void initState() {
     super.initState();
+    if (!widget.modeloRecorrente) {
+      _avisosDeTela = Modular.tryGet<Server>()?.avisosDeTela.listen((tipo) {
+        if (tipo.trim().toLowerCase() == 'delivery' && _podeAtualizarEmRede) {
+          unawaited(_atualizacao.executar(() async {
+            if (_podeAtualizarEmRede) await _consultarPedido();
+          }));
+        }
+      });
+    }
     _listar();
   }
 
-  Future<void> _listar() async {
-    if (_carregando) return;
+  bool get _podeAtualizarEmRede =>
+      mounted && !_ocupado && ModalRoute.of(context)?.isCurrent != false;
+
+  @override
+  void dispose() {
+    unawaited(_avisosDeTela?.cancel());
+    _atualizacao.dispose();
+    super.dispose();
+  }
+
+  Future<void> _listar() {
+    unawaited(_atualizarConfiguracao());
+    return _atualizacao.executar(_consultarPedido);
+  }
+
+  Future<void> _consultarPedido() async {
+    if (!mounted) return;
     setState(() {
       _carregando = true;
       _erro = null;
     });
-    unawaited(_atualizarConfiguracao());
     try {
       final resultados = await Future.wait([
         widget.servico.pedido(widget.id),

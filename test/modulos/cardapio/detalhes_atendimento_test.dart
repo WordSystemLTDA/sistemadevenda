@@ -46,6 +46,7 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
   bool falharConexao = false;
   bool permitirFechamento = false;
   String statusAtendimento = 'Andamento';
+  Completer<void>? consultaPendente;
   String? nomeMesa;
   List<Modelowordprodutos>? produtosCompletos;
   Completer<({bool sucesso, String mensagem})>? fechamentoPendente;
@@ -67,6 +68,10 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
     consultasCachePrimeiro.add(cachePrimeiro);
     consultasSemCache.add(semCache);
     consultasSincronizarCarrinho.add(sincronizarCarrinho);
+    final statusConsultado = statusAtendimento;
+    final pendente = consultaPendente;
+    consultaPendente = null;
+    if (pendente != null) await pendente.future;
     if (falharConexao) {
       throw DioException(
           requestOptions: RequestOptions(path: 'cardapio/listar_por_id.php'),
@@ -77,7 +82,7 @@ class CardapioDetalhesTeste extends Fake implements ServicoCardapio {
         id: '104',
         idComanda: tipo == TipoCardapio.comanda ? '4' : '0',
         idMesa: tipo == TipoCardapio.mesa ? '4' : '0',
-        status: statusAtendimento,
+        status: statusConsultado,
         nome: '${tipo.nome}: 4',
         nomeMesa: nomeMesa,
         nomeCliente: 'Cliente teste',
@@ -271,6 +276,31 @@ void main() {
             abrirModalFecharDireto: fecharDireto)));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('avisos simultâneos atualizam os detalhes após a leitura em voo',
+      (tester) async {
+    await abrir(tester);
+    final leituras = modulo.servico.leituras;
+    final respostaAntiga = Completer<void>();
+    modulo.servico.consultaPendente = respostaAntiga;
+    await modulo.servidor.onData({'tipo': 'Comanda'});
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(modulo.servico.leituras, leituras + 1);
+
+    modulo.servico.statusAtendimento = 'Fechamento';
+    for (var i = 0; i < 12; i++) {
+      await modulo.servidor.onData({'tipo': 'Comanda'});
+    }
+    expect(modulo.servico.leituras, leituras + 1);
+    respostaAntiga.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+    await tester.pumpAndSettle();
+
+    expect(modulo.servico.leituras, leituras + 2);
+    expect(find.text('Reabrir'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('falha inicial termina carregamento e permite tentar novamente',
       (tester) async {
