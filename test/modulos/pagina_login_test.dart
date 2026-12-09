@@ -112,6 +112,26 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('senha começa oculta e o olho alterna a visibilidade',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await mostrarLogin(tester);
+    await tester.pumpAndSettle();
+    final campoSenha = find.widgetWithText(TextField, 'Senha');
+    await tester.enterText(campoSenha, 'senha-de-teste');
+    expect(tester.widget<TextField>(campoSenha).obscureText, isTrue);
+
+    await tester.tap(find.byTooltip('Mostrar senha'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(campoSenha).obscureText, isFalse);
+    expect(tester.widget<TextField>(campoSenha).controller!.text,
+        'senha-de-teste');
+
+    await tester.tap(find.byTooltip('Ocultar senha'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(campoSenha).obscureText, isTrue);
+  });
+
   testWidgets('atualiza sem login e evita cliques repetidos durante consulta',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

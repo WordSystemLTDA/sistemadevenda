@@ -28,6 +28,7 @@ class _PaginaLoginState extends State<PaginaLogin> {
 
   var verificando = true;
   var isLoading = false;
+  bool _mostrarSenha = false;
   CancelToken? _loginEmAndamento;
   CancelToken? _atualizacaoEmAndamento;
 
@@ -65,7 +66,10 @@ class _PaginaLoginState extends State<PaginaLogin> {
     }
     final tentativa = CancelToken();
     _loginEmAndamento = tentativa;
-    setState(() => isLoading = true);
+    setState(() {
+      isLoading = true;
+      _mostrarSenha = false;
+    });
     try {
       final res = await _aguardarLogin(
           _service.entrar(usuarioController.text, senhaController.text,
@@ -309,13 +313,26 @@ class _PaginaLoginState extends State<PaginaLogin> {
                       const SizedBox(height: 20),
                       TextField(
                         controller: senhaController,
-                        obscureText: true,
+                        obscureText: !_mostrarSenha,
+                        autocorrect: false,
+                        enableSuggestions: false,
                         onSubmitted: (a) => entrar(),
-                        decoration: const InputDecoration(
-                          contentPadding: EdgeInsets.all(13),
+                        decoration: InputDecoration(
+                          contentPadding: const EdgeInsets.all(13),
                           labelText: "Senha",
-                          hintStyle: TextStyle(fontWeight: FontWeight.w300),
-                          border: OutlineInputBorder(),
+                          hintStyle:
+                              const TextStyle(fontWeight: FontWeight.w300),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: _mostrarSenha
+                                ? 'Ocultar senha'
+                                : 'Mostrar senha',
+                            icon: Icon(_mostrarSenha
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined),
+                            onPressed: () =>
+                                setState(() => _mostrarSenha = !_mostrarSenha),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 20),
