@@ -189,9 +189,11 @@ class _PagamentoFinalizacaoFake extends Fake
   double? ultimoValorAPagar;
   double? ultimoValorOriginal;
   int? ultimaQuantidadePessoas;
+  List<Map<String, dynamic>>? formasRecebimento;
 
   @override
   Future<BancosAtivosPdvModelo> listarBancos() async => BancosAtivosPdvModelo(
+        formasRecebimento: formasRecebimento,
         idBancoPix: '0',
         idBancoOpcao2: '0',
         idBancoOpcao3: '0',
@@ -378,7 +380,9 @@ void main() {
   }
 
   Future<void> abrir(WidgetTester tester,
-      {Size tamanho = const Size(430, 1000), double escala = 1}) async {
+      {Size tamanho = const Size(430, 1000),
+      double escala = 1,
+      TipoCardapio tipo = TipoCardapio.comanda}) async {
     tester.view.physicalSize = tamanho;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -390,14 +394,48 @@ void main() {
               .copyWith(textScaler: TextScaler.linear(escala)),
           child: child!,
         ),
-        home: const PaginaFinalizarContaAtendimento(
+        home: PaginaFinalizarContaAtendimento(
             idAtendimento: '138',
-            idComanda: '3',
-            idMesa: '0',
-            tipo: TipoCardapio.comanda),
+            idComanda: tipo == TipoCardapio.comanda ? '3' : '0',
+            idMesa: tipo == TipoCardapio.mesa ? '3' : '0',
+            tipo: tipo),
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final tipo in [
+    TipoCardapio.mesa,
+    TipoCardapio.comanda,
+    TipoCardapio.balcao,
+    TipoCardapio.delivery,
+  ]) {
+    testWidgets('${tipo.nome} exibe as formas Pix autorizadas pela API',
+        (tester) async {
+      pagamento.formasRecebimento = [
+        {
+          'id': '442',
+          'nome': 'Pix - Caixa',
+          'ativo': 'Sim',
+          'ativoDelivery': 'Não'
+        },
+        {'id': '443', 'nome': 'Pix', 'ativo': 'Sim', 'ativoDelivery': 'Sim'},
+      ];
+      await abrir(tester, tipo: tipo);
+      for (final chave in [
+        'avancar_finalizacao_atendimento',
+        'avancar_acrescimos_atendimento',
+      ]) {
+        await tester.tap(find.byKey(ValueKey(chave)));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Dinheiro'), findsOneWidget);
+      expect(find.text('Conta'), findsOneWidget);
+      expect(find.text('Débito'), findsOneWidget);
+      expect(find.text('Crédito'), findsOneWidget);
+      expect(find.text('Pix - Caixa'), findsOneWidget);
+      expect(find.text('Pix'), findsOneWidget);
+    });
   }
 
   testWidgets('exibe saldo, divisao por pessoa e selecao por produto',
