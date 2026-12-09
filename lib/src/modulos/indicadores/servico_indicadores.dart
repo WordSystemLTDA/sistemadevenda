@@ -33,12 +33,16 @@ class ServicoIndicadores {
       throw const FalhaIndicadores('Selecione uma visão válida.');
     }
     final usuario = usuarios.usuario;
-    if (!podeVerIndicadores(usuario)) {
-      throw const FalhaIndicadores('Acesso restrito aos administradores.');
+    if (usuario == null) {
+      throw const FalhaIndicadores('Entre para consultar os indicadores.');
+    }
+    if (escopo == 'empresa' && !podeVerIndicadoresDaEmpresa(usuario)) {
+      throw const FalhaIndicadores(
+          'A visão da empresa é restrita aos administradores.');
     }
     final servidor = await obterServidor();
     final chaveBase =
-        'indicadores:${BancoLocal.escopo(servidor, usuario!.empresa ?? '', usuario.id ?? '')}';
+        'indicadores:${BancoLocal.escopo(servidor, usuario.empresa ?? '', usuario.id ?? '')}';
     final chave = '$chaveBase${escopo == 'pessoal' ? ':pessoal' : ''}';
     final armazenamento = banco ?? BancoLocal.instancia;
     final formato = DateFormat('yyyy-MM-dd');
@@ -105,7 +109,7 @@ class ServicoIndicadores {
         } catch (_) {}
         throw FalhaIndicadores(erro.response?.statusCode == 401
             ? 'Sessão inválida. Entre novamente.'
-            : 'Acesso restrito aos administradores.');
+            : 'Seu usuário não tem acesso a essa visão neste servidor.');
       }
       if (erro.response?.statusCode == 404) {
         throw const FalhaIndicadores(
@@ -141,7 +145,7 @@ class ServicoIndicadores {
   Future<void> salvarMetas(MetasIndicadores metas,
       {required String escopo}) async {
     final usuario = usuarios.usuario;
-    if (!podeVerIndicadores(usuario) ||
+    if (!podeVerIndicadoresDaEmpresa(usuario) ||
         !['empresa', 'pessoal'].contains(escopo)) {
       throw const FalhaIndicadores(
           'Não foi possível salvar as metas nesta sessão.');

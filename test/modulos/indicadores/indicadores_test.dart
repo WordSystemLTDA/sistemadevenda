@@ -49,11 +49,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
-  test('permissao segue niveis administrativos existentes', () {
-    expect(podeVerIndicadores(null), isFalse);
-    expect(podeVerIndicadores(UsuarioModelo(nivel: '5')), isFalse);
-    expect(podeVerIndicadores(UsuarioModelo(nivel: '0')), isTrue);
-    expect(podeVerIndicadores(administrador().usuario), isTrue);
+  test('visao da empresa segue niveis administrativos existentes', () {
+    expect(podeVerIndicadoresDaEmpresa(null), isFalse);
+    expect(podeVerIndicadoresDaEmpresa(UsuarioModelo(nivel: '5')), isFalse);
+    expect(podeVerIndicadoresDaEmpresa(UsuarioModelo(nivel: '0')), isTrue);
+    expect(podeVerIndicadoresDaEmpresa(administrador().usuario), isTrue);
   });
 
   test('agregados, filtros, pico, cancelamentos e dias sem movimento', () {
@@ -231,11 +231,26 @@ void main() {
       });
     }
 
-    test('usuario nao administrador nao consulta servidor', () async {
-      usuarios.setUsuario(UsuarioModelo(id: '5', empresa: '32', nivel: '5'));
+    test('atendente consulta seus indicadores e usa o cache pessoal', () async {
+      usuarios.setUsuario(UsuarioModelo(
+          id: '5',
+          empresa: '32',
+          nivel: '5',
+          email: 'atendente',
+          senha: 'teste'));
       await expectLater(
           servico.consultar(data, data), throwsA(isA<FalhaIndicadores>()));
       expect(pedidos, 0);
+      retorno['escopo'] = 'pessoal';
+      final online = await servico.consultar(data, data, escopo: 'pessoal');
+      expect(online.escopo, 'pessoal');
+      expect(online.offline, isFalse);
+      expect(await banco.ler(chave()), isNull);
+      falha = 'offline';
+      final offline = await servico.consultar(data, data, escopo: 'pessoal');
+      expect(offline.escopo, 'pessoal');
+      expect(offline.offline, isTrue);
+      expect(pedidos, 2);
     });
 
     test('resposta atrasada apos sair da conta nao e mostrada nem guardada',

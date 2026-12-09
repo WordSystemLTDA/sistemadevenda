@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/modulos/indicadores/modelo_indicadores.dart';
 import 'package:app/src/modulos/indicadores/pagina_indicadores.dart';
@@ -310,6 +311,21 @@ void main() {
     expect(find.text('MEU DESEMPENHO'), findsOneWidget);
     expect(find.text('Minhas metas'), findsOneWidget);
     expect(find.text('DESEMPENHO DO ATENDIMENTO'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('atendente abre os proprios graficos sem visao da empresa',
+      (tester) async {
+    servico.usuarios.setUsuario(
+        UsuarioModelo(id: '5', empresa: '32', nivel: '5'));
+    await abrir(tester);
+
+    expect(servico.consultas, ['pessoal']);
+    expect(find.text('Meus atendimentos'), findsOneWidget);
+    expect(find.text('MEU DESEMPENHO'), findsOneWidget);
+    expect(find.text('Visão da empresa'), findsNothing);
+    expect(find.text('Ajustar metas'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

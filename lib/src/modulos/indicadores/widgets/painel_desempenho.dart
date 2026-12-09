@@ -479,16 +479,18 @@ class _Metas extends StatelessWidget {
                 color: _roxo.withValues(alpha: .07),
                 borderRadius: BorderRadius.circular(14)),
             child: Text(
-                dados.suporteMetas
-                    ? 'Defina metas de consumo diário, quantidade de atendimentos e ticket médio. Aqui você verá o progresso e quanto falta para chegar lá.'
-                    : 'Os objetivos estarão disponíveis quando o servidor estiver preparado para salvar suas metas.',
+                !dados.suporteMetas
+                    ? 'Os objetivos estarão disponíveis quando o servidor estiver preparado para salvar suas metas.'
+                    : onEditar == null
+                        ? 'Ainda não há metas definidas.'
+                        : 'Defina metas de consumo diário, quantidade de atendimentos e ticket médio. Aqui você verá o progresso e quanto falta para chegar lá.',
                 style: TextStyle(
                     fontSize: 12, height: 1.5, color: cs.onSurfaceVariant))),
       ],
-      if (dados.suporteMetas) ...[
+      if (dados.suporteMetas && onEditar != null) ...[
         const SizedBox(height: 14),
         OutlinedButton.icon(
-            onPressed: onEditar,
+            onPressed: dados.offline ? null : onEditar,
             icon: const Icon(Icons.tune_rounded, size: 18),
             style: OutlinedButton.styleFrom(
                 padding:

@@ -21,7 +21,6 @@ import 'package:app/src/modulos/comandos_nfc/paginas/pagina_comandos_nfc.dart';
 import 'package:app/src/modulos/autenticacao/paginas/pagina_configuracao.dart';
 import 'package:app/src/modulos/inicio/paginas/widgets/card_home.dart';
 import 'package:app/src/modulos/mesas/paginas/pagina_mesas.dart';
-import 'package:app/src/modulos/indicadores/modelo_indicadores.dart';
 import 'package:app/src/modulos/indicadores/pagina_indicadores.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
@@ -319,7 +318,6 @@ class _PaginaInicioState extends State<PaginaInicio>
   Widget _conteudoInicio(BuildContext context, String nomeEmpresa) {
     final escala = MediaQuery.textScalerOf(context);
     final mostrarRecorrentes = configBigchef?.recorrentesHabilitados == true;
-    final mostrarIndicadores = podeVerIndicadores(_usuarioProvedor.usuario);
     final mostrarNfc = configBigchef?.autenticarcomtag == 'Sim';
 
     return RefreshIndicator(
@@ -442,21 +440,20 @@ class _PaginaInicioState extends State<PaginaInicio>
                             'PaginaComandosNfc',
                           ),
                         ),
-                      if (mostrarIndicadores)
-                        _AtalhoInicio(
-                          identificador: 'indicadores',
-                          nome: 'Indicadores',
-                          descricao: 'Acompanhe o desempenho do restaurante',
-                          icone: Icons.bar_chart_rounded,
-                          cor: const Color(0xFF356D85),
-                          mostrarSeta: true,
-                          onPressed: () => _abrirAtalho(
-                            context,
-                            'indicadores',
-                            const PaginaIndicadores(),
-                            'PaginaIndicadores',
-                          ),
+                      _AtalhoInicio(
+                        identificador: 'indicadores',
+                        nome: 'Indicadores',
+                        descricao: 'Gráficos de atendimento',
+                        icone: Icons.bar_chart_rounded,
+                        cor: const Color(0xFF356D85),
+                        mostrarSeta: true,
+                        onPressed: () => _abrirAtalho(
+                          context,
+                          'indicadores',
+                          const PaginaIndicadores(),
+                          'PaginaIndicadores',
                         ),
+                      ),
                     ]);
                     final principal = _cardDestaque(acoes[0], decorado: true);
                     final secundario = _cardDestaque(acoes[1]);

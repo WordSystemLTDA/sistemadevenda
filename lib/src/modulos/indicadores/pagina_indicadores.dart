@@ -27,7 +27,7 @@ class _PaginaIndicadoresState extends State<PaginaIndicadores>
   late DateTime fim;
   int periodo = 1;
   CanalIndicadores canal = CanalIndicadores.todos;
-  String escopo = 'empresa';
+  late String escopo;
   ModeloIndicadores? dados;
   String? erro;
   bool carregando = false;
@@ -36,12 +36,16 @@ class _PaginaIndicadoresState extends State<PaginaIndicadores>
   CancelToken? cancelamento;
   Timer? timer;
 
+  bool get podeVerEmpresa =>
+      podeVerIndicadoresDaEmpresa(servico.usuarios.usuario);
+
   @override
   void initState() {
     super.initState();
     servico = widget.servico ??
         ServicoIndicadores(
             Modular.get<DioCliente>(), Modular.get<UsuarioProvedor>());
+    escopo = podeVerEmpresa ? 'empresa' : 'pessoal';
     _definirPeriodoSelecionado(1);
     WidgetsBinding.instance.addObserver(this);
     servico.usuarios.addListener(_trocarUsuario);
@@ -72,6 +76,7 @@ class _PaginaIndicadoresState extends State<PaginaIndicadores>
     cancelamento?.cancel();
     consulta++;
     setState(() {
+      if (!podeVerEmpresa) escopo = 'pessoal';
       dados = null;
       erro = null;
       carregando = false;
@@ -168,7 +173,12 @@ class _PaginaIndicadoresState extends State<PaginaIndicadores>
 
   Future<void> _editarMetas() async {
     final atuais = dados;
-    if (atuais == null || !atuais.suporteMetas || atuais.offline) return;
+    if (!podeVerEmpresa ||
+        atuais == null ||
+        !atuais.suporteMetas ||
+        atuais.offline) {
+      return;
+    }
     final salvo = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -235,8 +245,9 @@ class _PaginaIndicadoresState extends State<PaginaIndicadores>
                             final empilhar = limites.maxWidth < 320 ||
                                 MediaQuery.textScalerOf(context).scale(14) > 20;
                             final botoes = [
-                              _botaoEscopo('empresa', 'Visão da empresa',
-                                  Icons.storefront_outlined),
+                              if (podeVerEmpresa)
+                                _botaoEscopo('empresa', 'Visão da empresa',
+                                    Icons.storefront_outlined),
                               _botaoEscopo('pessoal', 'Meus atendimentos',
                                   Icons.person_outline_rounded),
                             ];
@@ -400,7 +411,7 @@ class _PaginaIndicadoresState extends State<PaginaIndicadores>
                               dados: dados!,
                               canal: canal,
                               onEditarMetas:
-                                  dados!.offline ? null : _editarMetas),
+                                  podeVerEmpresa ? _editarMetas : null),
                         if (carregando && dados == null)
                           const Padding(
                               padding: EdgeInsets.symmetric(vertical: 48),

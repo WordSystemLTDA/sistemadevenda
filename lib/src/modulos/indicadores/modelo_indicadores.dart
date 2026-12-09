@@ -1,6 +1,6 @@
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 
-bool podeVerIndicadores(UsuarioModelo? usuario) =>
+bool podeVerIndicadoresDaEmpresa(UsuarioModelo? usuario) =>
     ['0', '1'].contains(usuario?.nivel?.trim());
 
 const int horaInicioDiaOperacionalIndicadores = 5;

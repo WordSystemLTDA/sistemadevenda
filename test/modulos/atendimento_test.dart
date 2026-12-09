@@ -390,6 +390,8 @@ void main() {
     expect(tester.getTopLeft(comandas).dy, lessThan(500));
 
     expect(find.byKey(const ValueKey('atalho-home-Balcão')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('atalho-home-Indicadores')), findsOneWidget);
     final localizadorImpressoes =
         find.byKey(const ValueKey('card_pendencias_impressao'));
     final impressoes = tester.widget<Material>(localizadorImpressoes);
@@ -457,6 +459,8 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(find.byKey(const ValueKey('card-home-Comandas')), findsOneWidget);
     expect(find.byKey(const ValueKey('card-home-Delivery')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('atalho-home-Indicadores')), findsOneWidget);
     // Uma resposta que chega depois de sair da pagina nao a atualiza.
     await tester.pumpWidget(const SizedBox());
     pendente.complete(ModeloConfigBigchef.fromMap({}));
