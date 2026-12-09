@@ -87,6 +87,8 @@ flutter {
 }
 
 dependencies {
+  implementation 'com.google.android.gms:play-services-fitness:21.2.0'
+
   constraints {
     // shared_preferences_android resolves DataStore 1.2.0 by default.
     // The 1.2.1 native binaries fix RELRO alignment for 16 KB page sizes.

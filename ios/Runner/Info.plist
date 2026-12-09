@@ -41,6 +41,8 @@
 		<string>This app needs camera access to scan QR codes</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>Gravar comandos para abrir mesas e comandas e montar pedidos.</string>
+		<key>NSMotionUsageDescription</key>
+		<string>Consultar os passos deste iPhone para mostrar sua atividade no painel do Garçom.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>This app needs photos access to get QR code from photo library</string>
 		<key>UIApplicationSceneManifest</key>

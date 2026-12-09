@@ -363,6 +363,7 @@ void main() {
 
     expect(find.text('Pronto para atender?'), findsOneWidget);
     expect(find.text('Escolha uma área para começar.'), findsOneWidget);
+    expect(find.text('Passos hoje'), findsOneWidget);
     final menu = find.byTooltip('Abrir menu');
     final statusConexao = find.byKey(const ValueKey('status-conexao-inicio'));
     expect(menu, findsOneWidget);

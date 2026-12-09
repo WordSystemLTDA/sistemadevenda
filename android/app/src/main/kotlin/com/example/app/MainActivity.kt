@@ -12,9 +12,11 @@ class MainActivity : FlutterActivity() {
     private val adaptador by lazy { NfcAdapter.getDefaultAdapter(this) }
     private var leitura: MethodChannel.Result? = null
     private var emPrimeiroPlano = false
+    private val passos by lazy { CanalPassos(this) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        passos.registrar(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "br.com.bigchefgarcom/nfc_atendimento"
@@ -28,6 +30,13 @@ class MainActivity : FlutterActivity() {
                 else -> resultado.notImplemented()
             }
         }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        passos.concluirPermissao(requestCode)
     }
 
     override fun onResume() {

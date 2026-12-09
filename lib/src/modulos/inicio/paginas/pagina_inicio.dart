@@ -22,6 +22,8 @@ import 'package:app/src/modulos/autenticacao/paginas/pagina_configuracao.dart';
 import 'package:app/src/modulos/inicio/paginas/widgets/card_home.dart';
 import 'package:app/src/modulos/mesas/paginas/pagina_mesas.dart';
 import 'package:app/src/modulos/indicadores/pagina_indicadores.dart';
+import 'package:app/src/modulos/passos/pagina_passos.dart';
+import 'package:app/src/modulos/passos/servico_passos.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,6 +43,7 @@ class _PaginaInicioState extends State<PaginaInicio>
   late final Server _server;
   late final UsuarioProvedor _usuarioProvedor;
   late final Listenable _estadoPagina;
+  final _passos = ServicoPassos();
   ModeloConfigBigchef? configBigchef;
   Map<String, _UsoAtalhoInicio> _usoAtalhos = const {};
   bool isLoading = true;
@@ -64,6 +67,7 @@ class _PaginaInicioState extends State<PaginaInicio>
     _usuarioProvedor = Modular.get<UsuarioProvedor>();
     _estadoPagina = Listenable.merge([_usuarioProvedor, _server]);
     WidgetsBinding.instance.addObserver(this);
+    _passos.iniciar();
     listarDados();
     listarDadosAtualizacoes();
   }
@@ -71,6 +75,7 @@ class _PaginaInicioState extends State<PaginaInicio>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _passos.dispose();
     super.dispose();
   }
 
@@ -556,6 +561,15 @@ class _PaginaInicioState extends State<PaginaInicio>
                           atalhos,
                           empilhar: empilhar,
                           altura: alturaAtalho,
+                        ),
+                        const SizedBox(height: 14),
+                        CartaoPassos(
+                          servico: _passos,
+                          abrirHistorico: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => PaginaPassos(servico: _passos),
+                            ),
+                          ),
                         ),
                       ],
                     );

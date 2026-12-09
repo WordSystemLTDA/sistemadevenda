@@ -1,9 +1,10 @@
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
+import 'package:app/src/essencial/utils/dia_operacional.dart';
 
 bool podeVerIndicadoresDaEmpresa(UsuarioModelo? usuario) =>
     ['0', '1'].contains(usuario?.nivel?.trim());
 
-const int horaInicioDiaOperacionalIndicadores = 5;
+const int horaInicioDiaOperacionalIndicadores = horaInicioDiaOperacional;
 
 DateTime dataOperacionalIndicadores(DateTime agora) {
   final data = DateTime(agora.year, agora.month, agora.day);

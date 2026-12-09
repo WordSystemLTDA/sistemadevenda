@@ -1,9 +1,12 @@
+import CoreMotion
 import Flutter
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var canalSincronizacao: FlutterMethodChannel?
+  private var canalPassos: FlutterMethodChannel?
+  private let pedometro = CMPedometer()
   private var envios: [Int: UIBackgroundTaskIdentifier] = [:]
   override func application(
     _ application: UIApplication,
@@ -14,6 +17,7 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    registrarCanalPassos(engineBridge.applicationRegistrar.messenger())
     let canal = FlutterMethodChannel(
       name: "bigchef/sincronizacao",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
@@ -39,6 +43,63 @@ import UIKit
       default:
         result(FlutterMethodNotImplemented)
       }
+    }
+  }
+
+  private func registrarCanalPassos(_ messenger: FlutterBinaryMessenger) {
+    let canal = FlutterMethodChannel(name: "bigchef/passos", binaryMessenger: messenger)
+    canalPassos = canal
+    canal.setMethodCallHandler { [weak self] chamada, resultado in
+      guard let self = self else { resultado(nil); return }
+      switch chamada.method {
+      case "diretorio":
+        do {
+          var pasta = try FileManager.default.url(for: .applicationSupportDirectory,
+              in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Passos", isDirectory: true)
+          try FileManager.default.createDirectory(at: pasta, withIntermediateDirectories: true)
+          var atributos = URLResourceValues()
+          atributos.isExcludedFromBackup = true
+          try pasta.setResourceValues(atributos)
+          resultado(pasta.path)
+        } catch {
+          resultado(FlutterError(code: "armazenamento", message: nil, details: nil))
+        }
+      case "estado":
+        resultado(self.estadoPassos())
+      case "ativar":
+        if self.estadoPassos() != "autorizar" { resultado(self.estadoPassos()); return }
+        let agora = Date()
+        self.pedometro.queryPedometerData(from: agora.addingTimeInterval(-60), to: agora) { _, _ in
+          DispatchQueue.main.async { resultado(self.estadoPassos()) }
+        }
+      case "consultar":
+        guard self.estadoPassos() == "pronto",
+              let argumentos = chamada.arguments as? [String: NSNumber] else { resultado(nil); return }
+        guard let inicio = argumentos["inicio"], let fim = argumentos["fim"],
+              fim.int64Value > inicio.int64Value else { resultado(nil); return }
+        self.pedometro.queryPedometerData(
+          from: Date(timeIntervalSince1970: inicio.doubleValue / 1000),
+          to: Date(timeIntervalSince1970: fim.doubleValue / 1000)
+        ) { dados, _ in
+          DispatchQueue.main.async { resultado(dados?.numberOfSteps) }
+        }
+      case "ajustes":
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        resultado(nil)
+      default:
+        resultado(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func estadoPassos() -> String {
+    guard CMPedometer.isStepCountingAvailable() else { return "semSuporte" }
+    switch CMPedometer.authorizationStatus() {
+    case .authorized: return "pronto"
+    case .notDetermined: return "autorizar"
+    case .denied, .restricted: return "negado"
+    @unknown default: return "indisponivel"
     }
   }
 
