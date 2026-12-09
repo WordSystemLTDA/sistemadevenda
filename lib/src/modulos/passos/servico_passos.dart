@@ -12,6 +12,8 @@ enum EstadoPassos {
   autorizar,
   negado,
   semSuporte,
+  atualizacaoApp,
+  servicosGoogle,
   indisponivel,
 }
 
@@ -93,6 +95,9 @@ class ServicoPassos extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> abrirAjustes() => canal.invokeMethod<void>('ajustes');
 
+  Future<bool> resolverServicosGoogle() async =>
+      await canal.invokeMethod<bool>('servicosGoogle') ?? false;
+
   Future<void> _executar(Future<void> Function(Database) acao) {
     if (_descartado) return Future<void>.value();
     return _operacao ??= _abrirBanco().then((banco) async {
@@ -102,7 +107,7 @@ class ServicoPassos extends ChangeNotifier with WidgetsBindingObserver {
       await _lerTotais(banco);
       await acao(banco);
     }).onError<MissingPluginException>((_, __) {
-      estado = EstadoPassos.semSuporte;
+      estado = EstadoPassos.atualizacaoApp;
     }).catchError((Object erro) {
       if (kDebugMode) debugPrint('Passos indisponíveis (${erro.runtimeType}).');
       estado = EstadoPassos.indisponivel;
@@ -140,7 +145,11 @@ class ServicoPassos extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<EstadoPassos> _estadoNativo(String metodo) async {
     final rotulo = await canal.invokeMethod<String>(metodo);
-    return EstadoPassos.values.byName(rotulo ?? 'indisponivel');
+    final retorno = EstadoPassos.values.byName(rotulo ?? 'indisponivel');
+    if (kDebugMode && retorno != estado) {
+      debugPrint('Disponibilidade do pedômetro: ${retorno.name}.');
+    }
+    return retorno;
   }
 
   Future<void> _lerTotais(Database banco) async {

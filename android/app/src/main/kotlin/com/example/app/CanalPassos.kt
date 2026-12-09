@@ -43,6 +43,12 @@ internal class CanalPassos(private val activity: MainActivity) {
                         Uri.fromParts("package", activity.packageName, null)))
                     resultado.success(null)
                 }
+                "servicosGoogle" -> {
+                    val dialogo = GoogleApiAvailability.getInstance()
+                        .getErrorDialog(activity, estadoGooglePlay(), codigoPermissao + 1)
+                    dialogo?.show()
+                    resultado.success(dialogo != null)
+                }
                 else -> resultado.notImplemented()
             }
         }
@@ -53,10 +59,11 @@ internal class CanalPassos(private val activity: MainActivity) {
         if (sensores?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) == null &&
             sensores?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) == null) return "semSuporte"
 
-        val servicos = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(
-            activity, LocalRecordingClient.LOCAL_RECORDING_CLIENT_MIN_VERSION_CODE
-        )
-        if (servicos != ConnectionResult.SUCCESS) return "indisponivel"
+        val servicos = estadoGooglePlay()
+        if (servicos != ConnectionResult.SUCCESS) {
+            return if (GoogleApiAvailability.getInstance().isUserResolvableError(servicos))
+                "servicosGoogle" else "indisponivel"
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             activity.checkSelfPermission(permissao) == PackageManager.PERMISSION_GRANTED) {
             return "pronto"
@@ -64,6 +71,9 @@ internal class CanalPassos(private val activity: MainActivity) {
         return if (preferencias.getBoolean("passos_permissao_solicitada", false) &&
             !activity.shouldShowRequestPermissionRationale(permissao)) "negado" else "autorizar"
     }
+
+    private fun estadoGooglePlay() = GoogleApiAvailability.getInstance()
+        .isGooglePlayServicesAvailable(activity, LocalRecordingClient.LOCAL_RECORDING_CLIENT_MIN_VERSION_CODE)
 
     private fun ativar(resultado: MethodChannel.Result) {
         when (val atual = estado()) {

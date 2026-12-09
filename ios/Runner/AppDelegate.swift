@@ -94,8 +94,10 @@ import UIKit
   }
 
   private func estadoPassos() -> String {
+    let autorizacao = CMPedometer.authorizationStatus()
+    if autorizacao == .denied || autorizacao == .restricted { return "negado" }
     guard CMPedometer.isStepCountingAvailable() else { return "semSuporte" }
-    switch CMPedometer.authorizationStatus() {
+    switch autorizacao {
     case .authorized: return "pronto"
     case .notDetermined: return "autorizar"
     case .denied, .restricted: return "negado"

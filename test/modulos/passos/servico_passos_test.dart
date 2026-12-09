@@ -20,6 +20,10 @@ void main() {
 
   testWidgets('o histórico mostra totais por dia, semana e mês',
       (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final servico = ServicoPassos(relogio: () => DateTime(2026, 12, 10, 2))
       ..estado = EstadoPassos.pronto
       ..totais = {
@@ -30,6 +34,12 @@ void main() {
     addTearDown(servico.dispose);
     await tester.pumpWidget(MaterialApp(home: PaginaPassos(servico: servico)));
     expect(find.text('30 passos no período'), findsOneWidget);
+    expect(
+      tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)).map(
+            (chip) => ((chip.label as Center).child as Text).data,
+          ),
+      ['Ontem', 'Hoje', 'Semana', 'Mês'],
+    );
 
     for (final (rotulo, total) in [
       ('Ontem', 20),
@@ -41,6 +51,16 @@ void main() {
       expect(find.text('$total passos no período'), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
+  });
+
+  test('canal ausente pede nova instalação sem indicar falta de sensor',
+      () async {
+    final servico = ServicoPassos();
+    addTearDown(servico.dispose);
+
+    await servico.atualizar();
+
+    expect(servico.estado, EstadoPassos.atualizacaoApp);
   });
 
   test(
