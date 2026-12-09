@@ -22,6 +22,7 @@ class CartaoPassos extends StatelessWidget {
           final escuro = tema.brightness == Brightness.dark;
           final destaque = escuro ? const Color(0xFFA9E6D2) : _verdeEscuro;
           final total = servico.totais[servico.hoje];
+          final emAtendimento = servico.emAtendimento;
           final legenda = switch (servico.estado) {
             EstadoPassos.verificando => 'Consultando o pedômetro…',
             EstadoPassos.autorizar =>
@@ -38,7 +39,7 @@ class CartaoPassos extends StatelessWidget {
             EstadoPassos.indisponivel =>
               'Pedômetro temporariamente indisponível.',
             EstadoPassos.pronto =>
-              servico.emAtendimento ? 'Em atendimento' : 'Fora de atendimento',
+              emAtendimento ? 'Em atendimento' : 'Fora de atendimento',
           };
 
           return Material(
@@ -103,9 +104,10 @@ class CartaoPassos extends StatelessWidget {
                 ),
                 Divider(height: 1, color: destaque.withValues(alpha: 0.14)),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
                   child: Wrap(
                     spacing: 10,
+                    runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     alignment: WrapAlignment.spaceBetween,
                     children: [
@@ -113,21 +115,54 @@ class CartaoPassos extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 6),
                         child: Text(legenda,
                             style: tema.textTheme.bodySmall?.copyWith(
-                                color: servico.emAtendimento &&
+                                color: emAtendimento &&
                                         servico.estado == EstadoPassos.pronto
                                     ? destaque
                                     : cores.onSurfaceVariant)),
                       ),
-                      if (servico.emAtendimento ||
+                      if (emAtendimento ||
                           servico.estado == EstadoPassos.pronto ||
                           servico.estado == EstadoPassos.autorizar)
-                        FilledButton.tonal(
-                          onPressed: servico.ocupado
-                              ? null
-                              : servico.alternarAtendimento,
-                          child: Text(servico.emAtendimento
-                              ? 'Encerrar atendimento'
-                              : 'Iniciar atendimento'),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: servico.ocupado
+                                ? null
+                                : servico.alternarAtendimento,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: emAtendimento
+                                  ? destaque.withValues(alpha: 0.08)
+                                  : destaque,
+                              foregroundColor: emAtendimento
+                                  ? destaque
+                                  : (escuro ? _verdeEscuro : Colors.white),
+                              disabledBackgroundColor:
+                                  destaque.withValues(alpha: 0.1),
+                              disabledForegroundColor:
+                                  destaque.withValues(alpha: 0.55),
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              side: emAtendimento
+                                  ? BorderSide(
+                                      color: destaque.withValues(alpha: 0.3))
+                                  : null,
+                              textStyle: tema.textTheme.labelLarge
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            icon: Icon(
+                              emAtendimento
+                                  ? Icons.stop_rounded
+                                  : Icons.play_arrow_rounded,
+                              size: 20,
+                            ),
+                            label: Text(emAtendimento
+                                ? 'Encerrar atendimento'
+                                : 'Iniciar atendimento'),
+                          ),
                         ),
                       if (servico.estado == EstadoPassos.negado)
                         TextButton(
