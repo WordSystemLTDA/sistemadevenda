@@ -23,6 +23,42 @@ class CartaoPassos extends StatelessWidget {
           final destaque = escuro ? const Color(0xFFA9E6D2) : _verdeEscuro;
           final total = servico.totais[servico.hoje];
           final emAtendimento = servico.emAtendimento;
+
+          Widget botaoAcao({
+            required String rotulo,
+            required IconData icone,
+            required VoidCallback? onPressed,
+            bool contorno = false,
+          }) =>
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onPressed,
+                  style: FilledButton.styleFrom(
+                    backgroundColor:
+                        contorno ? destaque.withValues(alpha: 0.08) : destaque,
+                    foregroundColor: contorno
+                        ? destaque
+                        : (escuro ? _verdeEscuro : Colors.white),
+                    disabledBackgroundColor: destaque.withValues(alpha: 0.1),
+                    disabledForegroundColor: destaque.withValues(alpha: 0.55),
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    side: contorno
+                        ? BorderSide(color: destaque.withValues(alpha: 0.3))
+                        : null,
+                    textStyle: tema.textTheme.labelLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  icon: Icon(icone, size: 20),
+                  label: Text(rotulo),
+                ),
+              );
+
           final legenda = switch (servico.estado) {
             EstadoPassos.verificando => 'Consultando o pedômetro…',
             EstadoPassos.autorizar =>
@@ -123,51 +159,23 @@ class CartaoPassos extends StatelessWidget {
                       if (emAtendimento ||
                           servico.estado == EstadoPassos.pronto ||
                           servico.estado == EstadoPassos.autorizar)
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: servico.ocupado
-                                ? null
-                                : servico.alternarAtendimento,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: emAtendimento
-                                  ? destaque.withValues(alpha: 0.08)
-                                  : destaque,
-                              foregroundColor: emAtendimento
-                                  ? destaque
-                                  : (escuro ? _verdeEscuro : Colors.white),
-                              disabledBackgroundColor:
-                                  destaque.withValues(alpha: 0.1),
-                              disabledForegroundColor:
-                                  destaque.withValues(alpha: 0.55),
-                              minimumSize: const Size(0, 44),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 10),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              side: emAtendimento
-                                  ? BorderSide(
-                                      color: destaque.withValues(alpha: 0.3))
-                                  : null,
-                              textStyle: tema.textTheme.labelLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            icon: Icon(
-                              emAtendimento
-                                  ? Icons.stop_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 20,
-                            ),
-                            label: Text(emAtendimento
-                                ? 'Encerrar atendimento'
-                                : 'Iniciar atendimento'),
-                          ),
+                        botaoAcao(
+                          contorno: emAtendimento,
+                          onPressed: servico.ocupado
+                              ? null
+                              : servico.alternarAtendimento,
+                          icone: emAtendimento
+                              ? Icons.stop_rounded
+                              : Icons.play_arrow_rounded,
+                          rotulo: emAtendimento
+                              ? 'Encerrar atendimento'
+                              : 'Iniciar atendimento',
                         ),
                       if (servico.estado == EstadoPassos.negado)
-                        TextButton(
+                        botaoAcao(
                           onPressed: servico.abrirAjustes,
-                          child: const Text('Abrir ajustes'),
+                          icone: Icons.settings_outlined,
+                          rotulo: 'Abrir ajustes',
                         )
                       else if (servico.estado == EstadoPassos.servicosGoogle)
                         TextButton(
