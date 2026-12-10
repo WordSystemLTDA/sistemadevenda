@@ -167,10 +167,24 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
         ? provedorCardapio.tipo
         : TipoCardapio.values.byName(_contextoCarrinho!.tipo);
     _tipoDeEntrega = provedorCardapio.tipodeentrega;
-    unawaited(Modular.tryGet<ServicoConfigBigchef>()
-        ?.listar(forcarAtualizacao: true));
+    unawaited(_carregarConfiguracao());
     unawaited(_carregarDisponibilidadeVoz());
     listar();
+  }
+
+  Future<void> _carregarConfiguracao() async {
+    final servico = Modular.tryGet<ServicoConfigBigchef>();
+    if (servico == null) return;
+    try {
+      if (usuarioProvedor.configbigchef == null) {
+        await Future.sync(servico.listarSalva)
+            .onError((Object _, StackTrace __) => null);
+      }
+      await servico.listar(forcarAtualizacao: true);
+    } catch (erro, stack) {
+      developer.log('Falha ao atualizar a configuração do carrinho',
+          name: 'PaginaCarrinho', error: erro, stackTrace: stack);
+    }
   }
 
   Future<void> listar() async {

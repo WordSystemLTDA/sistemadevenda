@@ -128,16 +128,36 @@ class ModeloOpcoesPacotes {
   void registrarAcompanhamentosRetirados(
     Iterable<ModeloDadosOpcoesPacotes> disponiveis,
   ) {
-    final selecionados = (dados ?? []).map((dado) => dado.id).toSet();
-    retirarAcompanhamentos = [
+    retirarAcompanhamentos = _acompanhamentosRetirados(disponiveis);
+  }
+
+  List<ModeloDadosOpcoesPacotes> _acompanhamentosRetirados(
+    Iterable<ModeloDadosOpcoesPacotes> disponiveis,
+  ) {
+    final selecionados = (dados ?? [])
+        .where((dado) => dado.estaSelecionado != false)
+        .map((dado) => dado.id)
+        .toSet();
+    return [
       for (final item in disponiveis)
         if (!selecionados.contains(item.id))
           ModeloDadosOpcoesPacotes(id: item.id, nome: item.nome),
     ];
   }
 
-  ModeloOpcoesPacotes paraExibicao({required bool retirar}) {
-    if (!retirar || id != 5) return this;
+  ModeloOpcoesPacotes paraExibicao({
+    required bool retirar,
+    Iterable<ModeloDadosOpcoesPacotes>? acompanhamentosDisponiveis,
+  }) {
+    if (id != 5) return this;
+    final itens = dados ?? const <ModeloDadosOpcoesPacotes>[];
+    if (!retirar && itens.every((dado) => dado.estaSelecionado != false)) {
+      return this;
+    }
+    final retirados = retirar
+        ? retirarAcompanhamentos ??
+            _acompanhamentosRetirados(acompanhamentosDisponiveis ?? itens)
+        : retirarAcompanhamentos;
     return ModeloOpcoesPacotes(
       id: id,
       titulo: titulo,
@@ -146,15 +166,17 @@ class ModeloOpcoesPacotes {
       ordemEtapa: ordemEtapa,
       obrigatorio: obrigatorio,
       tipo: tipo,
-      retirarAcompanhamentos: retirarAcompanhamentos,
-      dados: [
-        for (final item in retirarAcompanhamentos ?? [])
-          ModeloDadosOpcoesPacotes(
-            id: item.id,
-            nome: 'Retirar - ${item.nome}',
-            estaSelecionado: true,
-          ),
-      ],
+      retirarAcompanhamentos: retirados,
+      dados: retirar
+          ? [
+              for (final item in retirados ?? const [])
+                ModeloDadosOpcoesPacotes(
+                  id: item.id,
+                  nome: 'Retirar - ${item.nome}',
+                  estaSelecionado: true,
+                ),
+            ]
+          : itens.where((dado) => dado.estaSelecionado != false).toList(),
     );
   }
 

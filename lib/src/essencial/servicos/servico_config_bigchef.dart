@@ -67,10 +67,17 @@ class ServicoConfigBigchef {
           idEmpresa,
         );
         if (dadosDesktop != null) {
+          _completarTipoImpressaoAcompanhamento(dados,
+              ModeloConfigBigchef.lerTipoImpressaoAcompanhamento(dadosDesktop));
           for (final entrada in dadosDesktop.entries) {
             dados.putIfAbsent(entrada.key, () => entrada.value);
           }
         }
+      }
+      if (ModeloConfigBigchef.lerTipoImpressaoAcompanhamento(dados) == null) {
+        final anterior = await _lerSalva(servidor, idEmpresa, conta.id ?? '');
+        _completarTipoImpressaoAcompanhamento(
+            dados, anterior?.tipoImpressaoAcompanhamento);
       }
 
       final config = ModeloConfigBigchef.fromMap(dados);
@@ -115,10 +122,21 @@ class ServicoConfigBigchef {
       if (dados is! Map || !CacheConsultas.configuracaoBigchefValida(dados)) {
         return memoria;
       }
-      return ModeloConfigBigchef.fromMap(Map<String, dynamic>.from(dados));
+      final configuracao = Map<String, dynamic>.from(dados);
+      _completarTipoImpressaoAcompanhamento(
+          configuracao, memoria?.tipoImpressaoAcompanhamento);
+      return ModeloConfigBigchef.fromMap(configuracao);
     } catch (erro, stack) {
       log('Falha ao ler configuracao local', error: erro, stackTrace: stack);
       return memoria;
+    }
+  }
+
+  void _completarTipoImpressaoAcompanhamento(
+      Map<String, dynamic> dados, String? modo) {
+    if (modo != null &&
+        ModeloConfigBigchef.lerTipoImpressaoAcompanhamento(dados) == null) {
+      dados[ModeloConfigBigchef.chaveTipoImpressaoAcompanhamento] = modo;
     }
   }
 
@@ -159,7 +177,8 @@ class ServicoConfigBigchef {
       !_possuiValorEmbalagemSeparada(dados) ||
       !_possuiConfiguracaoRecorrentes(dados) ||
       !_possuiFiltroProdutosPersonalizados(dados) ||
-      !_possuiCodigoSaboresPizza(dados);
+      !_possuiCodigoSaboresPizza(dados) ||
+      ModeloConfigBigchef.lerTipoImpressaoAcompanhamento(dados) == null;
 
   String? _baseDesktop(String baseGarcom) {
     if (baseGarcom.isEmpty) return null;

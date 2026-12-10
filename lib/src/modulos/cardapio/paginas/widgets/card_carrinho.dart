@@ -377,9 +377,14 @@ class _CardCarrinhoState extends State<CardCarrinho>
     final nomeExibicao = nomeExibicaoProduto(item);
     final retirarAcompanhamentos =
         config?.imprimirAcompanhamentosRetirados == true;
+    final acompanhamentosDisponiveis =
+        item.opcoesPacotes?.where((grupo) => grupo.id == 5).firstOrNull?.dados;
     final titulosEtapas = config?.titulosEtapasVenda;
     final opcoesComDetalhes = (item.opcoesPacotesListaFinal ?? [])
-        .map((grupo) => grupo.paraExibicao(retirar: retirarAcompanhamentos))
+        .map((grupo) => grupo.paraExibicao(
+              retirar: retirarAcompanhamentos,
+              acompanhamentosDisponiveis: acompanhamentosDisponiveis,
+            ))
         .where((grupo) => !grupoObservacaoProduto(grupo))
         .where(_grupoTemDetalhesVisiveis)
         .toList();

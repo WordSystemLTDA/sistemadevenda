@@ -10,6 +10,17 @@ String _textoConfig(Map<String, dynamic> map, String chave, String coluna) =>
 bool _sim(String valor) => valor.trim().toLowerCase() == 'sim';
 
 class ModeloConfigBigchef {
+  static const chaveTipoImpressaoAcompanhamento =
+      'tipo_impressao_acompanhamento';
+
+  static String? lerTipoImpressaoAcompanhamento(Map dados) {
+    final modo = dados[chaveTipoImpressaoAcompanhamento]
+        ?.toString()
+        .trim()
+        .toLowerCase();
+    return modo == 'retirar' || modo == 'mostrar' ? modo : null;
+  }
+
   final String clientecompedidosdecorrentes;
   final String tempoparaenviodecorrente;
   bool get recorrentesHabilitados =>
@@ -212,7 +223,7 @@ class ModeloConfigBigchef {
       'imprimirpreparocomprovanteconsumacao':
           imprimirpreparocomprovanteconsumacao,
       'imprimircodigoprodutopreparo': imprimircodigoprodutopreparo,
-      'tipo_impressao_acompanhamento': tipoImpressaoAcompanhamento,
+      chaveTipoImpressaoAcompanhamento: tipoImpressaoAcompanhamento,
       if (etapasPersonalizacao != null)
         'etapas_personalizacao': etapasPersonalizacao,
       'modelo_valor_adicional_pizza': modeloValorAdicionalPizza,
@@ -301,9 +312,7 @@ class ModeloConfigBigchef {
       imprimircodigoprodutopreparo: _textoConfig(map,
           'imprimircodigoprodutopreparo', 'imprimir_codigo_produto_preparo'),
       tipoImpressaoAcompanhamento:
-          map['tipo_impressao_acompanhamento'] == 'retirar'
-              ? 'retirar'
-              : 'mostrar',
+          lerTipoImpressaoAcompanhamento(map) ?? 'mostrar',
       etapasPersonalizacao: map['etapas_personalizacao']?.toString(),
       modeloValorAdicionalPizza: (map['modelo_valor_adicional_pizza'] ??
               map['modelovaloradicionalpizza'])

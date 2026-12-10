@@ -89,7 +89,64 @@ void main() {
 
   tearDown(Modular.destroy);
 
-  testWidgets('detalhes do carrinho usam o nome atual da etapa para itens salvos',
+  for (final retiradasSalvas in [true, false]) {
+    testWidgets('carrinho aplica o modo dos acompanhamentos ($retiradasSalvas)',
+        (tester) async {
+      final usuario = UsuarioProvedor()
+        ..setUsuario(UsuarioModelo(empresa: '32'))
+        ..setConfigBigChef(ModeloConfigBigchef.fromMap({
+          'tipo_impressao_acompanhamento': 'retirar',
+        }));
+      final carrinho =
+          ProvedorCarrinho(ServicosItensComanda(DioClienteTeste(), usuario));
+      addTearDown(carrinho.dispose);
+      addTearDown(usuario.dispose);
+      Modular.init(ModuloCarrinhoTeste(carrinho, usuario: usuario));
+
+      final mantido = ModeloDadosOpcoesPacotes(id: '1', nome: 'Leite em Pó');
+      final retirado =
+          ModeloDadosOpcoesPacotes(id: '2', nome: 'Leite Condensado');
+      final item = produtoCarrinho()
+        ..nome = 'Copo de Açaí'
+        ..valorVenda = '42.00'
+        ..opcoesPacotes = [
+          ModeloOpcoesPacotes(
+              id: 5,
+              titulo: 'Acompanhamentos',
+              obrigatorio: false,
+              dados: [mantido, retirado]),
+        ]
+        ..opcoesPacotesListaFinal = [
+          ModeloOpcoesPacotes(
+              id: 5,
+              titulo: 'Acompanhamentos',
+              obrigatorio: false,
+              dados: [mantido],
+              retirarAcompanhamentos: retiradasSalvas ? [retirado] : null),
+        ];
+      await carregarCard(tester,
+          item: Modelowordprodutos.fromJson(item.toJson()),
+          setarQuantidade: (_) async => false);
+      await tester.tap(find.text('Copo de Açaí'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Retirar - Leite Condensado'), findsOneWidget);
+      expect(find.text('Leite em Pó'), findsNothing);
+      expect(find.text('Leite Condensado'), findsNothing);
+      expect(find.text(42.0.obterReal()), findsWidgets);
+
+      usuario.setConfigBigChef(ModeloConfigBigchef.fromMap({
+        'tipo_impressao_acompanhamento': 'mostrar',
+      }));
+      await tester.pumpAndSettle();
+      expect(find.text('Leite em Pó'), findsOneWidget);
+      expect(find.text('Retirar - Leite Condensado'), findsNothing);
+      expect(find.text('Leite Condensado'), findsNothing);
+    });
+  }
+
+  testWidgets(
+      'detalhes do carrinho usam o nome atual da etapa para itens salvos',
       (tester) async {
     final usuario = UsuarioProvedor()
       ..setUsuario(UsuarioModelo(empresa: '32'));

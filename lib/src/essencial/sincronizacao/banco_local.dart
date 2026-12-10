@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import '../diagnosticos/servico_diagnostico.dart';
+import '../servicos/modelos/modelo_config_bigchef.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -164,7 +165,41 @@ class BancoLocal {
 
   Future<void> guardarConsulta(
       String escopo, String chave, Object? valor) async {
-    await db.insert(
+    if (valor is Map &&
+        chave.startsWith('["config_bigchef/listar.php",') &&
+        ModeloConfigBigchef.lerTipoImpressaoAcompanhamento(valor) == null) {
+      await db.transaction((tx) async {
+        final anterior = (await tx.query('consultas',
+                columns: ['valor'],
+                where: 'escopo = ? AND chave = ?',
+                whereArgs: [escopo, chave],
+                limit: 1))
+            .firstOrNull;
+        final dadosAnteriores =
+            jsonDecode(anterior?['valor'] as String? ?? '{}');
+        final modo = dadosAnteriores is Map
+            ? ModeloConfigBigchef.lerTipoImpressaoAcompanhamento(
+                dadosAnteriores)
+            : null;
+        await _gravarConsulta(
+            tx,
+            escopo,
+            chave,
+            modo == null
+                ? valor
+                : {
+                    ...valor,
+                    ModeloConfigBigchef.chaveTipoImpressaoAcompanhamento: modo,
+                  });
+      });
+      return;
+    }
+    await _gravarConsulta(db, escopo, chave, valor);
+  }
+
+  Future<void> _gravarConsulta(DatabaseExecutor executor, String escopo,
+      String chave, Object? valor) async {
+    await executor.insert(
         'consultas',
         {
           'escopo': escopo,

@@ -52,7 +52,11 @@ class _HttpConfig implements HttpClientAdapter {
 }
 
 class _AdaptadorConfigAntiga implements HttpClientAdapter {
+  _AdaptadorConfigAntiga({this.garcom, this.desktop});
+
   final chamadas = <RequestOptions>[];
+  final Map<String, dynamic>? garcom;
+  final Map<String, dynamic>? desktop;
 
   @override
   Future<ResponseBody> fetch(
@@ -61,18 +65,19 @@ class _AdaptadorConfigAntiga implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     chamadas.add(options);
-    final desktop = options.uri.path.contains('/api_desktop/1.0.01/');
+    final apiDesktop = options.uri.path.contains('/api_desktop/1.0.01/');
     return ResponseBody.fromString(
-      jsonEncode(desktop
-          ? {
-              'clientecompedidosdecorrentes': 'Sim',
-              'valorembalagemseparada': '5.00',
-              'aumentarfontenumeropedidoentregador': 'Sim',
-              'aumentarfontetotaisentregador': 'Não',
-              'aumentarfontepagamentoentregador': 'Sim',
-              'imprimircodigoprodutopreparo': 'Sim',
-            }
-          : {'valordaentrega': '4.00'}),
+      jsonEncode(apiDesktop
+          ? desktop ??
+              {
+                'clientecompedidosdecorrentes': 'Sim',
+                'valorembalagemseparada': '5.00',
+                'aumentarfontenumeropedidoentregador': 'Sim',
+                'aumentarfontetotaisentregador': 'Não',
+                'aumentarfontepagamentoentregador': 'Sim',
+                'imprimircodigoprodutopreparo': 'Sim',
+              }
+          : garcom ?? {'valordaentrega': '4.00'}),
       200,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
@@ -187,6 +192,28 @@ void main() {
       expect(http.chamadas, 1);
     });
 
+    test('cache conserva o modo de acompanhamentos em respostas parciais',
+        () async {
+      final escopo = BancoLocal.escopo(servidor, '32', '275');
+      final chave = chaveConsulta();
+      await banco.guardarConsulta(escopo, chave, {
+        'tipo_impressao_acompanhamento': 'retirar',
+        'valordaentrega': '4.00'
+      });
+      await banco.guardarConsulta(escopo, chave, {'valordaentrega': '5.00'});
+
+      final servico = ServicoConfigBigchef(api, usuario);
+      final salva = await servico.listarSalva();
+      expect(salva?.imprimirAcompanhamentosRetirados, isTrue);
+      expect(salva?.valordaentrega, '5.00');
+      expect(http.chamadas, 0);
+
+      await banco.guardarConsulta(
+          escopo, chave, {'tipo_impressao_acompanhamento': 'mostrar'});
+      expect((await servico.listarSalva())?.imprimirAcompanhamentosRetirados,
+          isFalse);
+    });
+
     for (final invalida in [
       <String, dynamic>{},
       {'sucesso': false, 'mensagem': 'Indisponível'},
@@ -275,6 +302,40 @@ void main() {
       expect(await consulta, isNull);
       expect(usuario.configbigchef, isNull);
     });
+  });
+
+  test('consulta o desktop quando só falta o modo de acompanhamentos',
+      () async {
+    final api = DioCliente(
+      servidor:
+          'http://cozinha/sistema/apis_restaurantes/api_restaurantes_venda/api47/',
+    );
+    addTearDown(() => api.cliente.close(force: true));
+    final adaptador = _AdaptadorConfigAntiga(garcom: {
+      'valorembalagemseparada': '5.00',
+      'clientecompedidosdecorrentes': 'Sim',
+      'aumentarfontenumeropedidoentregador': 'Sim',
+      'aumentarfontetotaisentregador': 'Sim',
+      'aumentarfontepagamentoentregador': 'Sim',
+      'imprimircodigoprodutopreparo': 'Sim',
+      'mostrarapenasprodutosativovenda': 'Sim',
+    }, desktop: {
+      'tipo_impressao_acompanhamento': 'retirar'
+    });
+    api.cliente.httpClientAdapter = adaptador;
+    final usuario = UsuarioProvedor()
+      ..setUsuario(UsuarioModelo(id: '275', empresa: '32'));
+    addTearDown(usuario.dispose);
+
+    final config = await ServicoConfigBigchef(api, usuario)
+        .listar(forcarAtualizacao: true);
+
+    expect(config?.imprimirAcompanhamentosRetirados, isTrue);
+    expect(usuario.configbigchef?.imprimirAcompanhamentosRetirados, isTrue);
+    expect(adaptador.chamadas, hasLength(2));
+    expect(adaptador.chamadas.last.uri.path,
+        contains('/api_desktop/1.0.01/config_bigchef/listar.php'));
+    expect(adaptador.chamadas.last.queryParameters['empresa'], '32');
   });
 
   for (final versaoApi in [
