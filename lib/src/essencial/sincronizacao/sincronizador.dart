@@ -1369,7 +1369,8 @@ class Sincronizador extends ChangeNotifier {
     _notificar();
   }
 
-  Future<bool> reenviarParaServidor(String id) async {
+  Future<bool> reenviarParaServidor(String id,
+      {String? senhaCancelamento}) async {
     if (_descartado) return false;
     await configurar();
     if (escopo.isEmpty || _descartado) return false;
@@ -1388,6 +1389,15 @@ class Sincronizador extends ChangeNotifier {
       if (SegurancaPendencias.conflitoDefinitivo(operacao)) {
         throw StateError('Este atendimento nao pode mais receber este pedido.');
       }
+      if (CancelamentosDeliveryOffline.precisaCorrigirSenha(operacao)) {
+        if (senhaCancelamento == null) {
+          throw StateError('Informe a senha Admin para reenviar.');
+        }
+        await CancelamentosDeliveryOffline(banco, alvo)
+            .corrigirSenha(operacao, senhaCancelamento);
+        return;
+      }
+      if (senhaCancelamento != null) return;
       final recusada = operacao['estado'] == 'conflito';
       final atualizadas = await banco.db.update(
         'operacoes',

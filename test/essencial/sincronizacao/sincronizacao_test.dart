@@ -2391,6 +2391,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('cancelamento recusado pede novamente a senha Admin',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    sync.pendencias = [
+      {
+        'id': 'cancelamento-pendente',
+        'acao': 'cancelar_delivery',
+        'atendimento': '319',
+        'estado': 'conflito',
+        'erro': 'Senha Admin de cancelamento incorreta.',
+        'dados': '{"motivo":"Solicitado pelo cliente"}',
+        'impressoes': '[]',
+      }
+    ];
+
+    await tester.pumpWidget(
+        MaterialApp(home: PendenciasSincronizacao(sincronizador: sync)));
+    await tester.pumpAndSettle();
+    final corrigir = find.text('Corrigir senha e reenviar');
+    await tester.scrollUntilVisible(corrigir, 120);
+    await tester.pumpAndSettle();
+    expect(find.text('Motivo do cancelamento: Solicitado pelo cliente'),
+        findsOneWidget);
+    expect(find.text('Reenviar para o Servidor'), findsNothing);
+    await tester.tap(corrigir);
+    await tester.pumpAndSettle();
+
+    final campoSenha = tester.widget<TextField>(find.byType(TextField));
+    expect(campoSenha.obscureText, isTrue);
+    await tester.tap(find.widgetWithText(FilledButton, 'Reenviar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe a senha Admin.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Voltar'));
+    await tester.pumpAndSettle();
+    expect(corrigir, findsOneWidget);
+  });
+
   test('comprovante offline aparece sem ser liberado antes do pedido',
       () async {
     await guardar();

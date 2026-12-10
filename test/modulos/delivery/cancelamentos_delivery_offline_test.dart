@@ -84,20 +84,23 @@ void main() {
   late ServicoDelivery servico;
   late CancelamentosDeliveryOffline fila;
   var conectado = false;
-  var senhaValida = true;
+  const senhaAdmin = 'senha-apenas-teste';
+  var codigoRecusa = 'sincronizacao_indisponivel';
   var perderResposta = false;
   var reciboIncompleto = false;
   String? statusResposta;
   final chamadas = <Map<String, dynamic>>[];
+  final servidores = <String>[];
   final aplicados = <String>{};
 
   setUp(() async {
     conectado = false;
-    senhaValida = true;
+    codigoRecusa = 'sincronizacao_indisponivel';
     perderResposta = false;
     reciboIncompleto = false;
     statusResposta = null;
     chamadas.clear();
+    servidores.clear();
     aplicados.clear();
     SharedPreferences.setMockInitialValues({
       'conexao': jsonEncode({
@@ -122,6 +125,7 @@ void main() {
     api.cliente.interceptors.add(InterceptorsWrapper(onRequest: (o, h) {
       final rota = CacheConsultas.caminho(o);
       if (o.method == 'POST') {
+        servidores.add(o.uri.host);
         final dados = Map<String, dynamic>.from(jsonDecode(o.data as String));
         chamadas.add(dados);
         expect(rota, 'sincronizacao/operacao.php');
@@ -133,19 +137,29 @@ void main() {
               requestOptions: o, type: DioExceptionType.connectionError));
           return;
         }
-        if (!senhaValida) {
+        final id = dados['id_operacao'] as String;
+        final pedido = dados['dados'] as Map;
+        final autorizacao = Hmac(sha256, utf8.encode(senhaAdmin))
+            .convert(utf8.encode(jsonEncode([
+              'cancelar_delivery',
+              id,
+              dados['empresa'],
+              dados['id_usuario'],
+              pedido['id'],
+            ])))
+            .toString();
+        if (pedido['autorizacao_cancelamento'] != autorizacao) {
           h.reject(DioException(
               requestOptions: o,
               type: DioExceptionType.badResponse,
               response: Response(requestOptions: o, statusCode: 422, data: {
                 'protocolo': 1,
                 'sucesso': false,
-                'codigo': 'cancelamento_nao_autorizado',
+                'codigo': codigoRecusa,
                 'mensagem': 'Senha Admin de cancelamento incorreta.',
               })));
           return;
         }
-        final id = dados['id_operacao'] as String;
         aplicados.add(id);
         if (perderResposta) {
           perderResposta = false;
@@ -430,17 +444,67 @@ void main() {
   test('senha rejeitada restaura pedido e nova autorizacao nao fica bloqueada',
       () async {
     conectado = true;
-    senhaValida = false;
-    await expectLater(cancelar(pedidoOnline()), throwsStateError);
+    await expectLater(
+        cancelar(pedidoOnline(), senha: 'senha-incorreta'), throwsStateError);
     expect(await fila.pedidosOcultos(), isEmpty);
-    expect((await banco.operacoes(sync.escopo)).single['estado'], 'conflito');
-    senhaValida = true;
-    final autorizado = await cancelar(pedidoOnline(), senha: 'senha-corrigida');
+    final recusada = (await banco.operacoes(sync.escopo)).single;
+    expect(recusada['estado'], 'conflito');
+    final autorizado = await cancelar(pedidoOnline());
     expect(autorizado['salvo_no_aparelho'], isFalse,
         reason: jsonEncode(await banco.operacoes(sync.escopo)));
+    expect(autorizado['id_operacao'], recusada['id']);
+    expect(await banco.operacoes(sync.escopo), isEmpty);
     expect(await fila.pedidosOcultos(), {'25'});
     expect(aplicados, hasLength(1));
   });
+
+  for (final modo in ['local', 'online']) {
+    test('corrige na fila a senha de cancelamento em modo $modo', () async {
+      if (modo == 'online') {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+            'conexao',
+            jsonEncode({
+              'tipoConexao': 'online',
+              'servidor': 'cozinha',
+              'porta': '9980',
+            }));
+        await sync.configurar();
+        fila = CancelamentosDeliveryOffline(banco, sync.escopo);
+        codigoRecusa = 'cancelamento_nao_autorizado';
+      }
+      final resposta = await cancelar(pedidoOnline(), senha: 'senha-incorreta');
+      final id = resposta['id_operacao'] as String;
+      expect(resposta['salvo_no_aparelho'], isTrue);
+      expect(await fila.pedidosOcultos(), {'25'});
+
+      conectado = true;
+      await banco.atualizarOperacao(id, {'proxima': 0});
+      await sync.enviarPendentes();
+      final recusada = (await fila.operacao(id))!;
+      expect(
+          CancelamentosDeliveryOffline.precisaCorrigirSenha(recusada), isTrue);
+      expect(await fila.pedidosOcultos(), isEmpty);
+      expect(aplicados, isEmpty);
+      final envios = chamadas.length;
+      await expectLater(sync.reenviarParaServidor(id), throwsStateError);
+      expect(chamadas, hasLength(envios));
+
+      expect(await sync.reenviarParaServidor(id, senhaCancelamento: senhaAdmin),
+          isTrue);
+      final corrigida = (await fila.operacao(id))!;
+      final dados = jsonDecode(corrigida['dados'] as String) as Map;
+      expect(corrigida['estado'], 'concluido');
+      expect(corrigida['dados'], isNot(contains(senhaAdmin)));
+      expect(dados['motivo'], 'Solicitado pelo cliente');
+      expect(dados['status_final'], 'Cancelado');
+      expect(aplicados, {id});
+      expect(chamadas, hasLength(envios + 1));
+      expect(
+          servidores.toSet(), {modo == 'local' ? 'cozinha' : 'bigchef.com.br'});
+      expect(await banco.operacoes(sync.escopo), isEmpty);
+    });
+  }
 
   test(
       'notificacao de cancelamento invalida resposta em voo e retrato otimista',

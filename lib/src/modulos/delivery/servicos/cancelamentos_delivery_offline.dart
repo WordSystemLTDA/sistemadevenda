@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:app/src/essencial/sincronizacao/banco_local.dart';
 import 'package:crypto/crypto.dart';
+import 'package:sqflite/sqflite.dart';
 
 /// Cancelar a operacao nao altera nem estorna o pagamento do cliente.
 /// O mesmo ID permanece duravel ate o servidor confirmar o cancelamento.
@@ -9,6 +10,13 @@ class CancelamentosDeliveryOffline {
   final BancoLocal banco;
   final String escopo;
   CancelamentosDeliveryOffline(this.banco, this.escopo);
+
+  static bool precisaCorrigirSenha(Map<String, Object?> op) =>
+      op['acao'] == 'cancelar_delivery' &&
+      op['estado'] == 'conflito' &&
+      (op['codigo_erro'] == 'cancelamento_nao_autorizado' ||
+          op['erro']?.toString().trim() ==
+              'Senha Admin de cancelamento incorreta.');
 
   Future<Map<String, Object?>?> operacao(String id) async =>
       (await banco.db.query('operacoes',
@@ -70,44 +78,82 @@ class CancelamentosDeliveryOffline {
       throw StateError('Situação final inválida para o pedido.');
     }
     return banco.db.transaction((tx) async {
-      final anterior = (await tx.query('operacoes',
-              where: "escopo = ? AND atendimento = ? "
-                  "AND acao = 'cancelar_delivery' "
-                  "AND estado NOT IN ('conflito', 'arquivado')",
-              whereArgs: [escopo, id],
-              limit: 1))
-          .firstOrNull;
+      final anteriores = await tx.query('operacoes',
+          where: "escopo = ? AND atendimento = ? "
+              "AND acao = 'cancelar_delivery' AND estado <> 'arquivado'",
+          whereArgs: [escopo, id],
+          orderBy: 'criado DESC, rowid DESC');
+      final anterior =
+          anteriores.where((op) => op['estado'] != 'conflito').firstOrNull;
       if (anterior != null) return anterior['id'] as String;
-      final operacao = BancoLocal.novoId();
-      final autorizacao = Hmac(sha256, utf8.encode(senha.trim()))
-          .convert(utf8.encode(jsonEncode([
-            'cancelar_delivery',
-            operacao,
-            empresa,
-            usuario,
-            id,
-          ])))
-          .toString();
+      final recusada = anteriores.where(precisaCorrigirSenha).firstOrNull;
+      final operacao = recusada?['id'] as String? ?? BancoLocal.novoId();
+      final dados = _autorizar(
+          operacao,
+          {
+            'empresa': empresa,
+            'id_usuario': usuario,
+            'id': id,
+            'motivo': motivo.trim(),
+            'status_final': statusFinal,
+            'statusOrigem': etapa,
+          },
+          senha);
+      if (recusada != null) {
+        await _recolocarNaFila(tx, operacao, dados);
+        return operacao;
+      }
       await tx.insert('operacoes', {
         'id': operacao,
         'escopo': escopo,
         'atendimento': id,
         'acao': 'cancelar_delivery',
         'estado': 'pendente',
-        'dados': jsonEncode({
-          'empresa': empresa,
-          'id_usuario': usuario,
-          'id': id,
-          'autorizacao_cancelamento': autorizacao,
-          'motivo': motivo.trim(),
-          'status_final': statusFinal,
-          'statusOrigem': etapa,
-        }),
+        'dados': dados,
         'impressoes': '[]',
         'destino': destino,
         'criado': DateTime.now().millisecondsSinceEpoch,
       });
       return operacao;
     });
+  }
+
+  Future<void> corrigirSenha(Map<String, Object?> op, String senha) async {
+    if (!precisaCorrigirSenha(op) || op['escopo'] != escopo) return;
+    final id = op['id'] as String;
+    final dados = jsonDecode(op['dados'] as String) as Map<String, dynamic>;
+    await _recolocarNaFila(banco.db, id, _autorizar(id, dados, senha));
+  }
+
+  String _autorizar(String id, Map<String, dynamic> dados, String senha) {
+    if (senha.trim().isEmpty) throw StateError('Informe a senha Admin.');
+    final contexto = jsonEncode([
+      'cancelar_delivery',
+      id,
+      dados['empresa'],
+      dados['id_usuario'],
+      dados['id'],
+    ]);
+    final autorizacao =
+        Hmac(sha256, utf8.encode(senha.trim())).convert(utf8.encode(contexto));
+    return jsonEncode({...dados, 'autorizacao_cancelamento': '$autorizacao'});
+  }
+
+  Future<void> _recolocarNaFila(
+      DatabaseExecutor db, String id, String dados) async {
+    // A API reverte a operacao inteira ao recusar a senha, inclusive o recibo.
+    await db.update(
+      'operacoes',
+      {
+        'dados': dados,
+        'estado': 'pendente',
+        'tentativas': 0,
+        'proxima': 0,
+        'codigo_erro': null,
+        'erro': null,
+      },
+      where: "id = ? AND escopo = ? AND estado = 'conflito'",
+      whereArgs: [id, escopo],
+    );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:app/src/essencial/widgets/painel_pendencias.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
+import 'package:app/src/modulos/delivery/servicos/cancelamentos_delivery_offline.dart';
 import 'package:intl/intl.dart';
 import 'sincronizador.dart';
 import 'seguranca_pendencias.dart';
@@ -568,6 +569,52 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
         ])),
       ]);
 
+  Future<String?> _pedirSenhaCancelamento(BuildContext context, String pedido) {
+    final formulario = GlobalKey<FormState>();
+    var senha = '';
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        void confirmar() {
+          if (formulario.currentState!.validate()) {
+            Navigator.of(dialogContext).pop(senha.trim());
+          }
+        }
+
+        return AlertDialog(
+          title: const Text('Senha Admin de cancelamento'),
+          content: Form(
+            key: formulario,
+            child: TextFormField(
+              autofocus: true,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'Senha Admin',
+                helperText: 'Pedido Delivery #$pedido',
+                border: const OutlineInputBorder(),
+              ),
+              onChanged: (valor) => senha = valor,
+              validator: (valor) => (valor ?? '').trim().isEmpty
+                  ? 'Informe a senha Admin.'
+                  : null,
+              onFieldSubmitted: (_) => confirmar(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Voltar'),
+            ),
+            FilledButton(onPressed: confirmar, child: const Text('Reenviar')),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _pedido(BuildContext context, Map<String, Object?> op) {
     final dados = _mapa(op['dados']);
     final mensagens = _lista(op['impressoes']);
@@ -575,6 +622,9 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
         mensagens.map(_mapa).firstWhere((m) => m.isNotEmpty, orElse: () => {});
     final conflito = op['estado'] == 'conflito';
     final rascunho = op['estado'] == 'rascunho';
+    final cancelamento = op['acao'] == 'cancelar_delivery';
+    final motivoCancelamento = cancelamento ? '${dados['motivo'] ?? ''}' : '';
+    final corrigirSenha = CancelamentosDeliveryOffline.precisaCorrigirSenha(op);
     final cs = Theme.of(context).colorScheme;
     final produtos = _lista(dados['produtos'])
         .map(_mapa)
@@ -620,7 +670,7 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
                           ? 'Abertura: ${dados['detalhe']['nome']}'
                           : null) ??
                       (op['acao'] == 'delivery' ? 'Pedido Delivery' : null) ??
-                      (op['acao'] == 'cancelar_delivery'
+                      (cancelamento
                           ? 'Cancelar Delivery #${op['atendimento']}'
                           : null) ??
                       (op['acao'] == 'recebimento'
@@ -648,7 +698,10 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
                       'Envio bloqueado: este pedido nao pode ser aplicado ao atendimento atual. '
                       'Nenhum novo atendimento sera aberto automaticamente para recebe-lo.'),
                 ),
-              const Divider(),
+              if (!cancelamento || motivoCancelamento.isNotEmpty)
+                const Divider(),
+              if (motivoCancelamento.isNotEmpty)
+                Text('Motivo do cancelamento: $motivoCancelamento'),
               if (op['acao'] == 'abertura') ...[
                 Text('Cliente: ${dados['detalhe']?['nomeCliente'] ?? ''}'),
                 if ((dados['obs'] ?? '').toString().isNotEmpty)
@@ -657,7 +710,8 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
               if (op['acao'] == 'recebimento')
                 Text(
                     'Pagamento: R\$ ${dados['valor_lancamento']} · Troco: R\$ ${dados['valortroco']}'),
-              if (produtos.isEmpty &&
+              if (!cancelamento &&
+                  produtos.isEmpty &&
                   !['abertura', 'recebimento'].contains(op['acao']))
                 Text(
                   'Nao foi possivel detalhar os itens salvos neste registro.',
@@ -694,19 +748,32 @@ class _PendenciasSincronizacaoState extends State<PendenciasSincronizacao> {
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(8)),
                         ),
-                        icon: const Icon(Icons.cloud_upload_outlined),
-                        label: const Text('Reenviar para o Servidor'),
+                        icon: Icon(corrigirSenha
+                            ? Icons.lock_outline
+                            : Icons.cloud_upload_outlined),
+                        label: Text(corrigirSenha
+                            ? 'Corrigir senha e reenviar'
+                            : 'Reenviar para o Servidor'),
                         onPressed: sincronizador.sincronizando
                             ? null
                             : () async {
+                                String? senha;
+                                if (corrigirSenha) {
+                                  senha = await _pedirSenhaCancelamento(
+                                      context, '${op['atendimento']}');
+                                  if (!context.mounted || senha == null) return;
+                                }
                                 try {
                                   final confirmado = await sincronizador
-                                      .reenviarParaServidor(idOperacao);
+                                      .reenviarParaServidor(idOperacao,
+                                          senhaCancelamento: senha);
                                   if (!context.mounted) return;
                                   ScaffoldMessenger.of(context)
                                       .showSnackBar(SnackBar(
                                     content: Text(confirmado
-                                        ? 'Pedido confirmado no servidor.'
+                                        ? (cancelamento
+                                            ? 'Cancelamento confirmado no servidor.'
+                                            : 'Pedido confirmado no servidor.')
                                         : 'O pedido continua pendente. Confira o motivo nesta tela.'),
                                   ));
                                 } catch (_) {
