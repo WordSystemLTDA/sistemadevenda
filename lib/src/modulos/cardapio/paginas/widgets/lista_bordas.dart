@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:app/src/essencial/widgets/grade_opcoes_responsiva.dart';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
@@ -33,8 +35,8 @@ class _ListaBordasState extends State<ListaBordas> {
       listenable: provedor,
       builder: (context, snapshot) {
         final limiteConfigurado = widget.limite ??
-            int.tryParse(provedor.configBigchef?.saborlimitedeborda ?? '') ??
-            0;
+            math.max(provedor.limiteSaboresBorda,
+                provedor.limiteSaborBordaSelecionado);
         return ListenableBuilder(
           listenable: provedorProduto,
           builder: (context, snapshot) {
@@ -70,42 +72,20 @@ class _ListaBordasState extends State<ListaBordas> {
                         ScaffoldMessenger.of(context).removeCurrentSnackBar();
                         final limiteAnterior =
                             provedor.limiteSaborBordaSelecionado;
+                        final limite =
+                            limiteAnterior == index + 1 ? 0 : index + 1;
+                        provedor.limiteSaborBordaSelecionado = limite;
+                        FeedbackUsuario.selecaoAlterada();
 
-                        if (provedor.limiteSaborBordaSelecionado ==
-                            (index + 1)) {
-                          provedor.limiteSaborBordaSelecionado = 0;
-                          var listaF = provedorProduto.opcoesPacotesListaFinal;
-                          listaF
-                              .where((element) => element.id == 6)
-                              .firstOrNull
-                              ?.dados = [];
-
-                          provedorProduto.opcoesPacotesListaFinal = listaF;
-                        } else {
-                          provedor.limiteSaborBordaSelecionado = (index + 1);
-                        }
-
-                        if (limiteAnterior !=
-                            provedor.limiteSaborBordaSelecionado) {
-                          FeedbackUsuario.selecaoAlterada();
-                        }
-
-                        // print((widget.opcoesPacotesListaFinal.where((element) => element.id == 6).firstOrNull?.dados?.length ?? 0));
-
-                        if ((provedorProduto.opcoesPacotesListaFinal
-                                    .where((element) => element.id == 6)
-                                    .firstOrNull
-                                    ?.dados
-                                    ?.length ??
-                                0) >
-                            (index + 1)) {
-                          var listaF = provedorProduto.opcoesPacotesListaFinal;
-                          listaF
-                              .where((element) => element.id == 6)
-                              .firstOrNull
-                              ?.dados = [];
-
-                          provedorProduto.opcoesPacotesListaFinal = listaF;
+                        final opcoes = provedorProduto.opcoesPacotesListaFinal;
+                        final bordas =
+                            opcoes.where((opcao) => opcao.id == 6).firstOrNull;
+                        if (bordas != null &&
+                            (bordas.dados?.length ?? 0) > limite) {
+                          bordas.dados = [];
+                          provedorProduto.definirOpcoesPacotesListaFinal(opcoes,
+                              notificar: false);
+                          provedorProduto.calcularValorVenda(false, '0');
                         }
                       },
                       child: Row(

@@ -20,6 +20,7 @@ import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/botao_carrinho.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/lista_bordas.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/lista_tamanhos_pizza.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
@@ -921,7 +922,7 @@ void main() {
       home: PaginaCardapio(tipo: TipoCardapio.comanda, id: '10673', idComanda: '3'),
     ));
     await tester.pumpAndSettle();
-    cardapio.configBigchef = configBigchef();
+    cardapio.configBigchef = configBigchef(saborlimitedeborda: '');
     await tocarTamanho(tester, 'G');
     await tocarProduto(tester, 'Mussarela');
     final acao = find.byType(BotaoAcaoPedido);
@@ -934,6 +935,8 @@ void main() {
     await tester.tap(acao);
     await tester.pumpAndSettle();
     expect(find.text('Recheie a borda'), findsWidgets);
+    expect(find.byType(ListaBordas), findsOneWidget);
+    expect(find.text('até 2 sabores'), findsOneWidget);
     for (final nome in ['1 sabor', 'Cheddar', 'Meia']) {
       final item = find.text(nome);
       await tester.ensureVisible(item);
@@ -1377,7 +1380,7 @@ void main() {
     produtos = ProdutosComBordasTeste();
     Modular.init(ModuloTeste(cardapio, usuario, produtos));
     addTearDown(Modular.destroy);
-    cardapio.configBigchef = configBigchef(saborlimitedeborda: '2');
+    cardapio.configBigchef = configBigchef(saborlimitedeborda: '3');
     cardapio.tamanhosPizza = tamanho('G');
 
     await tester.pumpWidget(MaterialApp(
@@ -1390,6 +1393,7 @@ void main() {
 
     final botao = find.byType(BotaoAcaoPedido);
     expect(tester.widget<BotaoAcaoPedido>(botao).rotulo, 'Avançar');
+    expect(find.text('até 3 sabores'), findsOneWidget);
 
     await tester.tap(find.text('até 2 sabores'));
     await tester.pumpAndSettle();
@@ -1434,8 +1438,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tela de bordas aguarda configuracao sem acessar valor nulo',
+  testWidgets('tela de bordas mantém o tamanho e a seleção sem configuração',
       (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     produtos = ProdutosComBordasTeste();
     Modular.init(ModuloTeste(cardapio, usuario, produtos));
     addTearDown(Modular.destroy);
@@ -1449,8 +1457,37 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    final tamanhos = find.byType(ListaBordas);
+    expect(find.descendant(of: tamanhos, matching: find.text('G')),
+        findsNWidgets(2));
+    expect(find.text('até 2 sabores'), findsOneWidget);
+    expect(tester.getBottomLeft(tamanhos).dy,
+        lessThan(tester.getTopLeft(find.text('Cheddar')).dy));
     expect(find.text('Cheddar'), findsOneWidget);
     expect(find.text('Catupiry'), findsOneWidget);
+
+    final botao = find.byType(BotaoAcaoPedido);
+    await tester.tap(find.text('Cheddar'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<BotaoAcaoPedido>(botao).rotulo, 'Avançar');
+    await tester.tap(find.text('1 sabor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cheddar'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<BotaoAcaoPedido>(botao).total, contains('62,00'));
+    await tester.tap(botao);
+    await tester.pumpAndSettle();
+    expect(find.byType(PaginaProduto), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('1 sabor'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<BotaoAcaoPedido>(botao).total, contains('50,00'));
+    await tester.tap(botao);
+    await tester.pumpAndSettle();
+    expect(find.byType(PaginaProduto), findsOneWidget);
+    expect(tester.widget<BotaoAcaoPedido>(botao).total, contains('50,00'));
     expect(tester.takeException(), isNull);
   });
 

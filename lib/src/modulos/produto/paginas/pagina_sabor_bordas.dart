@@ -173,15 +173,13 @@ class _PaginaSaborBordasState extends State<PaginaSaborBordas> {
     }
 
     final produtoDestino = itemProduto ?? widget.produto;
-    if (temBordaSelecionada && opcaoBorda != null) {
-      final opcoesSalvas = [
-        for (final opcao in produtoDestino.opcoesPacotesListaFinal ??
-            <ModeloOpcoesPacotes>[])
-          if (opcao.id != 6) ModeloOpcoesPacotes.fromMap(opcao.toMap()),
+    produtoDestino.opcoesPacotesListaFinal = [
+      for (final opcao
+          in produtoDestino.opcoesPacotesListaFinal ?? <ModeloOpcoesPacotes>[])
+        if (opcao.id != 6) ModeloOpcoesPacotes.fromMap(opcao.toMap()),
+      if (temBordaSelecionada && opcaoBorda != null)
         ModeloOpcoesPacotes.fromMap(opcaoBorda.toMap()),
-      ];
-      produtoDestino.opcoesPacotesListaFinal = opcoesSalvas;
-    }
+    ];
 
     Navigator.of(context).push(MaterialPageRoute(
       builder: (context) {
@@ -302,26 +300,8 @@ class _PaginaSaborBordasState extends State<PaginaSaborBordas> {
                                   ],
                                 ),
                               ),
-                              if (opcoesPacote.id == 6)
-                                ListenableBuilder(
-                                  listenable: provedorCardapio,
-                                  builder: (context, _) {
-                                    final limite = int.tryParse(provedorCardapio
-                                                .configBigchef
-                                                ?.saborlimitedeborda ??
-                                            '') ??
-                                        0;
-                                    if (limite <= 0) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    return Column(
-                                      children: [
-                                        ListaBordas(limite: limite),
-                                        const ControleMeiaBorda(),
-                                      ],
-                                    );
-                                  },
-                                ),
+                              const ListaBordas(),
+                              const ControleMeiaBorda(),
                               ListView.builder(
                                 shrinkWrap: true,
                                 physics: const NeverScrollableScrollPhysics(),

@@ -1312,22 +1312,11 @@ class _PaginaProdutoState extends State<PaginaProduto>
                                   setState(() => _filtroComplementos = filtro),
                             ),
                           ),
-                        if (etapaAtual?.id == 6)
-                          ListenableBuilder(
-                            listenable: provedorCardapio,
-                            builder: (context, _) {
-                              final limite = int.tryParse(provedorCardapio
-                                          .configBigchef?.saborlimitedeborda ??
-                                      '') ??
-                                  0;
-                              return limite > 0
-                                  ? Column(children: [
-                                      ListaBordas(limite: limite),
-                                      const ControleMeiaBorda()
-                                    ])
-                                  : const SizedBox.shrink();
-                            },
-                          ),
+                        if (opcoesPagina.any((grupo) =>
+                            grupo.id == 6 && _mostrarGrupoOpcoes(grupo))) ...[
+                          const ListaBordas(),
+                          const ControleMeiaBorda(),
+                        ],
                         ...opcoesPagina
                             .where(_mostrarGrupoOpcoes)
                             .map((opcoesPacote) {

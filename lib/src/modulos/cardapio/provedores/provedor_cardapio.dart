@@ -111,6 +111,11 @@ class ProvedorCardapio extends ChangeNotifier {
     notifyListeners();
   }
 
+  int get limiteSaboresBorda {
+    final limite = int.tryParse(configBigchef?.saborlimitedeborda.trim() ?? '');
+    return limite != null && limite > 0 ? limite : 2;
+  }
+
   int _limiteSaborBordaSelecionado = -1;
   int get limiteSaborBordaSelecionado => _limiteSaborBordaSelecionado;
   set limiteSaborBordaSelecionado(int value) {

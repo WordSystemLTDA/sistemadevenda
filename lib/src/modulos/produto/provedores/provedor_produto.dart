@@ -171,14 +171,10 @@ class ProvedorProduto extends ChangeNotifier {
         [];
   }
 
-  bool bordaPrecisaSelecionarQuantidade(ModeloOpcoesPacotes opcoesPacote, {bool componente = false}) {
+  bool bordaPrecisaSelecionarQuantidade(ModeloOpcoesPacotes opcoesPacote,
+      {bool componente = false}) {
     if (componente && composicao != null) return false;
-    final limiteConfigurado = int.tryParse(
-            provedorCardapio.configBigchef?.saborlimitedeborda ?? '0') ??
-        0;
-
-    return limiteConfigurado > 0 &&
-        opcoesPacote.id == 6 &&
+    return opcoesPacote.id == 6 &&
         provedorCardapio.limiteSaborBordaSelecionado <= 0;
   }
 
@@ -337,10 +333,7 @@ class ProvedorProduto extends ChangeNotifier {
     }
 
     // SABOR BORDA
-    final limiteSaboresBorda = int.tryParse(
-            provedorCardapio.configBigchef?.saborlimitedeborda ?? '0') ??
-        0;
-    if (limiteSaboresBorda > 0 && opcoesPacote.id == 6) {
+    if (opcoesPacote.id == 6) {
       final somenteMetadeBorda = bordaSomenteMetadeSelecionada(kit, idProduto);
       if (dadosID.length == provedorCardapio.limiteSaborBordaSelecionado) {
         if (dadosID.where((element) => element.id == item.id).isNotEmpty) {
