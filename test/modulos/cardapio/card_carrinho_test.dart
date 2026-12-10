@@ -96,6 +96,8 @@ void main() {
         ..setUsuario(UsuarioModelo(empresa: '32'))
         ..setConfigBigChef(ModeloConfigBigchef.fromMap({
           'tipo_impressao_acompanhamento': 'retirar',
+          'etapas_personalizacao':
+              '[{"id":5,"titulo":"Selecione os Acompanhamentos","descricao":"Desmarque os que você quer retirar."}]',
         }));
       final carrinho =
           ProvedorCarrinho(ServicosItensComanda(DioClienteTeste(), usuario));
@@ -131,6 +133,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Retirar - Leite Condensado'), findsOneWidget);
+      expect(find.text('Selecione os Acompanhamentos'), findsOneWidget);
+      expect(find.text('Desmarque os que você quer retirar.'), findsNothing);
       expect(find.text('Leite em Pó'), findsNothing);
       expect(find.text('Leite Condensado'), findsNothing);
       expect(find.text(42.0.obterReal()), findsWidgets);

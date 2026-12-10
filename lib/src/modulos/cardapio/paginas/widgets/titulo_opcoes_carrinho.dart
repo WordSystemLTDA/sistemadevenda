@@ -73,7 +73,7 @@ class TituloOpcoesCarrinho extends StatelessWidget {
           spacing: 4,
           children: [
             cabecalho,
-            if (descricao != null)
+            if (grupo.id != 5 && descricao != null)
               Text(descricao,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,

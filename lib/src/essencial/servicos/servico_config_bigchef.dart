@@ -38,20 +38,8 @@ class ServicoConfigBigchef {
     final chaveCache = BancoLocal.escopo(servidor, idEmpresa, conta.id ?? '');
 
     try {
-      final response = await dio.cliente.get('$caminhoAPI/listar.php',
-          queryParameters: {
-            'empresa': idEmpresa,
-            if (forcarAtualizacao)
-              '_atualizacao': DateTime.now().microsecondsSinceEpoch,
-          },
-          options: Options(
-            connectTimeout: _prazoConexao,
-            receiveTimeout: _prazoResposta,
-            extra: {
-              'semCache': forcarAtualizacao,
-              'servidorFixo': servidor,
-            },
-          ));
+      final response = await _consultarPrincipal(servidor, idEmpresa,
+          forcarAtualizacao: forcarAtualizacao);
       final jsonData = response.data;
       if (jsonData is! Map ||
           !CacheConsultas.configuracaoBigchefValida(jsonData)) {
@@ -102,6 +90,73 @@ class ServicoConfigBigchef {
 
       final configCache = await _lerSalva(servidor, idEmpresa, conta.id ?? '');
       return _aplicar(configCache, conta, servidor);
+    }
+  }
+
+  Future<Response<dynamic>> _consultar(String servidor, String empresa,
+          {required bool forcarAtualizacao}) =>
+      dio.cliente.get('$caminhoAPI/listar.php',
+          queryParameters: {
+            'empresa': empresa,
+            if (forcarAtualizacao)
+              '_atualizacao': DateTime.now().microsecondsSinceEpoch,
+          },
+          options: Options(
+            connectTimeout: _prazoConexao,
+            receiveTimeout: _prazoResposta,
+            extra: {
+              'semCache': forcarAtualizacao,
+              'servidorFixo': servidor,
+            },
+          ));
+
+  Future<Response<dynamic>> _consultarPrincipal(String servidor, String empresa,
+      {required bool forcarAtualizacao}) async {
+    try {
+      final resposta = await _consultar(servidor, empresa,
+          forcarAtualizacao: forcarAtualizacao);
+      final dados = resposta.data;
+      if (dados is! Map || dados.isEmpty) {
+        return await _consultarConfiguracaoAnterior(servidor, empresa) ??
+            resposta;
+      }
+      return resposta;
+    } on DioException catch (erro) {
+      final status = erro.response?.statusCode ?? 0;
+      if (status == 404 ||
+          status >= 500 ||
+          (status == 0 && erro.error is FormatException)) {
+        final resposta =
+            await _consultarConfiguracaoAnterior(servidor, empresa);
+        if (resposta != null) return resposta;
+      }
+      rethrow;
+    }
+  }
+
+  Future<Response<dynamic>?> _consultarConfiguracaoAnterior(
+      String servidor, String empresa) async {
+    final uri = Uri.tryParse(servidor);
+    const caminhoApi47 = '/api_restaurantes_venda/api47/';
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'bigchef.com.br' ||
+        !uri.path.endsWith(caminhoApi47)) {
+      return null;
+    }
+
+    // A leitura usa a mesma empresa na hospedagem. As operacoes seguem pela API47.
+    final anterior = uri.replace(
+        path: uri.path
+            .replaceFirst(caminhoApi47, '/api_restaurantes_venda/api46/'));
+    try {
+      final resposta = await _consultar(anterior.toString(), empresa,
+          forcarAtualizacao: true);
+      return CacheConsultas.configuracaoBigchefValida(resposta.data)
+          ? resposta
+          : null;
+    } on DioException {
+      return null;
     }
   }
 
@@ -198,18 +253,8 @@ class ServicoConfigBigchef {
     if (baseDesktop == null) return null;
 
     try {
-      final response = await dio.cliente.get(
-        '$caminhoAPI/listar.php',
-        queryParameters: {'empresa': empresa},
-        options: Options(
-          connectTimeout: _prazoConexao,
-          receiveTimeout: _prazoResposta,
-          extra: {
-            'semCache': true,
-            'servidorFixo': baseDesktop,
-          },
-        ),
-      );
+      final response =
+          await _consultar(baseDesktop, empresa, forcarAtualizacao: true);
       final dados = response.data;
       if (dados is! Map || !CacheConsultas.configuracaoBigchefValida(dados)) {
         return null;

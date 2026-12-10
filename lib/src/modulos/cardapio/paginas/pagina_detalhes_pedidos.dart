@@ -114,6 +114,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed && mounted) {
       listarComandasPedidos();
+      unawaited(_carregarPermissaoFinalizacao());
     }
   }
 
@@ -126,7 +127,8 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
 
   Future<void> _carregarPermissaoFinalizacao() async {
     try {
-      final config = await Modular.get<ServicoConfigBigchef>().listar();
+      final config = await Modular.get<ServicoConfigBigchef>()
+          .listar(forcarAtualizacao: true);
       final permite = widget.tipo == TipoCardapio.mesa
           ? config?.permiteFinalizarMesa == true
           : config?.permiteFinalizarComanda == true;

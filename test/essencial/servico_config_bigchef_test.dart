@@ -214,6 +214,80 @@ void main() {
           isFalse);
     });
 
+    for (final statusApi47 in [500, 403]) {
+      test('consulta de configuração online com HTTP $statusApi47', () async {
+        const servidorOnline =
+            'https://bigchef.com.br/sistema/apis_restaurantes/api_restaurantes_venda/api47/';
+        api.cliente.close(force: true);
+        api = DioCliente(servidor: servidorOnline);
+        usuario.setUsuario(
+            UsuarioModelo(id: statusApi47 == 500 ? '275' : '276', empresa: '2'));
+        final consultas = <RequestOptions>[];
+        api.cliente.interceptors
+            .add(InterceptorsWrapper(onRequest: (opcoes, h) {
+          consultas.add(opcoes);
+          if (opcoes.uri.path.contains('/api47/')) {
+            h.reject(DioException(
+              requestOptions: opcoes,
+              type: DioExceptionType.badResponse,
+              response:
+                  Response(requestOptions: opcoes, statusCode: statusApi47),
+            ));
+            return;
+          }
+          h.resolve(Response(requestOptions: opcoes, statusCode: 200, data: {
+            'tipo_impressao_acompanhamento': 'retirar',
+            'permitirfinalizarmesa': 'Sim',
+            'permitirfinalizarcomanda': 'Sim',
+            'permitireditarquantidadeappaposfinalizar': 'Sim',
+            'permitireditarobservacaoappaposfinalizar': 'Sim',
+            'permitireditarsaborpizzaappaposfinalizar': 'Sim',
+            'permitireditarbordaappaposfinalizar': 'Sim',
+            'permitireditaradicionalappaposfinalizar': 'Sim',
+            'aumentarfontenumeropedidoentregador': 'Não',
+            'aumentarfontetotaisentregador': 'Não',
+            'aumentarfontepagamentoentregador': 'Não',
+            'valorembalagemseparada': '0.00',
+            'clientecompedidosdecorrentes': 'Não',
+            'mostrarapenasprodutosativovenda': 'Não',
+            'imprimircodigoprodutopreparo': 'Não',
+          }));
+        }));
+
+        final servico = ServicoConfigBigchef(api, usuario);
+        final config = await servico.listar(forcarAtualizacao: true);
+
+        if (statusApi47 == 403) {
+          expect(config, isNull);
+          expect(consultas, hasLength(1));
+          return;
+        }
+        expect(consultas.map((o) => o.uri.path), [
+          '/sistema/apis_restaurantes/api_restaurantes_venda/api47/config_bigchef/listar.php',
+          '/sistema/apis_restaurantes/api_restaurantes_venda/api46/config_bigchef/listar.php',
+        ]);
+        expect(
+            consultas.map((o) => o.uri.host), everyElement('bigchef.com.br'));
+        expect(consultas.map((o) => o.method), everyElement('GET'));
+        expect(consultas.map((o) => o.queryParameters['empresa']),
+            everyElement('2'));
+        expect(config, same(usuario.configbigchef));
+        final salva = await servico.listarSalva();
+        expect(salva, isNotNull);
+        expect([
+          salva!.imprimirAcompanhamentosRetirados,
+          salva.permiteFinalizarComanda,
+          salva.permiteFinalizarMesa,
+          salva.permiteEditarQuantidadeAposFinalizar,
+          salva.permiteEditarObservacaoAposFinalizar,
+          salva.permiteEditarSaborPizzaAposFinalizar,
+          salva.permiteEditarBordaAposFinalizar,
+          salva.permiteEditarAdicionalAposFinalizar,
+        ], everyElement(isTrue));
+        expect(await api.obterServidor(), servidorOnline);
+      });
+    }
+
     for (final invalida in [
       <String, dynamic>{},
       {'sucesso': false, 'mensagem': 'Indisponível'},

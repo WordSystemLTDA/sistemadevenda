@@ -80,6 +80,7 @@ class _PaginaAcompanharPedidoState extends State<PaginaAcompanharPedido>
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed && mounted) {
       listarComandasPedidos();
+      _carregarConfiguracao();
     }
   }
 
@@ -108,7 +109,7 @@ class _PaginaAcompanharPedidoState extends State<PaginaAcompanharPedido>
   }
 
   Future<void> _carregarConfiguracao() async {
-    final config = await servicoConfigBigchef.listar();
+    final config = await servicoConfigBigchef.listar(forcarAtualizacao: true);
     if (!mounted) return;
     setState(() => _configBigchef = config);
   }
