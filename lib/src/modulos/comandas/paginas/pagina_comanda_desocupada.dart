@@ -1,4 +1,5 @@
 // ignore_for_file: public_member_api_docs, sort_constructors_first
+import 'dart:async';
 import 'dart:convert';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 
@@ -64,17 +65,17 @@ class _PaginaComandaDesocupadaState extends State<PaginaComandaDesocupada> {
   final UsuarioProvedor usuarioProvedor = Modular.get<UsuarioProvedor>();
   final ServicoConfigBigchef servicoConfigBigchef =
       Modular.get<ServicoConfigBigchef>();
-  ModeloConfigBigchef? configBigchef;
+  late final _consultaConfiguracao = _carregarConfiguracao();
 
   @override
   void initState() {
     super.initState();
     id = widget.id;
 
-    listarDados();
     if (widget.idComandaPedido != null) {
       listarComandasPedidos();
     } else {
+      if (!widget.mostrarDetalhesAposAbrir) unawaited(_consultaConfiguracao);
       carregando = false;
       _focarObservacaoDepoisDoFrame();
     }
@@ -98,13 +99,23 @@ class _PaginaComandaDesocupadaState extends State<PaginaComandaDesocupada> {
     });
   }
 
-  Future<void> listarDados() async {
+  Future<ModeloConfigBigchef?> _carregarConfiguracao() async {
     try {
-      final value = await servicoConfigBigchef.listar();
-      if (mounted) setState(() => configBigchef = value);
+      return await servicoConfigBigchef.listar(forcarAtualizacao: true);
     } catch (_) {
-      // A abertura continua disponivel quando a configuracao nao esta em cache.
+      return null;
     }
+  }
+
+  Future<bool> _abrirCardapioDireto(bool mesa) async {
+    final config = await _consultaConfiguracao.timeout(
+            const Duration(milliseconds: 1200),
+            onTimeout: () => null) ??
+        await servicoConfigBigchef
+            .listarSalva()
+            .onError((Object _, StackTrace __) => null);
+    final opcao = mesa ? config?.abrirmesadireto : config?.abrircomandadireto;
+    return !const {'não', 'nao'}.contains(opcao?.trim().toLowerCase());
   }
 
   Future<void> listarPorCodigoQrcode() => listarComandasPedidos();
@@ -218,6 +229,10 @@ class _PaginaComandaDesocupadaState extends State<PaginaComandaDesocupada> {
         }));
       }
       if (!mounted) return;
+      final abrirCardapio = !editando &&
+          !widget.mostrarDetalhesAposAbrir &&
+          await _abrirCardapioDireto(mesa);
+      if (!mounted) return;
       if (!editando && widget.mostrarDetalhesAposAbrir) {
         Navigator.of(context).pushReplacement(MaterialPageRoute(
           builder: (_) => PaginaDetalhesPedido(
@@ -227,7 +242,10 @@ class _PaginaComandaDesocupadaState extends State<PaginaComandaDesocupada> {
             idComandaPedido: novoAtendimento,
           ),
         ));
-      } else if (!editando && configBigchef?.abrircomandadireto == 'Sim') {
+      } else if (abrirCardapio &&
+          novoAtendimento != null &&
+          (AtendimentosLocais.local(novoAtendimento) ||
+              (int.tryParse(novoAtendimento) ?? 0) > 0)) {
         Navigator.of(context).pushReplacement(MaterialPageRoute(
           builder: (_) => PaginaCardapio(
             nomeAtendimento: widget.nome,

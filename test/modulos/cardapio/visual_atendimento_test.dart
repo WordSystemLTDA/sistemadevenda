@@ -140,11 +140,12 @@ class MesasVisual extends Fake implements ProvedorMesas {
 
 class ComandasVisual extends Fake implements ProvedorComanda {
   List<String>? abertura;
+  String idAbertura = 'local:comanda-teste';
   @override
   Future<({bool sucesso, String idcomandapedido})> inserirComandaOcupada(
       String id, String mesa, String cliente, String obs) async {
     abertura = [id, mesa, cliente, obs];
-    return (sucesso: true, idcomandapedido: 'local:comanda-teste');
+    return (sucesso: true, idcomandapedido: idAbertura);
   }
 
   @override
@@ -544,15 +545,27 @@ void main() {
       }
     }
 
-    testWidgets(
-        'abrir ${tipo.name} preserva observacao sem cadastro de cliente',
+    testWidgets('abrir ${tipo.name} aguarda a configuração e abre os produtos',
         (tester) async {
+      final consulta = Completer<ModeloConfigBigchef?>();
+      modulo.configBigchef.consultaPendente = consulta;
+      modulo.configBigchef.salva = ModeloConfigBigchef.fromMap({
+        'abrircomandadireto': 'Não',
+        'abrirmesadireto': 'Não',
+      });
+      modulo.comandas.idAbertura = '105';
       await abrir(
           tester,
           PaginaComandaDesocupada(
               id: '4', nome: '${tipo.nome}: 4', tipo: tipo));
       await tester.enterText(find.byType(TextField), 'Bruno Masson');
       await tester.tap(find.widgetWithText(FilledButton, 'Abrir ${tipo.name}'));
+      await tester.pump();
+      expect(find.byType(PaginaComandaDesocupada), findsOneWidget);
+      consulta.complete(ModeloConfigBigchef.fromMap({
+        'abrircomandadireto': tipo == TipoCardapio.comanda ? 'Sim' : 'Não',
+        'abrirmesadireto': tipo == TipoCardapio.mesa ? 'Sim' : 'Não',
+      }));
       await tester.pumpAndSettle();
       expect(
           tipo == TipoCardapio.mesa
@@ -561,10 +574,56 @@ void main() {
           tipo == TipoCardapio.mesa
               ? ['4', '0', 'Bruno Masson']
               : ['4', '0', '0', 'Bruno Masson']);
+      final cardapio =
+          tester.widget<PaginaCardapio>(find.byType(PaginaCardapio));
+      expect(cardapio.tipo, tipo);
+      expect(cardapio.idComanda, tipo == TipoCardapio.comanda ? '4' : '0');
+      expect(cardapio.idMesa, tipo == TipoCardapio.mesa ? '4' : '0');
+      expect(modulo.carrinho.contexto?.idAtendimento,
+          tipo == TipoCardapio.mesa ? 'local:mesa-teste' : '105');
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.text('Atendimentos'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('abertura usa a configuração salva se a consulta estiver lenta',
+      (tester) async {
+    final consulta = Completer<ModeloConfigBigchef?>();
+    modulo.configBigchef.consultaPendente = consulta;
+    modulo.configBigchef.salva =
+        ModeloConfigBigchef.fromMap({'abrircomandadireto': 'Sim'});
+    await abrir(
+      tester,
+      const PaginaComandaDesocupada(
+          id: '4', nome: 'Comanda: 4', tipo: TipoCardapio.comanda),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Abrir comanda'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PaginaCardapio), findsOneWidget);
+    expect(modulo.carrinho.contexto?.idAtendimento, 'local:comanda-teste');
+    expect(consulta.isCompleted, isFalse);
+    consulta.complete(null);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('abertura respeita Abrir Mesa Direto desativado', (tester) async {
+    modulo.configBigchef.resposta = ModeloConfigBigchef.fromMap({
+      'abrircomandadireto': 'Sim',
+      'abrirmesadireto': 'Não',
+    });
+    await abrir(
+      tester,
+      const PaginaComandaDesocupada(
+          id: '4', nome: 'Mesa: 4', tipo: TipoCardapio.mesa),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Abrir mesa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Atendimentos'), findsOneWidget);
+    expect(find.byType(PaginaCardapio), findsNothing);
+  });
 
   for (final tipo in [TipoCardapio.mesa, TipoCardapio.comanda]) {
     testWidgets('abertura de ${tipo.name} foca nome observacao ao abrir',
