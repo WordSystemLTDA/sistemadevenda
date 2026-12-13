@@ -264,7 +264,8 @@ class _PaginaAcompanharPedidoState extends State<PaginaAcompanharPedido>
               produtos: [produto],
               comanda: '${widget.tipo.nome}: ${dados!.nome ?? ''}',
               numeroPedido: dados!.numeroPedido ?? '0',
-              nomeCliente: dados!.nomeCliente ?? '',
+              nomeCliente: dados!.nomeCliente,
+              observacaoDoPedido: dados!.observacaoDoPedido,
               nomeEmpresa:
                   dados!.nomeEmpresa ?? _usuario.usuario?.nomeEmpresa ?? '',
               tipodeentrega: dados!.tipodeentrega ?? '',

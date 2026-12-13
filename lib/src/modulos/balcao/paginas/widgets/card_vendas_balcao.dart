@@ -190,12 +190,8 @@ class _CardVendasBalcaoState extends State<CardVendasBalcao> {
                                 tipoTela: TipoCardapio.balcao,
                                 comanda: "Balcão ${item.id}",
                                 numeroPedido: item.numeropedido,
-                                nomeCliente:
-                                    (item.nomecliente) == 'Sem Cliente' &&
-                                            (item.observacaoDoPedido ?? '')
-                                                .isNotEmpty
-                                        ? (item.observacaoDoPedido ?? '')
-                                        : (item.nomecliente),
+                                nomeCliente: item.nomecliente,
+                                observacaoDoPedido: item.observacaoDoPedido,
                                 nomeEmpresa: item.nomeEmpresa,
                                 produtos: informacoes.produtos,
                                 tipodeentrega:

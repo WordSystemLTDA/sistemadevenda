@@ -465,10 +465,8 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
               tipoTela: provedorCardapio.tipo,
               comanda: "Balcão $idvenda",
               numeroPedido: numeroPedido,
-              nomeCliente: (vendaBalcao.nomecliente) == 'Sem Cliente' &&
-                      (vendaBalcao.observacaoDoPedido ?? '').isNotEmpty
-                  ? (vendaBalcao.observacaoDoPedido ?? '')
-                  : (vendaBalcao.nomecliente),
+              nomeCliente: vendaBalcao.nomecliente,
+              observacaoDoPedido: vendaBalcao.observacaoDoPedido,
               nomeEmpresa: vendaBalcao.nomeEmpresa,
               produtos: carrinhoProvedor.itensCarrinho.listaComandosPedidos,
               tipodeentrega: vendaBalcao.idtipodeentrega,

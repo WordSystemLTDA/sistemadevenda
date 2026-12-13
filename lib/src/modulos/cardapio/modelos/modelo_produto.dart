@@ -199,7 +199,28 @@ class Modelowordprodutos {
     this.conferidoNoCarrinho = false,
   });
 
-  Map<String, dynamic> toMap() {
+  bool grupoDoCombo(ModeloOpcoesPacotes grupo) {
+    if (grupo.fluxoKit || (grupo.produtos?.isEmpty ?? true)) return false;
+    final titulo = grupo.titulo.trim().toLowerCase();
+    if (grupo.id == 3) return titulo == 'combos';
+    return grupo.id == 2 &&
+        (grupo.fluxoCombo || ehComboVenda ||
+            const {'combo', 'combos', 'produtos no combo'}.contains(titulo));
+  }
+
+  // Algumas respostas trazem a composição só nas opções originais.
+  // As demais opções disponíveis não são escolhas do pedido.
+  List<ModeloOpcoesPacotes>? get gruposFinaisComCombo {
+    final finais = opcoesPacotesListaFinal;
+    if (finais == null || (opcoesPacotes?.isEmpty ?? true) || finais.any(grupoDoCombo)) {
+      return finais;
+    }
+    final composicao = opcoesPacotes!.where(grupoDoCombo);
+    return composicao.isEmpty ? finais : [...finais, ...composicao];
+  }
+
+  Map<String, dynamic> toMap({bool paraImpressao = false}) {
+    final finais = paraImpressao ? gruposFinaisComCombo : opcoesPacotesListaFinal;
     return <String, dynamic>{
       'id': id,
       'iditensvenda': iditensvenda,
@@ -236,19 +257,20 @@ class Modelowordprodutos {
       'tamanhoLista': tamanhoLista,
       'valorTotalVendas': valorTotalVendas,
       'observacao': observacao,
-      'quantidadeController': quantidadeController,
-      'acoes': acoes,
+      'quantidadeController': paraImpressao ? null : quantidadeController,
+      'acoes': paraImpressao ? null : acoes,
       'habilItensRetirada': habilItensRetirada,
       'valorRestoDivisao': valorRestoDivisao,
       'valorpago': valorPago,
       'valor_pago': valorPago,
-      'opcoesPacotes': opcoesPacotes?.map((x) => x.toMap()).toList(),
+      'opcoesPacotes': opcoesPacotes
+          ?.map((x) => x.toMap(paraImpressao: paraImpressao)).toList(),
       if (habilValorKit != null) 'habilValorKit': habilValorKit,
       if (idVinculoCombo != null) 'idVinculoCombo': idVinculoCombo,
       if (hashVinculoCombo != null) 'hashVinculoCombo': hashVinculoCombo,
       if (erroPersonalizacaoCombo != null) 'erroPersonalizacaoCombo': erroPersonalizacaoCombo,
-      'opcoesPacotesListaFinal':
-          opcoesPacotesListaFinal?.map((x) => x.toMap()).toList(),
+      'opcoesPacotesListaFinal': finais
+          ?.map((x) => x.toMap(paraImpressao: paraImpressao)).toList(),
       'descontoProduto': descontoProduto?.toMap(),
       'habilsepardelivery': habilsepardelivery,
       'idCategoriaCardapio': idCategoriaCardapio,

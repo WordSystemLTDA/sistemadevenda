@@ -34,7 +34,7 @@ class DadosImpressaoPreparo {
         modeloValorBorda: modeloValorBorda,
         imprimirCodigoSaboresPizza: imprimirCodigoSaboresPizza,
       );
-      final campoOpcoes = item.opcoesPacotesListaFinal == null
+      final campoOpcoes = dados['opcoesPacotesListaFinal'] == null
           ? 'opcoesPacotes'
           : 'opcoesPacotesListaFinal';
       final opcoes = dados[campoOpcoes] as List<Map<String, dynamic>>? ?? [];
@@ -142,9 +142,9 @@ class DadosImpressaoPreparo {
     String? modeloValorBorda,
     bool imprimirCodigoSaboresPizza = false,
   }) {
-    final dados = produto.toMap();
-    final opcoes =
-        produto.opcoesPacotesListaFinal ?? produto.opcoesPacotes ?? [];
+    final dados = produto.toMap(paraImpressao: true);
+    final opcoesFinais = produto.gruposFinaisComCombo;
+    final opcoes = opcoesFinais ?? produto.opcoesPacotes ?? [];
     final temSaboresPizza = opcoes
         .any((opcao) => opcao.id == 10 && (opcao.dados?.isNotEmpty ?? false));
 
@@ -156,8 +156,6 @@ class DadosImpressaoPreparo {
         produto.imprimirCodigoProdutoPreparo,
       );
     }
-    dados['quantidadeController'] = null;
-    final opcoesFinais = produto.opcoesPacotesListaFinal;
     final observacao = normalizarObservacaoProduto(produto.observacao);
     dados['observacao'] = observacao.isNotEmpty
         ? observacao

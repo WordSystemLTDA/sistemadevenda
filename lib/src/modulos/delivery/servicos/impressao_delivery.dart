@@ -69,7 +69,8 @@ class ImpressaoDelivery {
               produtos: produtos,
               tipoTela: TipoCardapio.delivery,
               tipodeentrega: pedidoConfirmado.tipoEntrega,
-              nomeCliente: pedidoConfirmado.nome,
+              nomeCliente: dados.nomeCliente ?? pedidoConfirmado.texto('nomeCliente'),
+              observacaoDoPedido: dados.observacaoDoPedido ?? pedidoConfirmado.observacao,
               nomeEmpresa: dados.nomeEmpresa ?? '',
               comanda: 'Delivery ${pedidoConfirmado.id}',
               numeroPedido: numeroPedido),
@@ -348,6 +349,15 @@ class ImpressaoDelivery {
   ) {
     final resultado = _mesclarMapas(principal, complemento);
     for (final campo in ['dados', 'produtos']) {
+      // A composição detalhada do pedido já é completa. O cartão pode
+      // conter uma versão anterior, inclusive com outros produtos.
+      if (campo == 'produtos' && principal['fluxoKit'] != true &&
+          (principal['fluxoCombo'] == true ||
+              const {'combo', 'combos', 'produtos no combo'}
+                  .contains(_textoNormalizado(principal['titulo']))) &&
+          _listaTemItens(principal[campo])) {
+        continue;
+      }
       resultado[campo] = _mesclarItensDoGrupo(
         principal[campo],
         complemento[campo],
@@ -485,34 +495,48 @@ class ImpressaoDelivery {
   static bool _vazio(Object? valor) => (valor?.toString().trim() ?? '').isEmpty;
 
   static Map<String, dynamic> _produtoSomenteResumo(
-      Modelowordprodutos produto) {
-    final mapa = produto.toMap();
-    final opcoesFinais = mapa['opcoesPacotesListaFinal'];
-    final opcoesOriginais = mapa['opcoesPacotes'];
-    final opcoes = opcoesFinais is List && opcoesFinais.isNotEmpty
-        ? opcoesFinais
-        : opcoesOriginais is List
-            ? opcoesOriginais
-            : const <dynamic>[];
-    final saboresPizza = opcoes.where(_grupoSaboresPizza).toList();
+      Modelowordprodutos produto, {bool componente = false}) {
+    final mapa = produto.toMap(paraImpressao: true);
+    final finais = produto.gruposFinaisComCombo;
+    final abertas = finais == null || finais.isEmpty;
+    final opcoes = abertas ? produto.opcoesPacotes : finais;
+    final resumo = <Map<String, dynamic>>[];
+    for (final grupo in opcoes ?? []) {
+      if (produto.grupoDoCombo(grupo)) {
+        resumo.add({
+          'id': grupo.id,
+          'tipo': grupo.tipo,
+          'titulo': 'Combos',
+          'obrigatorio': grupo.obrigatorio,
+          'fluxoCombo': true,
+          'dados': [],
+          'produtos': [
+            for (final item in grupo.produtos!)
+              _produtoSomenteResumo(item, componente: true),
+          ],
+        });
+        continue;
+      }
+      final tamanho = componente && (grupo.id == 4 || grupo.id == 9);
+      final titulo = _textoNormalizado(grupo.titulo);
+      final saboresPizza = grupo.id == 10 ||
+          (titulo.contains('sabores') && titulo.contains('pizza'));
+      if (!saboresPizza && !tamanho) continue;
+      final dados = [
+        for (final dado in grupo.dados ?? [])
+          if (!componente || !abertas || dado.estaSelecionado == true)
+            dado.toMap(),
+      ];
+      if (dados.isNotEmpty) {
+        resumo.add({...grupo.toMap(paraImpressao: true), 'dados': dados});
+      }
+    }
     mapa['ingredientes'] = <dynamic>[];
     mapa['tamanhosPizza'] = null;
     mapa['opcoesPacotes'] = null;
-    mapa['opcoesPacotesListaFinal'] =
-        saboresPizza.isEmpty ? null : saboresPizza;
+    mapa['opcoesPacotesListaFinal'] = resumo.isEmpty ? null : resumo;
     mapa['observacao'] = null;
     return mapa;
-  }
-
-  static bool _grupoSaboresPizza(Object? opcao) {
-    if (opcao is! Map) return false;
-    final id = (opcao['id'] ?? '').toString().trim();
-    final titulo = _textoNormalizado(opcao['titulo']);
-    final dados = opcao['dados'];
-    return (id == '10' ||
-            (titulo.contains('sabores') && titulo.contains('pizza'))) &&
-        dados is List &&
-        dados.isNotEmpty;
   }
 
   static List<String> comprovantes(ServicoDelivery servico,
@@ -563,7 +587,7 @@ class ImpressaoDelivery {
         'produtos': produtos
             .map((produto) => somenteResumo
                 ? _produtoSomenteResumo(produto)
-                : produto.toMap())
+                : produto.toMap(paraImpressao: true))
             .toList(),
         'nomelancamento': pagamentos,
         'somaValorHistorico': pedido.pago.toStringAsFixed(2),

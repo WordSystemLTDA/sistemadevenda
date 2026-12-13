@@ -351,7 +351,8 @@ class ServicoFinalizarPagamento {
             produtos: produtos,
             tipoTela: tipo,
             tipodeentrega: tipodeentrega,
-            nomeCliente: nomeCliente.isEmpty ? obs : nomeCliente,
+            nomeCliente: nomeCliente,
+            observacaoDoPedido: obs,
             nomeEmpresa: usuarioProvedor.usuario?.nomeEmpresa ?? '',
             comanda: 'Balcão',
             numeroPedido: '');

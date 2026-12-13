@@ -7,6 +7,7 @@ import 'package:app/src/essencial/api/socket/modelos/modelo_retorno_socket.dart'
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
+import 'package:app/src/essencial/utils/impressao.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
@@ -20,6 +21,7 @@ import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:app/src/modulos/recorrentes/modelos/modelo_recorrente.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_modular/flutter_modular.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1031,6 +1033,57 @@ void main() {
     expect(outraConfig.aumentarfontetotaisentregador, 'Sim');
     expect(outraConfig.aumentarfontepagamentoentregador, 'Não');
   });
+  test('garçom envia o combo na conta e no entregador mesmo sem preparo', () {
+    final s = ServicoDeliveryTeste();
+    final controle = TextEditingController(text: '1');
+    addTearDown(controle.dispose);
+    final batata = impressao.produto(id: '17', nome: 'Batata Frita')
+      ..valorVenda = '15'
+      ..observacao = 'Sem sal'
+      ..quantidadeController = controle
+      ..opcoesPacotesListaFinal = [
+        ModeloOpcoesPacotes(id: 4, titulo: 'Tamanho', obrigatorio: true, dados: [
+          ModeloDadosOpcoesPacotes(id: '22', nome: '200 g', estaSelecionado: true),
+        ]),
+      ];
+    final combo = impressao.produto(id: '14', nome: 'Combo de Bacon')
+      ..habilTipo = 'Combo'
+      ..valorVenda = '52'
+      ..opcoesPacotesListaFinal = [
+        ModeloOpcoesPacotes(
+          id: 2, titulo: 'Produtos no combo', fluxoCombo: true,
+          obrigatorio: false, dados: [], produtos: [
+            impressao.produto(id: '13', nome: 'Dog Burger Bacon')..valorVenda = '32',
+            batata,
+            impressao.produto(id: '16', nome: 'Coca Cola 1L')..valorVenda = '5',
+          ],
+        ),
+      ];
+    for (final resumo in [true, false]) {
+      final mensagem = ImpressaoDelivery.comprovantes(
+        s, pedidoTeste(), [combo],
+        config: ConfigDelivery(imprimirPreparoNoComprovanteConsumacao: !resumo),
+      ).single;
+      final envio = jsonDecode(mensagem);
+      expect(envio['tipoImpressao'], '3');
+      final produtos = envio['produtos'].single['opcoesPacotesListaFinal'].single['produtos'] as List;
+      expect(produtos.map((p) => p['nome']), ['Dog Burger Bacon', 'Batata Frita', 'Coca Cola 1L']);
+      expect(produtos.map((p) => p['valorVenda']), ['32', '15', '5']);
+      expect(produtos[1]['observacao'], resumo ? isNull : 'Sem sal');
+      expect(produtos[1]['opcoesPacotesListaFinal'].single['dados'].single['nome'], '200 g');
+    }
+    combo.opcoesPacotes = combo.opcoesPacotesListaFinal;
+    combo.opcoesPacotesListaFinal = [];
+    final conta = jsonDecode(Impressao.prepararComprovanteDeConsumo(
+      produtos: [combo], autor: s.usuario.usuario, agruparPorDestino: false,
+    ).single);
+    expect(conta['tipoImpressao'], '2');
+    expect(conta['produtos'].single['opcoesPacotesListaFinal'].single['produtos'], hasLength(3));
+    expect(combo.opcoesPacotesListaFinal, isEmpty);
+    expect(batata.quantidadeController, same(controle));
+    expect(batata.observacao, 'Sem sal');
+  });
+
   test('comprovante do entregador preserva detalhes quando unifica preparo',
       () {
     final s = ServicoDeliveryTeste();
@@ -1101,6 +1154,28 @@ void main() {
     );
     expect((mensagem['produtos'] as List).single['observacao'], 'Sem cebola');
   });
+  test('preparo do garçom envia o cliente ou a identificação da observação', () async {
+    final servidor = impressao.ServidorTeste();
+    Modular.init(impressao.ModuloImpressaoTeste(servidor));
+    addTearDown(Modular.destroy);
+    final s = ServicoDeliveryTeste()
+      ..produtosCardapio = [
+        impressao.produto(id: '1', nome: 'Suco', codigo: '2', computador: 'COZINHA'),
+      ];
+    for (final (nome, esperado) in [
+      ('Bruno Masson', 'Bruno Masson'),
+      (' Sem cliente ', 'Retirada da Ana'),
+      ('', 'Retirada da Ana'),
+    ]) {
+      s.atual = pedidoTeste(campos: {
+        'nomeCliente': nome,
+        'observacaoDoPedido': 'Retirada da Ana',
+      });
+      await ImpressaoDelivery.imprimir(s, servidor, s.atual, preparo: true);
+      expect(servidor.mensagens.last['nomeCliente'], esperado);
+    }
+  });
+
   test('preparo do delivery imprime detalhes da pizza e mantem destino',
       () async {
     final servidor = impressao.ServidorTeste();

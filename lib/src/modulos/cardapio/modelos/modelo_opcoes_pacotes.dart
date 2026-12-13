@@ -212,7 +212,7 @@ class ModeloOpcoesPacotes {
     return null;
   }
 
-  Map<String, dynamic> toMap() {
+  Map<String, dynamic> toMap({bool paraImpressao = false}) {
     return <String, dynamic>{
       'id': id,
       'titulo': titulo,
@@ -229,14 +229,16 @@ class ModeloOpcoesPacotes {
       if (dadosFixosCombo != null)
         'dadosFixosCombo':
             dadosFixosCombo!.map((dado) => dado.toMap()).toList(),
-      'opcoesPacote': opcoesPacote?.map((x) => x.toMap()).toList(),
+      'opcoesPacote': opcoesPacote
+          ?.map((x) => x.toMap(paraImpressao: paraImpressao)).toList(),
       'dados': dados?.map((x) => x.toMap()).toList(),
       if (retirarAcompanhamentos != null)
         'retirarAcompanhamentos': [
           for (final item in retirarAcompanhamentos!)
             {'id': item.id, 'nome': item.nome},
         ],
-      'produtos': produtos?.map((x) => x.toMap()).toList(),
+      'produtos': produtos
+          ?.map((x) => x.toMap(paraImpressao: paraImpressao)).toList(),
     };
   }
 

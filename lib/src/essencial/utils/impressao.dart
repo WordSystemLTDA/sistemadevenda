@@ -90,7 +90,8 @@ class Impressao {
     List<Modelowordprodutos> produtos = const [],
     String comanda = 'Sem Comanda',
     String numeroPedido = '0',
-    String nomeCliente = '',
+    String? nomeCliente,
+    String? observacaoDoPedido,
     String nomeEmpresa = '',
     String tipodeentrega = '',
     String local = '',
@@ -118,7 +119,7 @@ class Impressao {
               'produtos': grupo.value,
               'comanda': comanda,
               'numeroPedido': numeroPedido,
-              'nomeCliente': nomeCliente,
+              'nomeCliente': nomeClienteAtendimento(nomeCliente, observacaoDoPedido),
               'nomeEmpresa': nomeEmpresa,
               'tipodeentrega': tipodeentrega,
               'local': localImpressao,
@@ -184,7 +185,8 @@ class Impressao {
     List<Modelowordprodutos> produtos = const [],
     String comanda = 'Sem Comanda',
     String numeroPedido = '0',
-    String nomeCliente = '',
+    String? nomeCliente,
+    String? observacaoDoPedido,
     String nomeEmpresa = '',
     String tipodeentrega = '',
     String local = '',
@@ -197,6 +199,7 @@ class Impressao {
       comanda: comanda,
       numeroPedido: numeroPedido,
       nomeCliente: nomeCliente,
+      observacaoDoPedido: observacaoDoPedido,
       nomeEmpresa: nomeEmpresa,
       tipodeentrega: tipodeentrega,
       local: local,
@@ -327,10 +330,6 @@ class Impressao {
     var server = Modular.get<Server>();
     var usuario = Modular.get<UsuarioProvedor>();
 
-    for (var element in produtos) {
-      element.quantidadeController = null;
-    }
-
     if (enviarDeVolta == true && produtos.isNotEmpty) {
       final Map<String, List<Modelowordprodutos>> grupos =
           _agruparProdutosPorComputadorDestino(produtos);
@@ -345,7 +344,7 @@ class Impressao {
             ..._preferenciasEntregador(usuario),
             'nomedopc': grupo.key,
             'nomeConexao': usuario.usuario?.nome ?? 'Sem Nome',
-            'produtos': grupo.value.map((e) => e.toMap()).toList(),
+            'produtos': grupo.value.map((e) => e.toMap(paraImpressao: true)).toList(),
             'nomelancamento': nomelancamento.map((e) => e.toMap()).toList(),
             'somaValorHistorico': somaValorHistorico,
             'celularEmpresa': celularEmpresa,
@@ -380,7 +379,7 @@ class Impressao {
         'tipoImpressao': '3',
         ..._preferenciasEntregador(usuario),
         'nomeConexao': usuario.usuario?.nome ?? 'Sem Nome',
-        'produtos': produtos.map((e) => e.toMap()).toList(),
+        'produtos': produtos.map((e) => e.toMap(paraImpressao: true)).toList(),
         'nomelancamento': nomelancamento.map((e) => e.toMap()).toList(),
         'somaValorHistorico': somaValorHistorico,
         'celularEmpresa': celularEmpresa,
@@ -488,7 +487,7 @@ class Impressao {
           'tipoImpressao': '2',
           if (nomeComputador?.isNotEmpty == true) 'nomedopc': nomeComputador,
           'nomeConexao': usuario?.nome ?? 'Sem Nome',
-          'produtos': itens.map((e) => e.toMap()).toList(),
+          'produtos': itens.map((e) => e.toMap(paraImpressao: true)).toList(),
           'nomelancamento': nomelancamento.map((e) => e.toMap()).toList(),
           'somaValorHistorico': somaValorHistorico,
           'celularEmpresa': celularEmpresa,
@@ -551,9 +550,6 @@ class Impressao {
     bool agruparPorDestino = true,
   }) {
     final server = Modular.get<Server>();
-    for (final element in produtos) {
-      element.quantidadeController = null;
-    }
     final mensagens = prepararComprovanteDeConsumo(
       produtos: produtos,
       nomelancamento: nomelancamento,
