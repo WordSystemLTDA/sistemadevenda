@@ -1038,6 +1038,7 @@ void main() {
     final controle = TextEditingController(text: '1');
     addTearDown(controle.dispose);
     final batata = impressao.produto(id: '17', nome: 'Batata Frita')
+      ..categoria = '65'
       ..valorVenda = '15'
       ..observacao = 'Sem sal'
       ..quantidadeController = controle
@@ -1047,6 +1048,7 @@ void main() {
         ]),
       ];
     final combo = impressao.produto(id: '14', nome: 'Combo de Bacon')
+      ..categoria = '90'
       ..habilTipo = 'Combo'
       ..valorVenda = '52'
       ..opcoesPacotesListaFinal = [
@@ -1069,6 +1071,8 @@ void main() {
       final produtos = envio['produtos'].single['opcoesPacotesListaFinal'].single['produtos'] as List;
       expect(produtos.map((p) => p['nome']), ['Dog Burger Bacon', 'Batata Frita', 'Coca Cola 1L']);
       expect(produtos.map((p) => p['valorVenda']), ['32', '15', '5']);
+      expect(envio['produtos'].single['categoria'], '90');
+      expect(produtos.map((p) => p['categoria']), ['34', '65', '34']);
       expect(produtos[1]['observacao'], resumo ? isNull : 'Sem sal');
       expect(produtos[1]['opcoesPacotesListaFinal'].single['dados'].single['nome'], '200 g');
     }
@@ -1078,7 +1082,9 @@ void main() {
       produtos: [combo], autor: s.usuario.usuario, agruparPorDestino: false,
     ).single);
     expect(conta['tipoImpressao'], '2');
-    expect(conta['produtos'].single['opcoesPacotesListaFinal'].single['produtos'], hasLength(3));
+    expect(conta['produtos'].single['categoria'], '90');
+    final componentes = conta['produtos'].single['opcoesPacotesListaFinal'].single['produtos'] as List;
+    expect(componentes.map((p) => p['categoria']), ['34', '65', '34']);
     expect(combo.opcoesPacotesListaFinal, isEmpty);
     expect(batata.quantidadeController, same(controle));
     expect(batata.observacao, 'Sem sal');

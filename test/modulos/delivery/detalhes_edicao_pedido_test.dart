@@ -121,6 +121,49 @@ void main() {
     expect(resultado.map((p) => p.versaoEdicao), ['versao-1', 'versao-2']);
   });
 
+  test('comprovante mantém a categoria do produto quando faltam dados no pedido', () {
+    final base = imp.produto(id: '17')..categoria = '65';
+    final local = imp.produto(id: '17')..categoria = '66';
+    String categoria(String id, String valor) {
+      final pedido = pedidoTeste(campos: {
+        'produtos': [(imp.produto(id: id)..categoria = valor).toMap()]
+      });
+      final item = ImpressaoDelivery.produtosComDetalhesDoPedido(
+        pedido, [base], detalhesLocais: [local],
+      ).single;
+      return item.toMap(paraImpressao: true)['categoria'];
+    }
+
+    expect(categoria('17', '70'), '70');
+    expect(categoria('17', ''), '65');
+    expect(categoria('18', ''), isEmpty);
+    base.categoria = '';
+    expect(categoria('17', '0'), '66');
+  });
+
+  test('no combo só completa a categoria dos itens presentes pelo ID', () {
+    Modelowordprodutos combo(List<Modelowordprodutos> itens) =>
+        imp.produto(id: '14')..opcoesPacotesListaFinal = [
+          ModeloOpcoesPacotes(
+            id: 2, titulo: 'Combos', fluxoCombo: true, obrigatorio: false,
+            dados: [], produtos: itens,
+          ),
+        ];
+    final pedido = pedidoTeste(campos: {
+      'produtos': [combo([
+        imp.produto(id: '13')..categoria = '89',
+        imp.produto(id: '17')..categoria = '65',
+      ]).toMap()]
+    });
+    final atualizado = combo([
+      imp.produto(id: '17')..categoria = '',
+      imp.produto(id: '16')..categoria = '67',
+    ]);
+    final produto = ImpressaoDelivery.produtosComDetalhesDoPedido(pedido, [atualizado]).single;
+    final itens = produto.opcoesPacotesListaFinal!.single.produtos!;
+    expect(itens.map((p) => (p.id, p.categoria)), [('17', '65'), ('16', '67')]);
+  });
+
   test('recupera montagem local quando API antiga devolve opcoes vazias', () {
     final produtoApi =
         imp.produto(id: '436', nome: 'Almoço Livre', computador: 'COZINHA')

@@ -177,6 +177,7 @@ class ImpressaoDelivery {
     if (local == null) return base;
     final mapa = base.toMap();
     final mapaLocal = local.toMap();
+    _completarCategoria(mapa, mapaLocal);
     for (final campo in [
       'opcoesPacotesListaFinal',
       'opcoesPacotes',
@@ -208,6 +209,7 @@ class ImpressaoDelivery {
     final mapaBase = base.toMap();
     final mapaDetalhado = detalhado.toMap();
     final mapa = <String, dynamic>{...mapaBase, ...mapaDetalhado};
+    _completarCategoria(mapa, mapaBase);
 
     if (_temDestino(base.destinoDeImpressao)) {
       mapa['destinoDeImpressao'] = base.destinoDeImpressao!.toMap();
@@ -287,6 +289,21 @@ class ImpressaoDelivery {
         if (!_vazio(produto.id)) 'produto:${produto.id}',
       ];
 
+  // O computador de impressão consulta o negrito pela categoria do produto.
+  // A correspondência por posição, sozinha, não autoriza copiar a categoria.
+  static void _completarCategoria(
+    Map<String, dynamic> item,
+    Map<String, dynamic>? origem,
+  ) {
+    if (origem != null &&
+        item['id'] == origem['id'] &&
+        !_vazio(origem['id']) &&
+        (int.tryParse(item['categoria'].toString()) ?? 0) <= 0 &&
+        (int.tryParse(origem['categoria'].toString()) ?? 0) > 0) {
+      item['categoria'] = origem['categoria'];
+    }
+  }
+
   static bool _temDestino(ModeloDestinoImpressao? destino) =>
       destino != null &&
       (!_vazio(destino.nomedopc) ||
@@ -356,6 +373,15 @@ class ImpressaoDelivery {
               const {'combo', 'combos', 'produtos no combo'}
                   .contains(_textoNormalizado(principal['titulo']))) &&
           _listaTemItens(principal[campo])) {
+        if (_listaTemItens(complemento[campo])) {
+          final porId = {
+            for (final item in (complemento[campo] as List).whereType<Map<String, dynamic>>())
+              item['id']: item,
+          };
+          for (final item in (principal[campo] as List).whereType<Map<String, dynamic>>()) {
+            _completarCategoria(item, porId[item['id']]);
+          }
+        }
         continue;
       }
       resultado[campo] = _mesclarItensDoGrupo(
