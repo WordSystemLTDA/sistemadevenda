@@ -242,6 +242,7 @@ class Impressao {
         'nomeDaImpressora': destinoDeImpressao?.nomeDaImpressora ?? '',
         'tamanhoDoPapel': destinoDeImpressao?.tamanhoDoPapel ?? '',
         'avancoPapel': destinoDeImpressao?.avancoPapel ?? '',
+        if (destinoDeImpressao?.avisoSonoro == 'Sim') 'avisoSonoro': 'Sim',
         'id': idVenda,
         'tipo': tipo,
         'nomeUsuario': usuario.usuario?.nome ?? '',

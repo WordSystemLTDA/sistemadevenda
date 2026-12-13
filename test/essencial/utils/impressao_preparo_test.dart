@@ -134,6 +134,27 @@ class ModuloImpressaoTeste extends Module {
 }
 
 void main() {
+  test('preparo preserva o aviso somente no destino que autorizou o som', () {
+    final cozinha = produto(id: '1', computador: 'Cozinha');
+    final bar = produto(id: '2', computador: 'Bar');
+    cozinha.destinoDeImpressao = ModeloDestinoImpressao.fromMap({
+      ...cozinha.destinoDeImpressao!.toMap(),
+      'avisoSonoro': 'Sim',
+    });
+    final mensagens = Impressao.prepararComprovanteDePedido(
+      produtos: [cozinha, bar],
+      tipoTela: TipoCardapio.comanda,
+      comanda: '1',
+    ).map((mensagem) => jsonDecode(mensagem) as Map).toList();
+    expect(mensagens, hasLength(2));
+    for (final mensagem in mensagens) {
+      final destino = ModeloDestinoImpressao.fromMap(
+        mensagem['produtos'].single['destinoDeImpressao'],
+      );
+      expect(destino.avisoSonoro, mensagem['nomedopc'] == 'Cozinha' ? 'Sim' : 'Não');
+    }
+  });
+
   test('carrinho exibe a retirada sem alterar escolhas e preço', () {
     final marcado = ModeloDadosOpcoesPacotes(id: '1', nome: 'Banana', valor: '2');
     final desmarcado = ModeloDadosOpcoesPacotes(id: '2', nome: 'Bombom');

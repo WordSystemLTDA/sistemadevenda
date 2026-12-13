@@ -6,6 +6,7 @@ class ModeloDestinoImpressao {
   final String nomeDaImpressora;
   final String tamanhoDoPapel;
   final String? avancoPapel;
+  final String avisoSonoro;
   final String? nomedopc;
 
   ModeloDestinoImpressao({
@@ -13,6 +14,7 @@ class ModeloDestinoImpressao {
     required this.nomeDaImpressora,
     required this.tamanhoDoPapel,
     this.avancoPapel,
+    this.avisoSonoro = 'Não',
     this.nomedopc,
   });
 
@@ -22,6 +24,7 @@ class ModeloDestinoImpressao {
       'nomeDaImpressora': nomeDaImpressora,
       'tamanhoDoPapel': tamanhoDoPapel,
       'avancoPapel': avancoPapel,
+      if (avisoSonoro == 'Sim') 'avisoSonoro': avisoSonoro,
       'nomedopc': nomedopc,
     };
   }
@@ -32,6 +35,7 @@ class ModeloDestinoImpressao {
       nomeDaImpressora: map['nomeDaImpressora']?.toString() ?? '',
       tamanhoDoPapel: map['tamanhoDoPapel']?.toString() ?? '',
       avancoPapel: map['avancoPapel']?.toString(),
+      avisoSonoro: map['avisoSonoro'] == 'Sim' ? 'Sim' : 'Não',
       nomedopc: map['nomedopc']?.toString(),
     );
   }
