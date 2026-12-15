@@ -10,6 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
+import 'pagina_finalizar_forma_pagamento.dart';
+import 'widgets/campo_cupom.dart';
+
 class PaginaFinalizarAcrescimo extends StatefulWidget {
   const PaginaFinalizarAcrescimo({super.key});
 
@@ -26,6 +29,8 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
   final _descontoController = TextEditingController();
   final _descontoValorController = TextEditingController();
 
+  String? _cupom;
+  int _valorCupom = 0;
   double _totalReceber = 0;
   double _desconto = 0;
   double _valorBase = 0;
@@ -37,7 +42,10 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
     final double descontoValor =
         double.tryParse(_descontoValorController.text) ?? 0;
 
-    if (desconto == 0) {
+    if (_valorCupom > 0) {
+      _desconto = _valorCupom / 100 - acrescimo;
+      _totalReceber = ((_valorBase - _desconto) * 100).round() / 100;
+    } else if (desconto == 0) {
       final double valorDescontado = _valorBase - acrescimo + descontoValor;
       _totalReceber = _valorBase + (_valorBase - valorDescontado);
       _desconto = valorDescontado - _valorBase;
@@ -85,6 +93,7 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
     final isDark = theme.brightness == Brightness.dark;
     final ehDelivery =
         Modular.get<ProvedorCardapio>().tipo == TipoCardapio.delivery;
+    final somenteCupom = ehDelivery && _valorCupom > 0 && _totalReceber == 0;
 
     return ListenableBuilder(
       listenable: provedor,
@@ -134,14 +143,14 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
               height: 58,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: _totalReceber > 0
+                  colors: (_totalReceber > 0 || somenteCupom)
                       ? [cs.primary, cs.primary.withValues(alpha: 0.85)]
                       : [Colors.grey.shade400, Colors.grey.shade500],
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                 ),
                 borderRadius: BorderRadius.circular(14),
-                boxShadow: _totalReceber > 0
+                boxShadow: (_totalReceber > 0 || somenteCupom)
                     ? [
                         BoxShadow(
                           color: cs.primary.withValues(alpha: 0.35),
@@ -157,13 +166,30 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                   borderRadius: BorderRadius.circular(14),
                   onTap: _alterandoEntrega
                       ? null
-                      : _totalReceber > 0
+                      : (_totalReceber > 0 || somenteCupom)
                           ? () {
+                              if (_cupom != null && _valorCupom == 0) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text(
+                                            'Aplique o cupom ou limpe o código para continuar.')));
+                                return;
+                              }
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) =>
-                                      PaginaSelecionarPagamento(
+                                  builder: (context) => somenteCupom
+                                      ? PaginaFinalizarFormaPagamento(
+                                          totalReceber: 0,
+                                          desconto: _desconto,
+                                          acrescimo: _acrescimoController.text,
+                                          cupom: _cupom,
+                                          descontoPercentual: _descontoController.text,
+                                          totalPedido: _totalPedidoController.text,
+                                          pagamentoselecionado: '0',
+                                          nomePagamentoSelecionado: 'Cupom de desconto')
+                                      : PaginaSelecionarPagamento(
+                                    cupom: _cupom,
                                     totalReceber: _totalReceber,
                                     desconto: _desconto,
                                     acrescimo: _acrescimoController.text,
@@ -441,6 +467,7 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                         Expanded(
                           child: TextField(
                             controller: _descontoController,
+                            enabled: _valorCupom == 0,
                             decoration: _decoracaoCampo(
                               context,
                               rotulo: 'Desconto (%)',
@@ -470,6 +497,7 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                         Expanded(
                           child: TextField(
                             controller: _descontoValorController,
+                            enabled: _valorCupom == 0,
                             decoration: _decoracaoCampo(
                               context,
                               rotulo: 'Desconto (Valor)',
@@ -493,6 +521,41 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                         ),
                       ],
                     ),
+                    if (ehDelivery) ...[
+                      const SizedBox(height: 14),
+                      CampoCupom(
+                        id: provedor.idVenda,
+                        tipo: TipoCardapio.delivery,
+                        cliente: provedor.pedidoDelivery?.cliente ?? '0',
+                        baseCentavos: ((_valorBase -
+                                    (provedor.pedidoDelivery?.taxaEntrega ??
+                                        0)) *
+                                100)
+                            .round(),
+                        impedimento: provedor.idVenda
+                                .startsWith('delivery-local:')
+                            ? 'Sincronize o pedido para usar o cupom.'
+                            : provedor.pedidoDelivery
+                                        ?.possuiPagamentoRegistrado ==
+                                    true
+                                ? 'Use o cupom antes de receber o primeiro pagamento.'
+                                : valorDelivery(_descontoController.text) !=
+                                            0 ||
+                                        valorDelivery(_descontoValorController
+                                                .text) !=
+                                            0 ||
+                                        valorDelivery(provedor.pedidoDelivery
+                                                ?.dados['valorDesconto']) !=
+                                            0
+                                    ? 'Remova o desconto anterior para usar o cupom.'
+                                    : null,
+                        aoAlterar: (codigo, valor) {
+                          _cupom = codigo;
+                          _valorCupom = valor;
+                          calcular();
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 100),
                   ],
                 ),

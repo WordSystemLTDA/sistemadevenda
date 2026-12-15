@@ -4,6 +4,9 @@ import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_selecionar_pa
 import 'package:app/src/modulos/finalizar_pagamento/uteis/calculo_finalizacao_atendimento.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
+import '../modelos/banco_pix_modelo.dart';
+import 'pagina_metodo_pagamento_atendimento.dart';
+import 'widgets/campo_cupom.dart';
 
 class PaginaAcrescimosDescontosAtendimento extends StatefulWidget {
   final FluxoFinalizacaoAtendimento fluxo;
@@ -20,6 +23,8 @@ class PaginaAcrescimosDescontosAtendimento extends StatefulWidget {
 
 class _PaginaAcrescimosDescontosAtendimentoState
     extends State<PaginaAcrescimosDescontosAtendimento> {
+  String? _cupom;
+  int _valorCupom = 0;
   late final TextEditingController _acrescimo;
   late final TextEditingController _descontoPercentual;
   late final TextEditingController _descontoValor;
@@ -60,9 +65,10 @@ class _PaginaAcrescimosDescontosAtendimentoState
           100)
       .round();
   int get _descontoCentavos =>
-      _descontoFixoCentavos + _descontoPercentualCentavos;
+      _descontoFixoCentavos + _descontoPercentualCentavos + _valorCupom;
 
   FluxoFinalizacaoAtendimento get _fluxoAjustado => widget.fluxo.comAjustes(
+        cupom: _valorCupom > 0 ? _cupom : null,
         descontoCentavos: _descontoCentavos,
         acrescimoCentavos: _acrescimoCentavos,
       );
@@ -78,6 +84,10 @@ class _PaginaAcrescimosDescontosAtendimentoState
   }
 
   Future<void> _avancar() async {
+    if (_cupom != null && _valorCupom == 0) {
+      _mensagem('Aplique o cupom ou limpe o código para continuar.');
+      return;
+    }
     final fluxo = _fluxoAjustado;
     if (_acrescimoCentavos < 0 || _descontoFixoCentavos < 0) {
       _mensagem('Acréscimo e desconto não podem ser negativos.');
@@ -88,15 +98,20 @@ class _PaginaAcrescimosDescontosAtendimentoState
       _mensagem('Informe um desconto percentual entre 0 e 100%.');
       return;
     }
-    if (fluxo.valorTotalCentavos <= fluxo.valorPagoCentavos ||
-        fluxo.valorPagamentoCentavos <= 0) {
+    final somenteCupom = fluxo.cupom != null &&
+        fluxo.valorBaseCentavos + fluxo.valorAcrescimoCentavos - fluxo.valorDescontoCentavos == fluxo.valorPagoCentavos;
+    if (!somenteCupom && fluxo.valorPagamentoCentavos <= 0) {
       _mensagem(
           'Os descontos não podem deixar a conta abaixo do valor já recebido.');
       return;
     }
     final resultado = await Navigator.of(context)
         .push<ResultadoFluxoAtendimento>(MaterialPageRoute(
-      builder: (_) => PaginaSelecionarPagamentoAtendimento(fluxo: fluxo),
+      builder: (_) => somenteCupom
+          ? PaginaMetodoPagamentoAtendimento(
+              fluxo: fluxo,
+              forma: BancoPixModelo(id: '0', nome: 'Cupom de desconto'))
+          : PaginaSelecionarPagamentoAtendimento(fluxo: fluxo),
     ));
     if (mounted && resultado != null) Navigator.pop(context, resultado);
   }
@@ -156,6 +171,7 @@ class _PaginaAcrescimosDescontosAtendimentoState
             key: const ValueKey('desconto_percentual_atendimento'),
             label: 'Desconto (%)',
             controller: _descontoPercentual,
+            enabled: _valorCupom == 0,
             icon: Icons.percent_rounded,
             prefix: '',
             onChanged: (_) => setState(() {}),
@@ -165,9 +181,30 @@ class _PaginaAcrescimosDescontosAtendimentoState
             key: const ValueKey('desconto_valor_atendimento'),
             label: 'Desconto (Valor)',
             controller: _descontoValor,
+            enabled: _valorCupom == 0,
             icon: Icons.remove_circle_outline,
             onChanged: (_) => setState(() {}),
           ),
+          const SizedBox(height: 10),
+          CampoCupom(
+              id: fluxo.idAtendimento,
+              cliente: fluxo.idCliente,
+              tipo: fluxo.tipo,
+              baseCentavos: fluxo.valorBaseCentavos -
+                  centavosMonetarios(fluxo.valorTaxaServico) -
+                  centavosMonetarios(fluxo.valorEntrega),
+              impedimento: fluxo.offline
+                  ? 'Conecte-se ao servidor para usar o cupom.'
+                  : fluxo.modo != ModoRecebimentoAtendimento.contaInteira
+                      ? 'Use o cupom na conta completa.'
+                      : _descontoFixoCentavos != 0 ||
+                              _descontoPercentualCentavos != 0
+                          ? 'Remova o desconto manual para usar o cupom.'
+                          : null,
+              aoAlterar: (codigo, valor) => setState(() {
+                    _cupom = codigo;
+                    _valorCupom = valor;
+                  })),
         ],
       ),
       bottomNavigationBar: SafeArea(

@@ -243,6 +243,7 @@ class _PagamentoFinalizacaoFake extends Fake
     String valorEntrega = '0',
     String tipoEntrega = '0',
     String valorDesconto = '0',
+    String? cupom,
     String valorAcrescimo = '0',
     bool salvarOffline = false,
     String nomeForma = '',

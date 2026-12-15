@@ -59,6 +59,7 @@ class _DeliveryContaTeste extends ServicoDelivery {
     double? valorOriginal,
     double? valorAPagar,
     double? desconto,
+    String? cupom,
     double? acrescimo,
     String? chavePagamento,
     bool confirmarRecorrente = false,

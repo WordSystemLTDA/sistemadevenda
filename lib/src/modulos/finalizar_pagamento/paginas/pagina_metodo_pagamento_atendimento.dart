@@ -88,7 +88,8 @@ class _PaginaMetodoPagamentoAtendimentoState
 
   Future<void> _finalizar() async {
     if (_processando) return;
-    if (_valorPagamentoCentavos <= 0) {
+    final somenteCupom = _idForma == 0 && widget.fluxo.cupom != null && _valorPagamentoCentavos == 0;
+    if (!somenteCupom && _valorPagamentoCentavos <= 0) {
       _mensagem('Não há saldo para receber. Atualize a conta.');
       return;
     }
@@ -108,8 +109,9 @@ class _PaginaMetodoPagamentoAtendimentoState
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.verified_outlined),
         title: const Text('Confirmar recebimento'),
-        content: Text(
-          '${widget.forma.nome} de '
+        content: Text(somenteCupom
+            ? 'O cupom cobre o saldo. Finalizar a conta?'
+            : '${widget.forma.nome} de '
           '${valorDosCentavos(_valorRegistradoCentavos).obterReal()} será lançado '
           'na ${widget.fluxo.tipo.nome.toLowerCase()}.'
           '${_trocoCentavos > 0 ? '\nTroco: ${valorDosCentavos(_trocoCentavos).obterReal()}.' : ''}'
@@ -156,6 +158,7 @@ class _PaginaMetodoPagamentoAtendimentoState
       valorTaxaServico: widget.fluxo.valorTaxaServico,
       valorEntrega: widget.fluxo.valorEntrega,
       tipoEntrega: widget.fluxo.tipoEntrega,
+      cupom: widget.fluxo.cupom,
       valorDesconto: valorDosCentavos(widget.fluxo.valorDescontoCentavos)
           .toStringAsFixed(2),
       valorAcrescimo: valorDosCentavos(widget.fluxo.valorAcrescimoCentavos)

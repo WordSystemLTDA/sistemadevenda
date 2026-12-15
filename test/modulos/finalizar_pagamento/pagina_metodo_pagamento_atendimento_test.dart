@@ -5,12 +5,30 @@ import 'package:app/src/modulos/finalizar_pagamento/modelos/fluxo_finalizacao_at
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_metodo_pagamento_atendimento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/uteis/calculo_finalizacao_atendimento.dart';
+import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_acrescimos_descontos_atendimento.dart';
+import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/campo_cupom.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
   final chamadas = <Map<String, Object?>>[];
+
+  @override
+  Future<int> validarCupom({
+    required String id,
+    required String cliente,
+    required TipoCardapio tipo,
+    required String codigo,
+    required int baseCentavos,
+  }) async {
+    expect(id, '138');
+    expect(cliente, '8');
+    expect(tipo, TipoCardapio.comanda);
+    expect(codigo, 'TESTE12345');
+    expect(baseCentavos, 4500);
+    return baseCentavos;
+  }
 
   @override
   Future<
@@ -39,12 +57,16 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
     String valorEntrega = '0',
     String tipoEntrega = '0',
     String valorDesconto = '0',
+    String? cupom,
     String valorAcrescimo = '0',
     bool salvarOffline = false,
     String nomeForma = '',
     int? pagoConferidoCentavos,
   }) async {
     chamadas.add({
+      'cupom': cupom,
+      'valorDesconto': valorDesconto,
+      'forma': pagamentoSelecionado,
       'valorLancamento': valorLancamento,
       'valorAPagar': valorAPagar,
       'troco': troco,
@@ -152,6 +174,38 @@ void main() {
     await tester.tap(botao);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('cupom integral fecha a comanda sem receber dinheiro',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      home: PaginaAcrescimosDescontosAtendimento(
+        fluxo: _fluxo(ModoRecebimentoAtendimento.contaInteira),
+      ),
+    ));
+    final entrada = find.descendant(
+        of: find.byType(CampoCupom), matching: find.byType(TextField));
+    await tester.ensureVisible(entrada);
+    await tester.enterText(entrada, 'teste12345');
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(pagamento.chamadas, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('avancar_acrescimos_atendimento')));
+    await tester.pumpAndSettle();
+    await finalizar(tester);
+    expect(find.textContaining('O cupom cobre o saldo'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+    await tester.pumpAndSettle();
+    final chamada = pagamento.chamadas.single;
+    expect(chamada['cupom'], 'TESTE12345');
+    expect(chamada['valorDesconto'], '45.00');
+    expect(chamada['forma'], 0);
+    expect(chamada['valorLancamento'], 0);
+    expect(chamada['valorAPagar'], 0);
+  });
 
   testWidgets('produto recebe parte em dinheiro e preserva o restante',
       (tester) async {

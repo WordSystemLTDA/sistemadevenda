@@ -1283,6 +1283,7 @@ class ServicoDelivery {
       {double? valorOriginal,
       double? valorAPagar,
       double? desconto,
+      String? cupom,
       double? acrescimo,
       String? chavePagamento,
       bool confirmarRecorrente = false,
@@ -1293,14 +1294,21 @@ class ServicoDelivery {
       throw StateError(
           'O pagamento deste pedido é confirmado pelo Mercado Pago.');
     }
+    if (cupom != null &&
+        (FilaDeliveryOffline.local(pedido.id) ||
+            pedido.possuiPagamentoRegistrado ||
+            recebido + 0.009 < (valorAPagar ?? pedido.restante))) {
+      throw StateError(
+          'Use o cupom no pagamento integral de um pedido sincronizado.');
+    }
     final totalOriginal = valorOriginal ?? pedido.total;
     final totalAPagar = valorAPagar ?? pedido.restante;
-    if (forma < 1 ||
+    final somenteCupom = forma == 0 && cupom != null && totalAPagar == 0 && recebido == 0;
+    if ((!somenteCupom && forma < 1) ||
         (forma > 9 && forma <= 1000000) ||
         pedido.encerradoOperacional ||
         pedido.restante <= 0.009 ||
-        totalAPagar <= 0.009 ||
-        recebido <= 0 ||
+        (!somenteCupom && (totalAPagar <= 0.009 || recebido <= 0)) ||
         !recebido.isFinite) {
       throw StateError('Confira o valor do pagamento.');
     }
@@ -1334,6 +1342,7 @@ class ServicoDelivery {
       'cliente': pedido.cliente,
       'editar_movimentacao': '0',
       'limpar_pagamentos_anteriores': '0',
+      if (cupom != null) 'cupom': cupom,
       'valor_original': totalOriginal.toStringAsFixed(2),
       'valor_lancamento': recebido.toStringAsFixed(2),
       'pagamentoSelecionado': forma,

@@ -32,6 +32,7 @@ class PaginaParcelamento extends StatefulWidget {
   final double valor;
   final String acrescimo;
   final String desconto;
+  final String? cupom;
   final String descontoPercentual;
   final String totalPedido;
   final String totalReceber;
@@ -52,6 +53,7 @@ class PaginaParcelamento extends StatefulWidget {
     required this.valor,
     required this.acrescimo,
     required this.desconto,
+    this.cupom,
     required this.descontoPercentual,
     required this.totalPedido,
     required this.totalReceber,
@@ -275,8 +277,12 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
       widget.valor,
       valorOriginal: totalReceber,
       valorAPagar: totalReceber,
-      desconto: desconto,
-      acrescimo: acrescimo,
+      cupom: widget.cupom,
+      desconto: widget.cupom == null
+          ? desconto
+          : descontoInformado + valorDelivery(widget.acrescimo),
+      acrescimo:
+          widget.cupom == null ? acrescimo : valorDelivery(widget.acrescimo),
       dataLancamento: dataOriginal,
       parcelasLista: listaParcelas.value,
       chavePagamento: _chavePagamento,

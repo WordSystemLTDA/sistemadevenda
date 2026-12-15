@@ -20,6 +20,7 @@ class PaginaSelecionarPagamento extends StatefulWidget {
   final double totalReceber;
   final double desconto;
   final String acrescimo;
+  final String? cupom;
   final String descontoPercentual;
   final String totalPedido;
 
@@ -28,6 +29,7 @@ class PaginaSelecionarPagamento extends StatefulWidget {
     required this.totalReceber,
     required this.desconto,
     required this.acrescimo,
+    this.cupom,
     required this.descontoPercentual,
     required this.totalPedido,
   });
@@ -108,7 +110,9 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
     if (!mounted) return;
     final novas = [
       ...bancos.take(4),
-      for (final forma in dados.opcoesAdicionais(usarSequencia: _recorrencia != null).entries)
+      for (final forma in dados
+          .opcoesAdicionais(usarSequencia: _recorrencia != null)
+          .entries)
         BancoPixModelo(id: forma.key.toString(), nome: forma.value),
     ];
     setState(() {
@@ -304,7 +308,8 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
                 ),
               ),
               const SizedBox(height: 8),
-              if (!provedor.recebimentoObrigatorioDelivery) ...[
+              if (widget.cupom == null &&
+                  !provedor.recebimentoObrigatorioDelivery) ...[
                 SizedBox(
                   height: 48,
                   child: OutlinedButton.icon(
@@ -381,6 +386,7 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
                           totalReceber: _totalReceber,
                           desconto: _desconto,
                           acrescimo: widget.acrescimo,
+                          cupom: widget.cupom,
                           descontoPercentual: widget.descontoPercentual,
                           totalPedido: _totalPedido.toStringAsFixed(2),
                           pagamentoselecionado: pagamentoSelecionado,

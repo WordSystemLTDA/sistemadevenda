@@ -27,6 +27,7 @@ class FluxoFinalizacaoAtendimento {
   final int pessoasPagasDivisao;
   final bool divisaoLegada;
   final bool offline;
+  final String? cupom;
 
   const FluxoFinalizacaoAtendimento({
     required this.idAtendimento,
@@ -49,6 +50,7 @@ class FluxoFinalizacaoAtendimento {
     this.pessoasPagasDivisao = 0,
     this.divisaoLegada = false,
     this.offline = false,
+    this.cupom,
   });
 
   int get valorTotalCentavos => math.max(
@@ -81,6 +83,7 @@ class FluxoFinalizacaoAtendimento {
 
   FluxoFinalizacaoAtendimento comAjustes({
     required int descontoCentavos,
+    String? cupom,
     required int acrescimoCentavos,
   }) {
     return FluxoFinalizacaoAtendimento(
@@ -104,6 +107,7 @@ class FluxoFinalizacaoAtendimento {
       pessoasPagasDivisao: pessoasPagasDivisao,
       divisaoLegada: divisaoLegada,
       offline: offline,
+      cupom: cupom,
     );
   }
 }

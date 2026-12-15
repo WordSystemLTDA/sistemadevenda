@@ -23,6 +23,34 @@ class ServicoFinalizarPagamento {
 
   ServicoFinalizarPagamento(this.dio, this.usuarioProvedor);
 
+  Future<int> validarCupom({
+    required String id,
+    required String cliente,
+    required TipoCardapio tipo,
+    required String codigo,
+    required int baseCentavos,
+  }) async {
+    final resposta = await dio.cliente.post('cardapio/validar_cupom.php',
+        data: jsonEncode({
+          'empresa': usuarioProvedor.usuario?.empresa,
+          'id_usuario': usuarioProvedor.usuario?.id,
+          'tipo': tipo.nome,
+          'cliente': cliente,
+          'id': id,
+          'cupom': codigo,
+          'base_centavos': baseCentavos,
+        }));
+    final dados =
+        resposta.data is String ? jsonDecode(resposta.data) : resposta.data;
+    if (dados is Map && dados['sucesso'] == true) {
+      final valor = int.tryParse(dados['desconto_centavos'].toString()) ?? 0;
+      if (valor > 0 && valor <= baseCentavos) return valor;
+    }
+    throw StateError(dados is Map && dados['mensagem'] is String
+        ? dados['mensagem'] as String
+        : 'Não foi possível validar o cupom.');
+  }
+
   Future<
       ({
         bool sucesso,
@@ -49,11 +77,21 @@ class ServicoFinalizarPagamento {
     String valorEntrega = '0',
     String tipoEntrega = '0',
     String valorDesconto = '0',
+    String? cupom,
     String valorAcrescimo = '0',
     bool salvarOffline = false,
     String nomeForma = '',
     int? pagoConferidoCentavos,
   }) async {
+    if (cupom != null && salvarOffline) {
+      return (
+        sucesso: false,
+        mensagem: 'Conecte-se ao servidor para usar o cupom.',
+        finalizou: false,
+        idVenda: '0',
+        totalPago: 0.0
+      );
+    }
     if (tipo != TipoCardapio.comanda &&
         tipo != TipoCardapio.mesa &&
         tipo != TipoCardapio.balcao &&
@@ -124,6 +162,7 @@ class ServicoFinalizarPagamento {
       'modoMultiplasPessoas': !modoProdutoParcial && quantidadePessoas > 1,
       'obs': '',
       'valordesconto': valorDesconto,
+      if (cupom != null) 'cupom': cupom,
       'valoracrescimo': valorAcrescimo,
     };
 
@@ -405,7 +444,8 @@ class ServicoFinalizarPagamento {
     final empresa = usuarioProvedor.usuario!.empresa;
 
     final usuario = usuarioProvedor.usuario!.id;
-    final url = '/tela_nfe_saida/listar_banco_pix.php?empresa=$empresa&id_usuario=$usuario';
+    final url =
+        '/tela_nfe_saida/listar_banco_pix.php?empresa=$empresa&id_usuario=$usuario';
 
     try {
       final response = await dio.cliente.get(url);

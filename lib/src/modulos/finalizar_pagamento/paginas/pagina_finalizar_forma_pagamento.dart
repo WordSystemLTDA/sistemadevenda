@@ -36,6 +36,7 @@ class PaginaFinalizarFormaPagamento extends StatefulWidget {
   final double totalReceber;
   final double desconto;
   final String acrescimo;
+  final String? cupom;
   final String descontoPercentual;
   final String totalPedido;
   final String pagamentoselecionado;
@@ -47,6 +48,7 @@ class PaginaFinalizarFormaPagamento extends StatefulWidget {
     required this.totalReceber,
     required this.desconto,
     required this.acrescimo,
+    this.cupom,
     required this.descontoPercentual,
     required this.totalPedido,
     required this.pagamentoselecionado,
@@ -275,8 +277,12 @@ class _PaginaFinalizarFormaPagamentoState
       valorRecebido,
       valorOriginal: widget.totalReceber,
       valorAPagar: widget.totalReceber,
-      desconto: desconto,
-      acrescimo: acrescimo,
+      cupom: widget.cupom,
+      desconto: widget.cupom == null
+          ? desconto
+          : widget.desconto + valorDelivery(widget.acrescimo),
+      acrescimo:
+          widget.cupom == null ? acrescimo : valorDelivery(widget.acrescimo),
       chavePagamento: _chavePagamento,
       nomePagamento: widget.nomePagamentoSelecionado,
       dataLancamento: widget.recorrencia?.vencimento == null
@@ -504,6 +510,7 @@ class _PaginaFinalizarFormaPagamentoState
                               // cartaoCredito: _cartaoCreditoController.text,
                               acrescimo: widget.acrescimo,
                               desconto: widget.desconto.toStringAsFixed(2),
+                              cupom: widget.cupom,
                               descontoPercentual: widget.descontoPercentual,
                               totalPedido: widget.totalPedido,
                               totalReceber:
@@ -648,7 +655,8 @@ class _PaginaFinalizarFormaPagamentoState
                                   comanda: "Balcão $idvenda",
                                   numeroPedido: numeroPedido,
                                   nomeCliente: vendaBalcao.nomecliente,
-                                  observacaoDoPedido: vendaBalcao.observacaoDoPedido,
+                                  observacaoDoPedido:
+                                      vendaBalcao.observacaoDoPedido,
                                   nomeEmpresa: vendaBalcao.nomeEmpresa,
                                   produtos: carrinhoProvedor
                                       .itensCarrinho.listaComandosPedidos,

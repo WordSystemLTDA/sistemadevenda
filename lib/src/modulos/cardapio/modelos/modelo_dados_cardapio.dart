@@ -72,6 +72,8 @@ class Modeloworddadoscardapio {
   String? valorentrega;
   String? valorTaxaServico;
   String? valorDesconto;
+  final String? codigoCupom;
+  final String? descontoCupom;
   String? valorAcrescimo;
   int? quantidadePessoas;
   String? valorBaseDivisao;
@@ -114,6 +116,8 @@ class Modeloworddadoscardapio {
     this.valorentrega,
     this.valorTaxaServico,
     this.valorDesconto,
+    this.codigoCupom,
+    this.descontoCupom,
     this.valorAcrescimo,
     this.quantidadePessoas,
     this.valorBaseDivisao,
@@ -158,6 +162,8 @@ class Modeloworddadoscardapio {
       'valorentrega': valorentrega,
       'valortaxadeservico': valorTaxaServico,
       'valordesconto': valorDesconto,
+      if (codigoCupom != null) 'codigo_cupom': codigoCupom,
+      if (descontoCupom != null) 'desconto_cupom': descontoCupom,
       'valoracrescimo': valorAcrescimo,
       'quantidadepessoas': quantidadePessoas,
       'valorBaseDivisao': valorBaseDivisao,
@@ -205,6 +211,8 @@ class Modeloworddadoscardapio {
       valorentrega: _textoOpcional(map['valorentrega'] ?? map['valorEntrega']),
       valorTaxaServico:
           _textoOpcional(map['valortaxadeservico'] ?? map['valor_da_taxa']),
+      codigoCupom: map['codigo_cupom']?.toString(),
+      descontoCupom: map['desconto_cupom']?.toString(),
       valorDesconto:
           _textoOpcional(map['valordesconto'] ?? map['valor_desconto']),
       valorAcrescimo:

@@ -613,6 +613,8 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
       valorentrega: atendimento.valorentrega ?? '0',
       valortaxadeservico: atendimento.valorTaxaServico ?? '0',
       valordesconto: atendimento.valorDesconto ?? '0',
+      codigoCupom: atendimento.codigoCupom,
+      descontoCupom: atendimento.descontoCupom,
       valoracrescimo: atendimento.valorAcrescimo ?? '0',
       tipodeentrega: atendimento.tipodeentrega ?? '',
       observacaoDoPedido: atendimento.observacaoDoPedido ?? '',
