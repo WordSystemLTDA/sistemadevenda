@@ -231,6 +231,7 @@ void main() {
       conferirEtapa(
           'Item 3 de 3', 'Suco', 'Sabor do suco', 'Etapa 1 de 2 · Obrigatória');
       await tester.ensureVisible(find.text('Uva'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Uva'));
       await tester.pumpAndSettle();
       await avancar();

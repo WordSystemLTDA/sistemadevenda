@@ -110,9 +110,11 @@ class ModeloOpcoesPacotes {
     if (tipo == 7) return padrao ?? titulo;
     final personalizado =
         (titulosEtapas == null ? tituloEtapa : titulosEtapas[id])?.trim();
-    return personalizado != null && personalizado.isNotEmpty
-        ? personalizado
-        : padrao ?? titulo;
+    if (personalizado != null && personalizado.isNotEmpty) return personalizado;
+    if (padrao == null && id == 1 && limiteCortesias > 1) {
+      return 'Selecione até $limiteCortesias cortesias';
+    }
+    return padrao ?? titulo;
   }
 
   String? descricaoExibida({Map<int, String>? descricoesEtapas}) {
@@ -180,9 +182,52 @@ class ModeloOpcoesPacotes {
     );
   }
 
+  int get limiteCortesias => dados?.firstOrNull?.limiteCortesia ?? 1;
+
+  bool get exigeAdicional => id == 7 && (dados?.any((item) => item.quantMinima > 0) ?? false);
+
+  // A lista final pode omitir um adicional obrigatório. Confira o catálogo completo.
+  String? validarSelecao(List<ModeloDadosOpcoesPacotes> escolhas) {
+    if (ehCategoriaOpcoes) return _validarQuantidadeOpcoes(escolhas.length);
+    if (id != 1 && id != 7) return null;
+    final porId = {for (final item in escolhas) item.id: item};
+    if (porId.length != escolhas.length) return 'Confira as escolhas repetidas.';
+    if (id == 1) {
+      if (escolhas.length > limiteCortesias) return 'Selecione até $limiteCortesias cortesia(s).';
+      if (escolhas.any((escolha) => (escolha.quantidade ?? 1) != 1 ||
+          !(dados?.any((item) => item.id == escolha.id) ?? false))) {
+        return 'Confira as cortesias disponíveis.';
+      }
+      return null;
+    }
+    for (final item in dados ?? <ModeloDadosOpcoesPacotes>[]) {
+      final escolha = porId.remove(item.id);
+      final qtd = escolha == null ? 0 : escolha.quantidade ?? 1;
+      if (qtd < item.quantMinima) return 'Selecione pelo menos ${item.quantMinima} de ${item.nome}.';
+      if (item.quantMaxima > 0 && qtd > item.quantMaxima) return 'Selecione no máximo ${item.quantMaxima} de ${item.nome}.';
+      if (escolha != null && qtd < 1) return 'Confira a quantidade de ${item.nome}.';
+    }
+    if (porId.isNotEmpty) return 'Confira os adicionais disponíveis.';
+    return null;
+  }
+
+  String? alternarCortesia(List<ModeloDadosOpcoesPacotes> escolhas, ModeloDadosOpcoesPacotes item) {
+    if (escolhas.any((dado) => dado.id == item.id)) {
+      escolhas.removeWhere((dado) => dado.id == item.id);
+      return null;
+    }
+    if (limiteCortesias == 1) escolhas.clear();
+    if (escolhas.length >= limiteCortesias) return 'Selecione até $limiteCortesias cortesia(s).';
+    escolhas.add(ModeloDadosOpcoesPacotes.fromMap({...item.toMap(), 'estaSelecionado': true}));
+    return null;
+  }
+
   String? validarOpcoes() {
     if (!ehCategoriaOpcoes) return null;
-    final quantidade = dados?.length ?? 0;
+    return _validarQuantidadeOpcoes(dados?.length ?? 0);
+  }
+
+  String? _validarQuantidadeOpcoes(int quantidade) {
     if (obrigatorio && quantidade == 0) {
       return 'Selecione ao menos uma opção.';
     }

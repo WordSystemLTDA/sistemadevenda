@@ -56,11 +56,7 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
           .where((dado) => dado.id == widget.item.id)
           .firstOrNull;
       if (selecionado != null) {
-        setState(() {
-          selecionado.quantidade = (selecionado.quantidade ?? 1) + 1;
-        });
-        FeedbackUsuario.selecaoAlterada();
-        _provedorProduto.calcularValorVenda(widget.kit, widget.idProduto);
+        _alterarQuantidade(1);
         return;
       }
     }
@@ -72,6 +68,9 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
     );
     if (estadoAnterior != _assinaturaOpcaoSelecionada()) {
       FeedbackUsuario.selecaoAlterada();
+    } else if (widget.opcoesPacote.id == 1) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Selecione até ${widget.item.limiteCortesia} cortesia(s).')));
     } else if (widget.opcoesPacote.ehCategoriaOpcoes &&
         widget.opcoesPacote.limiteOpcoes > 1) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -108,6 +107,10 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
       return;
     }
     final quantidade = selecionado.quantidade ?? 1;
+    if (widget.opcoesPacote.id == 7) {
+      if (diferenca > 0 && !widget.item.podeAumentar(quantidade)) return;
+      if (diferenca < 0 && quantidade <= widget.item.quantMinima) return;
+    }
     if (quantidade + diferenca < 1) {
       if (widget.opcoesPacote.id == 7) {
         setState(() {
@@ -188,7 +191,7 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
                   const SizedBox(width: 8),
                 ],
                 if (!adicional)
-                  if ([1, 4, 11].contains(grupo.id) ||
+                  if ([4, 11].contains(grupo.id) || (grupo.id == 1 && item.limiteCortesia == 1) ||
                       (grupo.ehCategoriaOpcoes && grupo.limiteOpcoes == 1))
                     Radio<bool>(
                         value: true,
@@ -205,6 +208,8 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
                         Text(item.nome,
                             style: TextStyle(
                                 fontSize: 14, fontWeight: FontWeight.w500)),
+                        if (adicional && item.regraAdicional.isNotEmpty)
+                          Text(item.regraAdicional, style: Theme.of(context).textTheme.bodySmall),
                         if (meiaBorda) ...[
                           const SizedBox(height: 5),
                           _EtiquetaMeiaBorda(cor: cor),
@@ -236,7 +241,7 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
                               width: 48, height: 48),
                           padding: EdgeInsets.zero,
                           onPressed:
-                              ativo ? () => _alterarQuantidade(-1) : null,
+                              ativo && (selecionado.quantidade ?? 1) > item.quantMinima ? () => _alterarQuantidade(-1) : null,
                           icon:
                               const Icon(Icons.remove_circle_outline, size: 24),
                         ),
@@ -254,9 +259,9 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
                           constraints: const BoxConstraints.tightFor(
                               width: 48, height: 48),
                           padding: EdgeInsets.zero,
-                          onPressed: () => _alterarQuantidade(1),
+                          onPressed: item.podeAumentar(selecionado?.quantidade ?? 0) ? () => _alterarQuantidade(1) : null,
                           icon: Icon(Icons.add_circle_outline,
-                              size: 24, color: cor),
+                              size: 24, color: item.podeAumentar(selecionado?.quantidade ?? 0) ? cor : null),
                         ),
                       ]),
                     ),

@@ -479,12 +479,8 @@ class EdicaoProdutoCarrinho extends ChangeNotifier {
     }
     for (final opcao in opcoes) {
       if (validarOpcao != null && !validarOpcao(opcao.id)) continue;
-      if (opcao.ehCategoriaOpcoes) {
-        final selecionada = ModeloOpcoesPacotes.fromMap(opcao.toMap())
-          ..dados = produto.retornarDadosPorID([opcao.id], false, '0');
-        final erro = selecionada.validarOpcoes();
-        if (erro != null) return erro;
-      }
+      final erroSelecao = opcao.validarSelecao(produto.retornarDadosPorID([opcao.id], false, '0'));
+      if (erroSelecao != null) return erroSelecao;
       if ((opcao.obrigatorio || opcao.id == 4 || opcao.id == 11) &&
           (opcao.dados?.isNotEmpty ?? false) &&
           produto.retornarDadosPorID([opcao.id], false, '0').isEmpty) {

@@ -236,7 +236,7 @@ class ProvedorProduto extends ChangeNotifier {
     ModeloDadosOpcoesPacotes item,
   ) {
     return ModeloDadosOpcoesPacotes.fromMap(item.toMap())
-      ..quantidade = 1
+      ..quantidade = item.quantidadeInicial
       ..estaSelecionado = true
       ..excluir = false
       ..somenteMetadeBorda = false;
@@ -290,33 +290,9 @@ class ProvedorProduto extends ChangeNotifier {
       calcularValorVenda(kit, idProduto);
       return;
     }
-    // CORTESIA
-    if (opcoesPacote.tipo == 6) {
-      if (dadosID.where((element) => element.id == item.id).isNotEmpty) {
-        dadosID.removeWhere((element) => element.id == item.id);
-      } else {
-        if (num.parse(item.quantimaximaselecao ?? '1') == 1) {
-          if (dadosID.length == num.parse(item.quantimaximaselecao ?? '1')) {
-            dadosID.clear();
-            dadosID.add(item);
-          } else {
-            dadosID.add(item);
-          }
-        } else {
-          if (dadosID.length < num.parse(item.quantimaximaselecao ?? '1')) {
-            dadosID.add(item);
-          } else {
-            // ScaffoldMessenger.of(context).removeCurrentSnackBar();
-            // ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            //   content: Text('Máximo de produtos cortesia já escolhidos.'),
-            //   backgroundColor: Colors.red,
-            // ));
-          }
-        }
-      }
-
+    if (opcoesPacote.id == 1) {
+      opcoesPacote.alternarCortesia(dadosID, item);
       calcularValorVenda(kit, idProduto);
-
       return;
     }
 
@@ -395,12 +371,8 @@ class ProvedorProduto extends ChangeNotifier {
     for (final grupo in catalogo) {
       final finalizado =
           selecionadas.where((g) => g.id == grupo.id).firstOrNull;
-      if (grupo.ehCategoriaOpcoes) {
-        final regra = ModeloOpcoesPacotes.fromMap(grupo.toMap())
-          ..dados = finalizado?.dados ?? [];
-        final erro = regra.validarOpcoes();
-        if (erro != null) return erro;
-      }
+      final erroSelecao = grupo.validarSelecao(finalizado?.dados ?? []);
+      if (erroSelecao != null) return erroSelecao;
       for (final filho in grupo.produtos ?? []) {
         final salvo =
             finalizado?.produtos?.where((p) => p.chaveComponente == filho.chaveComponente).firstOrNull;

@@ -849,6 +849,11 @@ class _PaginaProdutoState extends State<PaginaProduto>
         return false;
       }
     }
+    final erro = grupo.validarSelecao(_provedorProduto.retornarDadosPorID([grupo.id], false, '0'));
+    if (erro != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(erro)));
+      return false;
+    }
     final obrigatorio = grupo.obrigatorio || grupo.id == 4 || grupo.id == 11;
     if (!obrigatorio ||
         (grupo.produtos?.isNotEmpty ?? false) ||
@@ -1332,7 +1337,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
                               titulo: opcoesPacote.tituloNaVenda,
                               descricao: opcoesPacote.descricaoEtapa,
                               contagem: count,
-                              obrigatorio: opcoesPacote.obrigatorio,
+                              obrigatorio: opcoesPacote.obrigatorio || opcoesPacote.exigeAdicional,
                               child: count == 0 &&
                                       _grupoComplemento(opcoesPacote) &&
                                       _pesquisaOpcoesController.text

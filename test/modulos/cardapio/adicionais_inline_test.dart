@@ -351,6 +351,7 @@ void main() {
       nome: 'Milho',
       valor: '3',
       quantidade: 5,
+      quantMaxima: 2,
       excluir: true,
       somenteMetadeBorda: true,
     );
@@ -391,6 +392,12 @@ void main() {
     await tester.tap(card);
     await tester.pumpAndSettle();
     expect(provedor.retornarDadosPorID([7], false, '0').single.quantidade, 2);
+    expect(provedor.valorVenda, 63);
+    final aumentar = find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Aumentar Milho');
+    expect(tester.widget<IconButton>(aumentar).onPressed, isNull);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(selecionado.quantidade, 2);
     expect(provedor.valorVenda, 63);
     expect(tester.takeException(), isNull);
   });

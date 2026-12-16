@@ -18,6 +18,62 @@ ModeloDadosOpcoesPacotes opcao(int id) => ModeloDadosOpcoesPacotes(
     quantidade: 7,
     estaSelecionado: false);
 void main() {
+  test('adicionais opcionais têm limites independentes e preservam o vínculo', () {
+    final catalogo = ModeloOpcoesPacotes.fromMap({
+      'id': 7, 'tipo': 3, 'titulo': 'Adicionais', 'obrigatorio': false,
+      'dados': [
+        {'id': '8', 'nome': 'Alface', 'quantMinima': 0, 'quantMaxima': 1, 'quantidade': 1},
+        {'id': '4', 'nome': 'Bacon', 'quant_minima': '0', 'quant_maxima': '1', 'quantidade': 1},
+      ]
+    });
+    final g = ModeloOpcoesPacotes.fromJson(catalogo.toJson());
+    final itens = g.dados!;
+    expect(g.validarSelecao([]), isNull);
+    expect(g.validarSelecao(itens), isNull);
+    expect(itens.first.podeAumentar(1), isFalse);
+    expect(g.validarSelecao([itens.first, itens.first]), isNotNull);
+    itens.first.quantidade = 2;
+    expect(g.validarSelecao(itens), contains('Alface'));
+  });
+
+  test('mínimo positivo exige o adicional mesmo omitido, por unidade do produto', () {
+    final item = ModeloDadosOpcoesPacotes(id: '4', nome: 'Bacon', quantMinima: 2, quantMaxima: 3);
+    final g = ModeloOpcoesPacotes(id: 7, tipo: 3, titulo: 'Adicionais', obrigatorio: false, dados: [item]);
+    expect(g.exigeAdicional, isTrue);
+    expect(g.validarSelecao([]), contains('Bacon'));
+    expect(item.quantidadeInicial, 2);
+    for (final n in [1, 2, 3, 4]) {
+      item.quantidade = n;
+      expect(g.validarSelecao([item]) == null, n == 2 || n == 3);
+    }
+  });
+
+  test('cortesias opcionais permitem duas, recusam a terceira e permitem troca', () {
+    final itens = [for (var i = 1; i <= 3; i++) ModeloDadosOpcoesPacotes(id: '$i', nome: 'Cortesia $i', quantimaximaselecao: '2')];
+    final g = ModeloOpcoesPacotes(id: 1, tipo: 6, titulo: 'Selecione uma Cortesia', obrigatorio: false, dados: itens);
+    expect(g.tituloNaVenda, 'Selecione até 2 cortesias');
+    expect(g.validarSelecao([opcao(99)]), isNotNull);
+    final escolhas = <ModeloDadosOpcoesPacotes>[];
+    expect(g.validarSelecao(escolhas), isNull);
+    expect(g.alternarCortesia(escolhas, itens[0]), isNull);
+    expect(g.alternarCortesia(escolhas, itens[1]), isNull);
+    expect(g.alternarCortesia(escolhas, itens[2]), isNotNull);
+    expect(g.validarSelecao(itens), isNotNull);
+    g.alternarCortesia(escolhas, itens[0]);
+    expect(g.alternarCortesia(escolhas, itens[2]), isNull);
+    expect(escolhas.map((e) => e.id), ['2', '3']);
+  });
+
+  test('categoria obrigatória até quatro aceita uma, duas, três ou quatro opções', () {
+    final g = grupo(4, obrigatorio: true);
+    expect(g.validarSelecao([]), isNotNull);
+    for (var i = 1; i <= 4; i++) {
+      expect(g.alternarOpcao(opcao(i)), isNull);
+      expect(g.validarSelecao(g.dados!), isNull);
+    }
+    expect(g.alternarOpcao(opcao(5)), isNotNull);
+    expect(g.dados, hasLength(4));
+  });
   test(
       'escolha única substitui a anterior e obrigatório conserva a escolha atual',
       () {

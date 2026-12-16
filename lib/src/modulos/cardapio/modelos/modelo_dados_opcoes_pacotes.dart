@@ -58,7 +58,17 @@ class ModeloDadosOpcoesPacotes {
   final Map<String, bool> permissoesMontagemCardapio;
   bool? estaSelecionado;
   bool? excluir;
+  final int quantMinima;
+  final int quantMaxima;
   int? quantidade;
+
+  int get limiteCortesia => int.tryParse(quantimaximaselecao ?? '') ?? 1;
+  int get quantidadeInicial => quantMinima > 0 ? quantMinima : 1;
+  bool podeAumentar(int atual) => quantMaxima <= 0 || atual < quantMaxima;
+  String get regraAdicional => [
+        if (quantMinima > 0) 'Mín. $quantMinima',
+        if (quantMaxima > 0) 'Máx. $quantMaxima',
+      ].join(' · ');
   bool somenteMetadeBorda;
 
   ModeloDadosOpcoesPacotes({
@@ -83,6 +93,8 @@ class ModeloDadosOpcoesPacotes {
     this.estaSelecionado,
     this.excluir,
     this.quantidade,
+    this.quantMinima = 0,
+    this.quantMaxima = 0,
     this.somenteMetadeBorda = false,
   });
 
@@ -121,6 +133,8 @@ class ModeloDadosOpcoesPacotes {
       'estaSelecionado': estaSelecionado,
       'excluir': excluir,
       'quantidade': quantidade,
+      if (quantMinima > 0) 'quantMinima': quantMinima,
+      if (quantMaxima > 0) 'quantMaxima': quantMaxima,
       if (somenteMetadeBorda) 'somenteMetadeBorda': somenteMetadeBorda,
     };
   }
@@ -157,6 +171,8 @@ class ModeloDadosOpcoesPacotes {
       estaSelecionado: _boolOpcional(map['estaSelecionado']),
       excluir: _boolOpcional(map['excluir']),
       quantidade: _inteiroOpcional(map['quantidade']),
+      quantMinima: _inteiroOpcional(map['quantMinima'] ?? map['quant_minima']) ?? 0,
+      quantMaxima: _inteiroOpcional(map['quantMaxima'] ?? map['quant_maxima']) ?? 0,
       somenteMetadeBorda: _boolOpcional(map['somenteMetadeBorda']) == true ||
           _boolOpcional(map['bordaSomenteMetade']) == true ||
           _boolOpcional(map['somente_metade_borda']) == true,

@@ -109,12 +109,7 @@ abstract final class ComposicaoVenda {
     if (escolhaObrigatoria(definicao) && dados.isEmpty) {
       return 'Confira a seleção em “${definicao.tituloNaVenda}”.';
     }
-    if (definicao.ehCategoriaOpcoes &&
-        definicao.limiteOpcoes > 0 &&
-        dados.length > definicao.limiteOpcoes) {
-      return 'Selecione até ${definicao.limiteOpcoes} opções.';
-    }
-    return null;
+    return definicao.validarSelecao(dados);
   }
 
   static bool escolhaObrigatoria(ModeloOpcoesPacotes grupo) =>
