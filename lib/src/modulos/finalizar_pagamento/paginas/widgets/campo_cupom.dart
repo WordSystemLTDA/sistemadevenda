@@ -36,7 +36,17 @@ class _CampoCupomState extends State<CampoCupom> {
     super.dispose();
   }
 
-  Future<void> _aplicar() async {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.impedimento == null && widget.baseCentavos > 0 && _texto.text.isEmpty) {
+        _aplicar(automatico: true);
+      }
+    });
+  }
+
+  Future<void> _aplicar({bool automatico = false}) async {
     if (_validando) return;
     if (_valor > 0) {
       _texto.clear();
@@ -44,7 +54,7 @@ class _CampoCupomState extends State<CampoCupom> {
       widget.aoAlterar(null, 0);
       return;
     }
-    final codigo = _texto.text.trim().toUpperCase();
+    final codigo = automatico ? 'OFERTA' : _texto.text.trim().toUpperCase();
     final dados = widget;
     setState(() {
       _erro = null;
@@ -52,8 +62,8 @@ class _CampoCupomState extends State<CampoCupom> {
     });
     try {
       if (dados.impedimento != null) throw StateError(dados.impedimento!);
-      if (!RegExp(r'^[A-Z0-9]{10}$').hasMatch(codigo)) {
-        throw StateError('Informe as 10 letras ou números do cupom.');
+      if (!RegExp(r'^[A-Z0-9]{3,10}$').hasMatch(codigo)) {
+        throw StateError('Use de 3 a 10 letras ou números.');
       }
       final valor = await Modular.get<ServicoFinalizarPagamento>().validarCupom(
           id: dados.id,
@@ -72,9 +82,9 @@ class _CampoCupomState extends State<CampoCupom> {
       _valor = valor;
       widget.aoAlterar(codigo, valor);
     } on StateError catch (e) {
-      _erro = e.message;
+      if (!automatico) _erro = e.message;
     } catch (_) {
-      _erro = 'Não foi possível consultar o cupom. Tente novamente.';
+      if (!automatico) _erro = 'Não foi possível consultar o cupom. Tente novamente.';
     } finally {
       if (mounted) setState(() => _validando = false);
     }
