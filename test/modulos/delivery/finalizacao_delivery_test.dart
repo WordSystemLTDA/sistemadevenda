@@ -260,6 +260,8 @@ class _DeliveryFinalizacao extends ServicoDelivery {
 }
 
 class _ModuloDelivery extends ModuloFinalizacaoTeste {
+  final consultasOferta = <Map<String, dynamic>>[];
+  int descontoCentavos = 0;
   late final delivery = _DeliveryFinalizacao(api, usuario);
 
   @override
@@ -332,7 +334,13 @@ void main() {
     m.api.celularCliente = celularCliente;
     m.api.cliente.interceptors.insert(0,
         InterceptorsWrapper(onRequest: (options, handler) {
-      if (options.path.startsWith('/tela_nfe_saida/listar_bancos.php')) {
+      if (options.path.endsWith('cardapio/validar_cupom.php')) {
+        m.consultasOferta.add(jsonDecode(options.data as String));
+        handler.resolve(Response(requestOptions: options, data: {
+          'sucesso': m.descontoCentavos > 0,
+          'desconto_centavos': m.descontoCentavos,
+        }));
+      } else if (options.path.startsWith('/tela_nfe_saida/listar_bancos.php')) {
         handler
             .resolve(Response(requestOptions: options, data: <String, dynamic>{
           for (final sufixo in [
@@ -384,6 +392,8 @@ void main() {
     expect(m.delivery.confirmacoes, 0);
     expect(m.carrinho.itensCarrinho.listaComandosPedidos, isEmpty);
     expect(m.api.pedidos, isEmpty);
+    expect(m.consultasOferta.single['cupom'], 'OFERTA');
+    expect(m.consultasOferta.single['base_centavos'], 1000);
     await tester.tap(find.text('Avançar'));
     await tester.pumpAndSettle();
     expect(find.byType(PaginaSelecionarPagamento), findsOneWidget);
@@ -395,6 +405,27 @@ void main() {
             .totalReceber,
         14);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('oferta automática de 15% exclui a entrega da base',
+      (tester) async {
+    final m = await abrir(tester);
+    m.descontoCentavos = 150;
+    await tester.tap(find.text('Finalizar'));
+    await tester.pumpAndSettle();
+    expect(m.consultasOferta.single, containsPair('tipo', 'Delivery'));
+    expect(m.consultasOferta.single['cupom'], 'OFERTA');
+    expect(m.consultasOferta.single['base_centavos'], 1000);
+    await tester.tap(find.text('Avançar'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<PaginaSelecionarPagamento>(
+                find.byType(PaginaSelecionarPagamento))
+            .totalReceber,
+        12.50);
+    expect(m.api.pedidos, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
