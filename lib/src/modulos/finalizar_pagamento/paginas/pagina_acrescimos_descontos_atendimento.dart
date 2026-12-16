@@ -59,6 +59,10 @@ class _PaginaAcrescimosDescontosAtendimentoState
       : valorDosCentavos(centavos).toStringAsFixed(2).replaceAll('.', ',');
 
   int get _acrescimoCentavos => centavosMonetarios(_acrescimo.text);
+  int get _baseCupomCentavos =>
+      widget.fluxo.valorBaseCentavos -
+      centavosMonetarios(widget.fluxo.valorTaxaServico) -
+      centavosMonetarios(widget.fluxo.valorEntrega);
   int get _descontoFixoCentavos => centavosMonetarios(_descontoValor.text);
   int get _descontoPercentualCentavos => (widget.fluxo.valorBaseCentavos *
           numeroMonetario(_descontoPercentual.text) /
@@ -99,7 +103,10 @@ class _PaginaAcrescimosDescontosAtendimentoState
       return;
     }
     final somenteCupom = fluxo.cupom != null &&
-        fluxo.valorBaseCentavos + fluxo.valorAcrescimoCentavos - fluxo.valorDescontoCentavos == fluxo.valorPagoCentavos;
+        fluxo.valorBaseCentavos +
+                fluxo.valorAcrescimoCentavos -
+                fluxo.valorDescontoCentavos ==
+            fluxo.valorPagoCentavos;
     if (!somenteCupom && fluxo.valorPagamentoCentavos <= 0) {
       _mensagem(
           'Os descontos não podem deixar a conta abaixo do valor já recebido.');
@@ -171,7 +178,9 @@ class _PaginaAcrescimosDescontosAtendimentoState
             key: const ValueKey('desconto_percentual_atendimento'),
             label: 'Desconto (%)',
             controller: _descontoPercentual,
-            enabled: _valorCupom == 0,
+            valorCupom: _valorCupom > 0
+                ? percentualDescontoCupom(_valorCupom, _baseCupomCentavos)
+                : null,
             icon: Icons.percent_rounded,
             prefix: '',
             onChanged: (_) => setState(() {}),
@@ -181,7 +190,9 @@ class _PaginaAcrescimosDescontosAtendimentoState
             key: const ValueKey('desconto_valor_atendimento'),
             label: 'Desconto (Valor)',
             controller: _descontoValor,
-            enabled: _valorCupom == 0,
+            valorCupom: _valorCupom > 0
+                ? valorDosCentavos(_valorCupom).obterReal()
+                : null,
             icon: Icons.remove_circle_outline,
             onChanged: (_) => setState(() {}),
           ),
@@ -190,9 +201,7 @@ class _PaginaAcrescimosDescontosAtendimentoState
               id: fluxo.idAtendimento,
               cliente: fluxo.idCliente,
               tipo: fluxo.tipo,
-              baseCentavos: fluxo.valorBaseCentavos -
-                  centavosMonetarios(fluxo.valorTaxaServico) -
-                  centavosMonetarios(fluxo.valorEntrega),
+              baseCentavos: _baseCupomCentavos,
               impedimento: fluxo.offline
                   ? 'Conecte-se ao servidor para usar o cupom.'
                   : fluxo.modo != ModoRecebimentoAtendimento.contaInteira
@@ -291,6 +300,7 @@ class _CampoValor extends StatelessWidget {
   final IconData icon;
   final bool enabled;
   final String prefix;
+  final String? valorCupom;
   final ValueChanged<String>? onChanged;
 
   const _CampoValor({
@@ -301,28 +311,40 @@ class _CampoValor extends StatelessWidget {
     this.enabled = true,
     this.prefix = 'R\$ ',
     this.onChanged,
+    this.valorCupom,
   });
 
   @override
-  Widget build(BuildContext context) => TextField(
-        controller: controller,
-        enabled: enabled,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Icon(icon),
-          prefixText: prefix,
-          suffixIcon: enabled && controller.text.isNotEmpty
-              ? IconButton(
-                  onPressed: () {
-                    controller.clear();
-                    onChanged?.call('');
-                  },
-                  icon: const Icon(Icons.close_rounded),
-                )
-              : null,
-          border: const OutlineInputBorder(),
-        ),
+  Widget build(BuildContext context) {
+    if (valorCupom case final valor?) {
+      return CampoDescontoDoCupom(
+        valor: valor,
+        decoracao: InputDecoration(
+            labelText: label,
+            prefixIcon: Icon(icon),
+            border: const OutlineInputBorder()),
       );
+    }
+    return TextField(
+      controller: controller,
+      enabled: enabled,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon),
+        prefixText: prefix,
+        suffixIcon: enabled && controller.text.isNotEmpty
+            ? IconButton(
+                onPressed: () {
+                  controller.clear();
+                  onChanged?.call('');
+                },
+                icon: const Icon(Icons.close_rounded),
+              )
+            : null,
+        border: const OutlineInputBorder(),
+      ),
+    );
+  }
 }

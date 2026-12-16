@@ -104,6 +104,27 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
           _recalcular();
         }
 
+        final pedido = ehDelivery ? provedor.pedidoDelivery : null;
+        final codigoRegistrado = pedido?.texto('codigo_cupom').trim() ?? '';
+        final descontoRegistrado = codigoRegistrado.isEmpty
+            ? 0
+            : (valorDelivery(pedido?.dados['desconto_cupom']) * 100).round();
+        final taxaEntrega = pedido?.taxaEntrega ?? 0;
+        final baseCupom = ((_valorBase - taxaEntrega) * 100).round();
+        final baseRegistrada = pedido == null
+            ? 0
+            : ((pedido.total -
+                            taxaEntrega -
+                            valorDelivery(pedido.dados['valorAcrescimo'])) *
+                        100)
+                    .round() +
+                descontoRegistrado;
+        final descontoExibido =
+            _valorCupom > 0 ? _valorCupom : descontoRegistrado;
+        final baseExibida = _valorCupom > 0 ? baseCupom : baseRegistrada;
+        final descontoSomenteLeitura =
+            _valorCupom > 0 || codigoRegistrado.isNotEmpty;
+
         return Scaffold(
           backgroundColor:
               isDark ? const Color(0xFF0F172A) : const Color(0xFFF6F7FB),
@@ -184,19 +205,23 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                                           desconto: _desconto,
                                           acrescimo: _acrescimoController.text,
                                           cupom: _cupom,
-                                          descontoPercentual: _descontoController.text,
-                                          totalPedido: _totalPedidoController.text,
+                                          descontoPercentual:
+                                              _descontoController.text,
+                                          totalPedido:
+                                              _totalPedidoController.text,
                                           pagamentoselecionado: '0',
-                                          nomePagamentoSelecionado: 'Cupom de desconto')
+                                          nomePagamentoSelecionado:
+                                              'Cupom de desconto')
                                       : PaginaSelecionarPagamento(
-                                    cupom: _cupom,
-                                    totalReceber: _totalReceber,
-                                    desconto: _desconto,
-                                    acrescimo: _acrescimoController.text,
-                                    descontoPercentual:
-                                        _descontoController.text,
-                                    totalPedido: _totalPedidoController.text,
-                                  ),
+                                          cupom: _cupom,
+                                          totalReceber: _totalReceber,
+                                          desconto: _desconto,
+                                          acrescimo: _acrescimoController.text,
+                                          descontoPercentual:
+                                              _descontoController.text,
+                                          totalPedido:
+                                              _totalPedidoController.text,
+                                        ),
                                 ),
                               );
                             }
@@ -465,29 +490,37 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                     Row(
                       children: [
                         Expanded(
-                          child: TextField(
-                            controller: _descontoController,
-                            enabled: _valorCupom == 0,
-                            decoration: _decoracaoCampo(
-                              context,
-                              rotulo: 'Desconto (%)',
-                              icone: Icons.percent_rounded,
-                              prefixo: '%  ',
-                              onLimpar: () {
-                                _descontoController.clear();
-                                calcular();
-                              },
-                            ),
-                            onChanged: (_) => calcular(),
-                            keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true),
-                            inputFormatters: [
-                              FilteringTextInputFormatter.deny(',',
-                                  replacementString: '.'),
-                              FilteringTextInputFormatter.allow(
-                                  RegExp(r'(^\d*\.?\d{0,2})')),
-                            ],
-                          ),
+                          child: descontoSomenteLeitura
+                              ? CampoDescontoDoCupom(
+                                  valor: percentualDescontoCupom(
+                                      descontoExibido, baseExibida),
+                                  decoracao: _decoracaoCampo(context,
+                                      rotulo: 'Desconto (%)',
+                                      icone: Icons.percent_rounded),
+                                )
+                              : TextField(
+                                  controller: _descontoController,
+                                  decoration: _decoracaoCampo(
+                                    context,
+                                    rotulo: 'Desconto (%)',
+                                    icone: Icons.percent_rounded,
+                                    prefixo: '%  ',
+                                    onLimpar: () {
+                                      _descontoController.clear();
+                                      calcular();
+                                    },
+                                  ),
+                                  onChanged: (_) => calcular(),
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.deny(',',
+                                        replacementString: '.'),
+                                    FilteringTextInputFormatter.allow(
+                                        RegExp(r'(^\d*\.?\d{0,2})')),
+                                  ],
+                                ),
                         ),
                       ],
                     ),
@@ -495,66 +528,85 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                     Row(
                       children: [
                         Expanded(
-                          child: TextField(
-                            controller: _descontoValorController,
-                            enabled: _valorCupom == 0,
-                            decoration: _decoracaoCampo(
-                              context,
-                              rotulo: 'Desconto (Valor)',
-                              icone: Icons.remove_circle_outline_rounded,
-                              prefixo: 'R\$  ',
-                              onLimpar: () {
-                                _descontoValorController.clear();
-                                calcular();
-                              },
-                            ),
-                            onChanged: (_) => calcular(),
-                            keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true),
-                            inputFormatters: [
-                              FilteringTextInputFormatter.deny(',',
-                                  replacementString: '.'),
-                              FilteringTextInputFormatter.allow(
-                                  RegExp(r'(^\d*\.?\d{0,2})')),
-                            ],
-                          ),
+                          child: descontoSomenteLeitura
+                              ? CampoDescontoDoCupom(
+                                  valor: descontoExibido > 0
+                                      ? (descontoExibido / 100).obterReal()
+                                      : '—',
+                                  decoracao: _decoracaoCampo(context,
+                                      rotulo: 'Desconto (Valor)',
+                                      icone:
+                                          Icons.remove_circle_outline_rounded),
+                                )
+                              : TextField(
+                                  controller: _descontoValorController,
+                                  decoration: _decoracaoCampo(
+                                    context,
+                                    rotulo: 'Desconto (Valor)',
+                                    icone: Icons.remove_circle_outline_rounded,
+                                    prefixo: 'R\$  ',
+                                    onLimpar: () {
+                                      _descontoValorController.clear();
+                                      calcular();
+                                    },
+                                  ),
+                                  onChanged: (_) => calcular(),
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.deny(',',
+                                        replacementString: '.'),
+                                    FilteringTextInputFormatter.allow(
+                                        RegExp(r'(^\d*\.?\d{0,2})')),
+                                  ],
+                                ),
                         ),
                       ],
                     ),
                     if (ehDelivery) ...[
                       const SizedBox(height: 14),
-                      CampoCupom(
-                        id: provedor.idVenda,
-                        tipo: TipoCardapio.delivery,
-                        cliente: provedor.pedidoDelivery?.cliente ?? '0',
-                        baseCentavos: ((_valorBase -
-                                    (provedor.pedidoDelivery?.taxaEntrega ??
-                                        0)) *
-                                100)
-                            .round(),
-                        impedimento: provedor.idVenda
-                                .startsWith('delivery-local:')
-                            ? 'Sincronize o pedido para usar o cupom.'
-                            : provedor.pedidoDelivery
-                                        ?.possuiPagamentoRegistrado ==
-                                    true
-                                ? 'Use o cupom antes de receber o primeiro pagamento.'
-                                : valorDelivery(_descontoController.text) !=
-                                            0 ||
-                                        valorDelivery(_descontoValorController
-                                                .text) !=
-                                            0 ||
-                                        valorDelivery(provedor.pedidoDelivery
-                                                ?.dados['valorDesconto']) !=
-                                            0
-                                    ? 'Remova o desconto anterior para usar o cupom.'
-                                    : null,
-                        aoAlterar: (codigo, valor) {
-                          _cupom = codigo;
-                          _valorCupom = valor;
-                          calcular();
-                        },
-                      ),
+                      if (codigoRegistrado.isNotEmpty) ...[
+                        CampoDescontoDoCupom(
+                          valor: codigoRegistrado,
+                          decoracao: _decoracaoCampo(context,
+                              rotulo: 'Cupom de desconto',
+                              icone: Icons.local_offer_outlined),
+                        ),
+                        if (descontoRegistrado > 0)
+                          Text(
+                              'Desconto do cupom: ${(descontoRegistrado / 100).obterReal()}',
+                              style: TextStyle(color: cs.primary)),
+                      ] else
+                        CampoCupom(
+                          id: provedor.idVenda,
+                          tipo: TipoCardapio.delivery,
+                          cliente: provedor.pedidoDelivery?.cliente ?? '0',
+                          baseCentavos: baseCupom,
+                          impedimento: provedor.idVenda
+                                  .startsWith('delivery-local:')
+                              ? 'Sincronize o pedido para usar o cupom.'
+                              : provedor.pedidoDelivery
+                                          ?.possuiPagamentoRegistrado ==
+                                      true
+                                  ? 'Use o cupom antes de receber o primeiro pagamento.'
+                                  : valorDelivery(
+                                                  _descontoController.text) !=
+                                              0 ||
+                                          valorDelivery(_descontoValorController
+                                                  .text) !=
+                                              0 ||
+                                          valorDelivery(provedor.pedidoDelivery
+                                                  ?.dados['valorDesconto']) !=
+                                              0
+                                      ? 'Remova o desconto anterior para usar o cupom.'
+                                      : null,
+                          aoAlterar: (codigo, valor) {
+                            _cupom = codigo;
+                            _valorCupom = valor;
+                            calcular();
+                          },
+                        ),
                     ],
                     const SizedBox(height: 100),
                   ],

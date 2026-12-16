@@ -192,8 +192,23 @@ void main() {
     await tester.enterText(entrada, 'teste12345');
     await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
+    final camposDesconto = find.descendant(
+      of: find.byType(CampoDescontoDoCupom),
+      matching: find.byType(TextField),
+    );
+    expect(camposDesconto, findsNWidgets(2));
+    expect(tester.widget<TextField>(camposDesconto.first).controller?.text,
+        '100,00%');
+    expect(tester.widget<TextField>(camposDesconto.last).controller?.text,
+        contains('45,00'));
+    expect(
+        tester
+            .widgetList<TextField>(camposDesconto)
+            .every((campo) => campo.readOnly),
+        isTrue);
     expect(pagamento.chamadas, isEmpty);
-    await tester.tap(find.byKey(const ValueKey('avancar_acrescimos_atendimento')));
+    await tester
+        .tap(find.byKey(const ValueKey('avancar_acrescimos_atendimento')));
     await tester.pumpAndSettle();
     await finalizar(tester);
     expect(find.textContaining('O cupom cobre o saldo'), findsOneWidget);

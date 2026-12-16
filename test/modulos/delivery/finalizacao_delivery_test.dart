@@ -15,6 +15,7 @@ import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_finalizar_acr
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_finalizar_conta_atendimento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_finalizar_forma_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_selecionar_pagamento.dart';
+import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/campo_cupom.dart';
 import 'package:app/src/modulos/finalizar_pagamento/provedores/provedor_finalizar_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_pagamento.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/botao_acao_pedido.dart';
@@ -97,6 +98,7 @@ class _DeliveryFinalizacao extends ServicoDelivery {
   Completer<void>? esperaConfirmacaoWhatsApp;
   Completer<void>? consultaFinalBloqueada;
   Completer<void>? esperaEnderecosAposSelecao;
+  bool cupomRegistrado = false;
 
   @override
   Future<dynamic> consultar(String rota,
@@ -130,7 +132,8 @@ class _DeliveryFinalizacao extends ServicoDelivery {
       throw StateError('Falha na consulta do pedido salvo');
     }
     final taxaAtual = tipoEntrega == '1' ? taxaEntrega : 0.0;
-    final total = (envios > 0 ? 10.0 : 0.0) + taxaAtual;
+    final desconto = envios > 0 && cupomRegistrado ? 1.50 : 0.0;
+    final total = (envios > 0 ? 10.0 : 0.0) + taxaAtual - desconto;
     return {
       'sucesso': true,
       'dados': {
@@ -140,6 +143,11 @@ class _DeliveryFinalizacao extends ServicoDelivery {
         'celularCliente': celularCliente,
         'status': conclusoes > 0 ? 'Finalizado' : 'Pendente',
         'valorVenda': total.toStringAsFixed(2),
+        if (desconto > 0) ...{
+          'codigo_cupom': 'ABCDE12345',
+          'desconto_cupom': desconto.toStringAsFixed(2),
+          'valorDesconto': desconto.toStringAsFixed(2),
+        },
         'somaValorHistorico': pago,
         'recorrenteVinculado': recorrenteVinculado,
         'valordaentrega': taxaAtual.toStringAsFixed(2),
@@ -272,6 +280,19 @@ class _ModuloDelivery extends ModuloFinalizacaoTeste {
     i.addInstance<ServicoFinalizarPagamento>(
         ServicoFinalizarPagamento(api, usuario));
   }
+}
+
+void _conferirCamposDescontoCupom(WidgetTester tester) {
+  final descontos = tester
+      .widgetList<TextFormField>(find.descendant(
+        of: find.byWidgetPredicate((widget) =>
+            widget is CampoDescontoDoCupom &&
+            widget.decoracao.labelText != 'Cupom de desconto'),
+        matching: find.byType(TextFormField),
+      ))
+      .map((campo) => campo.initialValue)
+      .toList();
+  expect(descontos, ['15,00%', contains('1,50')]);
 }
 
 void main() {
@@ -417,6 +438,7 @@ void main() {
     expect(m.consultasOferta.single, containsPair('tipo', 'Delivery'));
     expect(m.consultasOferta.single['cupom'], 'OFERTA');
     expect(m.consultasOferta.single['base_centavos'], 1000);
+    _conferirCamposDescontoCupom(tester);
     await tester.tap(find.text('Avançar'));
     await tester.pumpAndSettle();
     expect(
@@ -426,6 +448,24 @@ void main() {
             .totalReceber,
         12.50);
     expect(m.api.pedidos, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('cupom do pedido salvo aparece sem repetir o desconto',
+      (tester) async {
+    final m = await abrir(tester);
+    m.delivery.cupomRegistrado = true;
+    await tester.tap(find.text('Finalizar'));
+    await tester.pumpAndSettle();
+    _conferirCamposDescontoCupom(tester);
+    expect(find.text('ABCDE12345'), findsOneWidget);
+    expect(m.consultasOferta, isEmpty);
+    await tester.tap(find.text('Avançar'));
+    await tester.pumpAndSettle();
+    final pagamento = tester.widget<PaginaSelecionarPagamento>(
+        find.byType(PaginaSelecionarPagamento));
+    expect(pagamento.totalReceber, 12.50);
+    expect(pagamento.cupom, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

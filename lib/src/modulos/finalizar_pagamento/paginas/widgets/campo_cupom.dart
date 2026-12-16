@@ -4,6 +4,29 @@ import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
+String percentualDescontoCupom(int desconto, int base) =>
+    desconto > 0 && base > 0
+        ? '${(desconto * 100 / base).toStringAsFixed(2).replaceAll('.', ',')}%'
+        : '—';
+
+class CampoDescontoDoCupom extends StatelessWidget {
+  const CampoDescontoDoCupom(
+      {super.key, required this.valor, required this.decoracao});
+
+  final String valor;
+  final InputDecoration decoracao;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        key: ValueKey(valor),
+        initialValue: valor,
+        readOnly: true,
+        canRequestFocus: false,
+        decoration: decoracao,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      );
+}
+
 class CampoCupom extends StatefulWidget {
   final String id, cliente;
   final TipoCardapio tipo;
@@ -40,7 +63,10 @@ class _CampoCupomState extends State<CampoCupom> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.impedimento == null && widget.baseCentavos > 0 && _texto.text.isEmpty) {
+      if (mounted &&
+          widget.impedimento == null &&
+          widget.baseCentavos > 0 &&
+          _texto.text.isEmpty) {
         _aplicar(automatico: true);
       }
     });
@@ -84,7 +110,9 @@ class _CampoCupomState extends State<CampoCupom> {
     } on StateError catch (e) {
       if (!automatico) _erro = e.message;
     } catch (_) {
-      if (!automatico) _erro = 'Não foi possível consultar o cupom. Tente novamente.';
+      if (!automatico) {
+        _erro = 'Não foi possível consultar o cupom. Tente novamente.';
+      }
     } finally {
       if (mounted) setState(() => _validando = false);
     }
