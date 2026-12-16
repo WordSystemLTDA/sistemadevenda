@@ -1335,6 +1335,11 @@ class _PaginaProdutoState extends State<PaginaProduto>
                             child: _SecaoProduto(
                               icon: _iconePorTipo(opcoesPacote.id),
                               titulo: opcoesPacote.tituloNaVenda,
+                              regra: opcoesPacote.ehCategoriaOpcoes
+                                  ? (opcoesPacote.limiteOpcoes == 0 ? 'Seleção livre' : 'Escolha até ${opcoesPacote.limiteOpcoes}')
+                                  : opcoesPacote.id == 1 && opcoesPacote.tituloEtapa != null
+                                      ? 'Escolha até ${opcoesPacote.limiteCortesias}'
+                                      : null,
                               descricao: opcoesPacote.descricaoEtapa,
                               contagem: count,
                               obrigatorio: opcoesPacote.obrigatorio || opcoesPacote.exigeAdicional,
@@ -1734,10 +1739,12 @@ class _SecaoProduto extends StatelessWidget {
   final String titulo;
   final String? descricao;
   final int? contagem;
+  final String? regra;
   final bool obrigatorio;
   final Widget child;
 
   const _SecaoProduto({
+    this.regra,
     required this.icon,
     required this.titulo,
     this.descricao,
@@ -1763,6 +1770,8 @@ class _SecaoProduto extends StatelessWidget {
                 Text(titulo,
                     style: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w700)),
+                if (regra case final texto?)
+                  Text(texto, style: tema.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                 if (obrigatorio)
                   Text('Obrigatório',
                       style: TextStyle(fontSize: 12, color: cs.error)),

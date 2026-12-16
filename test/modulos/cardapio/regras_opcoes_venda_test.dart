@@ -18,6 +18,45 @@ ModeloDadosOpcoesPacotes opcao(int id) => ModeloDadosOpcoesPacotes(
     quantidade: 7,
     estaSelecionado: false);
 void main() {
+  test('o texto e os botões acompanham mudanças no limite do Morango', () {
+    for (final maximo in [1, 3]) {
+      final grupo = ModeloOpcoesPacotes.fromMap({
+        'id': 7, 'tipo': 3, 'titulo': 'Adicionais', 'obrigatorio': false,
+        'dados': [
+          {'id': '4', 'nome': 'Morango', 'quantMinima': 0, 'quantMaxima': maximo, 'quantidade': 1},
+        ],
+      });
+      final item = ModeloOpcoesPacotes.fromJson(grupo.toJson()).dados!.single;
+      expect(item.regraAdicional, 'Opcional · Até $maximo');
+      expect(grupo.validarSelecao([]), isNull);
+      for (var n = 1; n <= 4; n++) {
+        item.quantidade = n;
+        expect(item.podeAumentar(n), n < maximo);
+        expect(grupo.validarSelecao([item]) == null, n <= maximo);
+      }
+    }
+  });
+
+  test('a categoria de cortesia pode passar de duas para cinco escolhas', () {
+    for (final maximo in [2, 5]) {
+      final grupo = ModeloOpcoesPacotes.fromMap({
+        'id': 1, 'tipo': 6, 'titulo': 'Cortesias', 'obrigatorio': false,
+        'dados': [
+          for (var n = 1; n <= 6; n++) {'id': '$n', 'nome': 'Cortesia $n', 'quantimaximaselecao': '$maximo'},
+        ],
+      });
+      final selecionadas = grupo.dados!.take(0).toList();
+      for (final item in grupo.dados!) {
+        grupo.alternarCortesia(selecionadas, item);
+      }
+      expect(selecionadas.length, maximo);
+      expect(grupo.validarSelecao(selecionadas), isNull);
+      expect(grupo.validarSelecao(grupo.dados!), isNotNull);
+      expect(grupo.alternarCortesia(selecionadas, grupo.dados!.first), isNull);
+      expect(grupo.alternarCortesia(selecionadas, grupo.dados!.last), isNull);
+    }
+  });
+
   test('adicionais opcionais têm limites independentes e preservam o vínculo', () {
     final catalogo = ModeloOpcoesPacotes.fromMap({
       'id': 7, 'tipo': 3, 'titulo': 'Adicionais', 'obrigatorio': false,

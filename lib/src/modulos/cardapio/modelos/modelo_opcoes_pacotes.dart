@@ -194,11 +194,14 @@ class ModeloOpcoesPacotes {
     if (porId.length != escolhas.length) return 'Confira as escolhas repetidas.';
     if (id == 1) {
       if (escolhas.length > limiteCortesias) return 'Selecione até $limiteCortesias cortesia(s).';
-      if (escolhas.any((escolha) => (escolha.quantidade ?? 1) != 1 ||
-          !(dados?.any((item) => item.id == escolha.id) ?? false))) {
-        return 'Confira as cortesias disponíveis.';
+      if (escolhas.isEmpty) return null;
+      if (escolhas.any((item) => (item.quantidade ?? 1) != 1)) return 'Confira as cortesias disponíveis.';
+      // Percorre o catálogo uma vez, mesmo com muitas cortesias selecionadas.
+      for (final item in dados ?? const []) {
+        porId.remove(item.id);
+        if (porId.isEmpty) return null;
       }
-      return null;
+      return 'Confira as cortesias disponíveis.';
     }
     for (final item in dados ?? <ModeloDadosOpcoesPacotes>[]) {
       final escolha = porId.remove(item.id);

@@ -65,10 +65,11 @@ class ModeloDadosOpcoesPacotes {
   int get limiteCortesia => int.tryParse(quantimaximaselecao ?? '') ?? 1;
   int get quantidadeInicial => quantMinima > 0 ? quantMinima : 1;
   bool podeAumentar(int atual) => quantMaxima <= 0 || atual < quantMaxima;
-  String get regraAdicional => [
-        if (quantMinima > 0) 'Mín. $quantMinima',
-        if (quantMaxima > 0) 'Máx. $quantMaxima',
-      ].join(' · ');
+  String get regraAdicional {
+    if (quantMinima == 0) return quantMaxima > 0 ? 'Opcional · Até $quantMaxima' : 'Opcional';
+    if (quantMaxima == quantMinima) return 'Escolha $quantMinima';
+    return quantMaxima > 0 ? 'De $quantMinima a $quantMaxima' : 'Mínimo $quantMinima';
+  }
   bool somenteMetadeBorda;
 
   ModeloDadosOpcoesPacotes({
