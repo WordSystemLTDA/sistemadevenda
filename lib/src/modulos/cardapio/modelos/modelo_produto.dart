@@ -85,6 +85,12 @@ class Modelowordprodutos {
   String? hashprodutos;
   String? iditensvenda;
   final bool brindePendentePreparo;
+  // O brinde continua identificado depois do envio ao preparo.
+  static const prefixoBrinde = 'Brinde · ';
+  bool get brindePromocional =>
+      (int.tryParse(iditensvenda ?? '') ?? 0) > 0 &&
+      nome.startsWith(prefixoBrinde) &&
+      double.tryParse(valorVenda.replaceAll(',', '.')) == 0;
   String? versaoEdicao;
   String nome;
   String codigo;

@@ -1093,7 +1093,7 @@ class _ControlesProdutoFinalizacao extends StatelessWidget {
         ];
 
         return Column(children: [
-          if (modoSelecao) ...[
+          if (modoSelecao && !produto.brindePromocional) ...[
             SizedBox(
               width: double.infinity,
               child: FilledButton.tonalIcon(

@@ -30,6 +30,7 @@ class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
   int quantidadeInicial = 2;
   String statusInicial = 'Andamento';
   String? numeroPedido = '44';
+  bool comBrinde = false;
 
   Modeloworddadoscardapio _atendimento({
     required String id,
@@ -66,6 +67,17 @@ class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
           ModeloNomeLancamento(nome: 'Dinheiro', valor: '65.00'),
       ],
       produtos: [
+        if (comBrinde)
+          Modelowordprodutos.fromMap({
+            'id': '17',
+            'iditensvenda': '99',
+            'codigo': '17',
+            'nome': 'Brinde · Batata Frita · 200 g',
+            'observacao': 'Brinde · Batata Frita · 200 g',
+            'valorVenda': '0.00',
+            'quantidade': 1,
+            'brindePendentePreparo': false,
+          }),
         Modelowordprodutos(
           id: '100',
           iditensvenda: '77',
@@ -436,6 +448,29 @@ void main() {
       expect(find.text('Crédito'), findsOneWidget);
       expect(find.text('Pix - Caixa'), findsOneWidget);
       expect(find.text('Pix'), findsOneWidget);
+    });
+  }
+
+  for (final tipo in TipoCardapio.values) {
+    testWidgets('${tipo.nome} exibe o brinde enviado sem incluí-lo na cobrança',
+        (tester) async {
+      cardapio.comBrinde = true;
+      await abrir(tester, tipo: tipo, tamanho: const Size(360, 900));
+      expect(find.textContaining('65,00'), findsWidgets);
+      await tester.tap(find.text('Por produtos'));
+      await tester.pumpAndSettle();
+      final lista = find.descendant(
+          of: find.byType(ListView), matching: find.byType(Scrollable));
+      final brinde = find.byKey(const ValueKey('produto_finalizacao_99'));
+      await tester.scrollUntilVisible(brinde, 150, scrollable: lista.first);
+      Finder noBrinde(Finder texto) => find.descendant(of: brinde, matching: texto);
+      expect(noBrinde(find.text('Brinde')), findsOneWidget);
+      expect(noBrinde(find.text('Batata Frita · 200 g')), findsOneWidget);
+      expect(noBrinde(find.textContaining('Observação: Brinde')), findsNothing);
+      expect(noBrinde(find.textContaining('0,00')), findsWidgets);
+      expect(noBrinde(find.text('Pago')), findsNothing);
+      expect(find.byKey(const ValueKey('selecionar_99')), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   }
 

@@ -775,7 +775,9 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
     final item = widget.item;
     final tema = Theme.of(context);
     final cores = tema.colorScheme;
-    final nomeExibicao = nomeExibicaoProduto(item);
+    final nomeExibicao = item.brindePromocional
+        ? item.nome.substring(Modelowordprodutos.prefixoBrinde.length)
+        : nomeExibicaoProduto(item);
     final quantidade = item.quantidade ?? 1;
     final textoQuantidade = produtoVendidoPorPeso(item)
         ? formatarQuantidadeEmGramas(item)
@@ -808,7 +810,14 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
           }),
           const SizedBox(height: 6),
           Wrap(spacing: 12, runSpacing: 4, children: [
-              if (item.codigo.trim().isNotEmpty && item.codigo != '0')
+            if (item.brindePromocional)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.card_giftcard_outlined, size: 16, color: cores.primary),
+                const SizedBox(width: 4),
+                Text('Brinde', style: tema.textTheme.labelMedium
+                    ?.copyWith(color: cores.primary, fontWeight: FontWeight.w700)),
+              ]),
+            if (item.codigo.trim().isNotEmpty && item.codigo != '0')
               Text('Código: ${item.codigo}',
                   style: tema.textTheme.bodySmall
                       ?.copyWith(color: cores.onSurfaceVariant)),
@@ -834,7 +843,8 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
                   icon: Icon(
                       _isExpanded ? Icons.expand_less : Icons.expand_more)),
           ]),
-          if (item.observacao?.trim().isNotEmpty ?? false)
+          if ((item.observacao?.trim().isNotEmpty ?? false) &&
+              !(item.brindePromocional && item.observacao == item.nome))
             Text('Observação: ${item.observacao}'),
         ]),
       ),
