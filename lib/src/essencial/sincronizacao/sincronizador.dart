@@ -65,6 +65,8 @@ class Sincronizador extends ChangeNotifier {
   Future<void>? _retentativaManual;
   Future<void>? _retomandoEnvios;
   final _recebimentosDelivery = <String, Completer<void>>{};
+  final _aberturasConfirmadas = StreamController<String>.broadcast();
+  Stream<String> get aberturasConfirmadas => _aberturasConfirmadas.stream;
   final _deliveryConfirmados =
       StreamController<({String idLocal, PedidoDelivery pedido})>.broadcast();
   Stream<({String idLocal, PedidoDelivery pedido})> get deliveryConfirmados =>
@@ -1925,6 +1927,9 @@ class Sincronizador extends ChangeNotifier {
             .registrar(mensagens, servidor: op['destino'] as String);
       }
       await banco.atualizarOperacao(id, {'estado': 'concluido', 'erro': null});
+      if (op['acao'] == 'abertura' && !_descartado && alvo == escopo) {
+        _aberturasConfirmadas.add(atendimento);
+      }
       if (op['acao'] == 'delivery') {
         await _publicarDeliveryConfirmado(alvo, atendimento, recibo);
         _deliveryRecebido(alvo, id);
@@ -2238,6 +2243,7 @@ class Sincronizador extends ChangeNotifier {
     _descartado = true;
     socket.atualizarImpressoesAguardandoPedido(const []);
     _liberarRecebimentosDelivery();
+    unawaited(_aberturasConfirmadas.close());
     unawaited(_deliveryConfirmados.close());
     _cancelamentoPreparacao?.cancel('Sincronizador encerrado.');
     _timer?.cancel();

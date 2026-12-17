@@ -439,7 +439,7 @@ class ServicoCardapio {
       String idMesa,
       String idComandaPedido,
       String idComanda,
-      String idcliente) async {
+      String idcliente, {List<String> impressoes = const []}) async {
     var idEmpresa = usuarioProvedor.usuario!.empresa;
     var idUsuario = usuarioProvedor.usuario!.id;
 
@@ -452,6 +452,7 @@ class ServicoCardapio {
       }
       var campos = {
         'produtos': produtos,
+        if (impressoes.isNotEmpty) 'impressoes': impressoes,
         "id_comanda_pedido": idComandaPedido,
         "id_comanda": idComanda,
         "id_mesa": idMesa,
@@ -480,7 +481,8 @@ class ServicoCardapio {
   }
 
   Future<(bool, String)> inserirProdutosMesa(List<Modelowordprodutos> produtos,
-      String idMesa, String idComandaPedido, String idcliente) async {
+      String idMesa, String idComandaPedido, String idcliente,
+      {List<String> impressoes = const []}) async {
     var idEmpresa = usuarioProvedor.usuario!.empresa;
     var idUsuario = usuarioProvedor.usuario!.id;
 
@@ -494,6 +496,7 @@ class ServicoCardapio {
       var campos = {
         // 'produtos': produtos.map((e) => e.toMap()).toList(),
         'produtos': produtos,
+        if (impressoes.isNotEmpty) 'impressoes': impressoes,
         "id_comanda_pedido": idComandaPedido,
         "id_mesa": idMesa,
         'empresa': idEmpresa,

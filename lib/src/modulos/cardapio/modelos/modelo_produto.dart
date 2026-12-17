@@ -84,6 +84,7 @@ class Modelowordprodutos {
   String id;
   String? hashprodutos;
   String? iditensvenda;
+  final bool brindePendentePreparo;
   String? versaoEdicao;
   String nome;
   String codigo;
@@ -147,6 +148,7 @@ class Modelowordprodutos {
   Modelowordprodutos({
     required this.id,
     this.iditensvenda,
+    this.brindePendentePreparo = false,
     this.versaoEdicao,
     this.hashprodutos,
     required this.nome,
@@ -224,6 +226,7 @@ class Modelowordprodutos {
     return <String, dynamic>{
       'id': id,
       'iditensvenda': iditensvenda,
+      if (brindePendentePreparo) 'brindePendentePreparo': true,
       'versaoEdicao': versaoEdicao,
       'hashprodutos': hashprodutos,
       'nome': nome,
@@ -293,6 +296,7 @@ class Modelowordprodutos {
       limiteSaboresBorda: _inteiroOpcional(map['limiteSaboresBorda']),
       hashprodutos: map['hashprodutos']?.toString(),
       iditensvenda: (map['iditensvenda'] ?? map['id_itens_venda'])?.toString(),
+      brindePendentePreparo: map['brindePendentePreparo'] == true,
       versaoEdicao: map['versaoEdicao']?.toString(),
       nome: _texto(map['nome']),
       codigo: _texto(map['codigo']),
@@ -406,6 +410,7 @@ class Modelowordprodutos {
         other.nomeCategoria == nomeCategoria &&
         other.dataLancado == dataLancado &&
         other.novo == novo &&
+        other.brindePendentePreparo == brindePendentePreparo &&
         other.destinoDeImpressao == destinoDeImpressao &&
         other.habilTipo == habilTipo &&
         other.ativoLoja == ativoLoja &&
@@ -441,6 +446,7 @@ class Modelowordprodutos {
         nomeCategoria.hashCode ^
         dataLancado.hashCode ^
         novo.hashCode ^
+        brindePendentePreparo.hashCode ^
         destinoDeImpressao.hashCode ^
         habilTipo.hashCode ^
         ativoLoja.hashCode ^

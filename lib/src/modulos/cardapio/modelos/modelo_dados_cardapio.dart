@@ -47,6 +47,16 @@ class Modeloworddadoscardapio {
   String? nomeCliente;
   List<Modelowordprodutos>? produtos;
 
+  // O brinde já está na conta. Só o preparo fica pendente para o garçom.
+  List<Modelowordprodutos> get brindesPendentes => [
+        if (status == 'Andamento')
+          for (final item in produtos ?? const <Modelowordprodutos>[])
+            if (item.brindePendentePreparo &&
+                (int.tryParse(item.iditensvenda ?? '') ?? 0) > 0 &&
+                double.tryParse(item.valorVenda) == 0)
+              item,
+      ];
+
   String? valorTotal;
   String? numeroPedido;
   String? celularCliente;

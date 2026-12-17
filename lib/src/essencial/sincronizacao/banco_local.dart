@@ -112,6 +112,41 @@ class BancoLocal {
     await db.update('operacoes', campos, where: 'id = ?', whereArgs: [id]);
   }
 
+  // O mesmo item pode aparecer pelo id local da abertura e pelo id definitivo.
+  // A identificação de itens_venda continua a mesma nos dois casos.
+  static String _chaveBrinde(String escopo, String item) =>
+      'preparo-brinde:$escopo:$item';
+
+  static Future<bool> brindeEnfileirado(
+      DatabaseExecutor executor, String escopo, String item) async {
+    final operacao = await lerDocumento(executor, _chaveBrinde(escopo, item));
+    if (operacao == null) return false;
+    final registros = await executor.query('operacoes',
+        columns: ['estado'],
+        where: 'id = ? AND escopo = ?',
+        whereArgs: [operacao, escopo]);
+    return registros.isNotEmpty && registros.single['estado'] != 'arquivado';
+  }
+
+  static Set<String> _brindesDoPreparo(List<String> impressoes) {
+    final ids = <String>{};
+    for (final mensagem in impressoes) {
+      if (!mensagem.contains('"brindePendentePreparo"')) continue;
+      final preparo = jsonDecode(mensagem) as Map;
+      if (preparo['tipoImpressao'].toString() != '1' ||
+          preparo['protocoloImpressao'] != 2) {
+        continue;
+      }
+      for (final item in (preparo['produtos'] as List).whereType<Map>()) {
+        final id = item['iditensvenda'].toString();
+        if (item['brindePendentePreparo'] == true && (int.tryParse(id) ?? 0) > 0) {
+          ids.add(id);
+        }
+      }
+    }
+    return ids;
+  }
+
   Future<String> guardarPedido({
     required String escopo,
     required String chaveCarrinho,
@@ -127,17 +162,27 @@ class BancoLocal {
   }) async {
     final id = idOperacao ?? novoId();
     final campo = recorrentes ? 'recorrentes' : 'itens';
+    final brindes = acao == 'produtos' && !recorrentes
+        ? _brindesDoPreparo(impressoes)
+        : const <String>{};
     await db.transaction((tx) async {
       final carrinhos =
           jsonDecode(await lerDocumento(tx, chaveCarrinhos) ?? '{}')
               as Map<String, dynamic>;
       final carrinho = carrinhos[chaveCarrinho] as Map<String, dynamic>?;
-      if (itens.isEmpty ||
+      if ((itens.isEmpty && brindes.isEmpty) ||
           carrinho == null ||
           ((carrinho['encerrado'] == true || carrinho['bloqueado'] == true) &&
               !permitirBloqueado) ||
           jsonEncode(carrinho[campo]) != jsonEncode(itens)) {
         throw StateError('O carrinho mudou. Confira os produtos novamente.');
+      }
+      for (final item in brindes) {
+        if (await brindeEnfileirado(tx, escopo, item)) {
+          throw StateError(
+              'Este brinde já foi enviado. Reabra o carrinho para conferir.');
+        }
+        await gravarDocumento(tx, _chaveBrinde(escopo, item), id);
       }
       await tx.insert('operacoes', {
         'id': id,
@@ -145,7 +190,10 @@ class BancoLocal {
         'atendimento': atendimento,
         'acao': acao,
         'estado': 'pendente',
-        'dados': jsonEncode(dados),
+        'dados': jsonEncode({
+          ...dados,
+          if (brindes.isNotEmpty) 'brindes_preparo': brindes.toList(),
+        }),
         'impressoes': jsonEncode(impressoes),
         'destino': destino,
         'criado': DateTime.now().millisecondsSinceEpoch,

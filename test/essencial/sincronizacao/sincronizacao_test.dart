@@ -375,6 +375,43 @@ void main() {
     await sync.enviarPendentes();
   }
 
+  test('brinde único passa pela fila local uma vez e não volta com o cache antigo', () async {
+    final brinde = {
+      ...produto(id: '17', nome: 'Brinde · Batata Frita · 200 g',
+          codigo: '17', computador: 'Cozinha').toMap(),
+      'valorVenda': '0.00',
+      'brindePendentePreparo': true,
+      'iditensvenda': '501',
+      'novo': false,
+    };
+    final preparo = jsonEncode({
+      'tipoImpressao': '1', 'protocoloImpressao': 2, 'idEmpresa': '32',
+      'idRequisicao': 'batata-104', 'produtos': [brinde],
+    });
+    final locais = AtendimentosLocais(banco, sync.escopo);
+    final conta = {'id': '104', 'produtos': [brinde], 'valorTotal': '0.00'};
+    await ArmazenamentoCarrinhos.instancia.alterar(contexto, (_) {});
+    Future<void> enviar(List<String> vias) => sync.guardarPedido(
+        contexto: contexto, itens: [], idMesa: '0', idComanda: '4',
+        idCliente: '0', impressoes: vias);
+    await expectLater(enviar([]), throwsStateError);
+    await enviar([preparo]);
+    await sync.enviarPendentes();
+    final pendente = (await banco.operacoes(sync.escopo)).single;
+    expect(AtendimentosLocais.dados(pendente)['produtos'], isEmpty);
+    expect(jsonDecode(pendente['impressoes'] as String), [preparo]);
+    final salvo = await locais.projetarDetalhe(conta, 'comanda');
+    expect(salvo['produtos'].single['brindePendentePreparo'], isFalse);
+    await expectLater(enviar([preparo]), throwsStateError);
+    conectado = impressaoPersistidaApi = true;
+    await sync.tentarNovamente();
+    await sync.enviarPendentes();
+    expect(aplicados, hasLength(1));
+    final confirmado = await locais.projetarDetalhe(conta, 'comanda');
+    expect(confirmado['produtos'].single['brindePendentePreparo'], isFalse);
+    expect(socket.filaImpressao.itens, isEmpty);
+  });
+
   Future<FilaDeliveryOffline> guardarDelivery() async {
     final estado = jsonDecode(await banco.ler('estado:${sync.escopo}') ?? '{}')
         as Map<String, dynamic>;
@@ -1778,7 +1815,9 @@ void main() {
   test('abertura e pedido nao aguardam recuperacao da impressora', () async {
     conectado = true;
     socket.processamento = Completer<void>();
+    final confirmacao = sync.aberturasConfirmadas.first;
     final id = await sync.abrirAtendimento(tipo: 'comanda', idComanda: '5');
+    expect(await confirmacao.timeout(const Duration(seconds: 2)), id);
     final item =
         produto(id: '5', codigo: '5', nome: 'Pizza', computador: 'Cozinha');
     final contextoLocal = ContextoCarrinho(

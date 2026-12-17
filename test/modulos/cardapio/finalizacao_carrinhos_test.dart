@@ -11,10 +11,12 @@ import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_carrinho.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/botao_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_carrinho.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/modal_editar_observacao.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
+import 'package:app/src/modulos/cardapio/provedores/provedor_produtos.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
 import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
@@ -34,7 +36,7 @@ import '../../essencial/utils/envio_impressao_test.dart'
     show CanalTeste, SaidaTeste;
 import '../../essencial/utils/impressao_preparo_test.dart'
     show produto, saboresPizza;
-import 'montagem_pizza_test.dart' show CategoriasTeste;
+import 'montagem_pizza_test.dart' show CategoriasTeste, ConfiguracoesTeste, ProdutosTeste;
 
 class ApiFinalizacaoTeste extends Fake implements DioCliente {
   @override
@@ -43,6 +45,7 @@ class ApiFinalizacaoTeste extends Fake implements DioCliente {
   Future<String> obterServidor() async =>
       'http://cozinha/sistema/apis_restaurantes/api_restaurantes_venda/api42/';
   final pedidos = <Map<String, dynamic>>[];
+  final produtosDaConta = <Map<String, dynamic>>[];
   String? idResposta;
   String celularCliente = '';
   int falhasDetalhe = 0;
@@ -77,6 +80,7 @@ class ApiFinalizacaoTeste extends Fake implements DioCliente {
           'celularCliente': celularCliente,
           'observacaoDoPedido': 'Cliente $numero',
           'nomeEmpresa': 'Pizzaria',
+          'produtos': produtosDaConta,
         };
       } else if (opcoes.path.contains('config_bigchef/listar.php')) {
         dados = <String, dynamic>{};
@@ -142,6 +146,7 @@ class ModuloFinalizacaoTeste extends Module {
   void binds(Injector i) {
     i.addInstance<UsuarioProvedor>(usuario);
     i.addInstance<ProvedorCardapio>(cardapio);
+    i.add<ProvedorProdutos>(() => ProvedorProdutos(ProdutosTeste()));
     i.addInstance<ProvedorCarrinho>(carrinho);
     i.addInstance<ProvedorItensRecorrentes>(recorrentes);
     i.addInstance<ServicoCardapio>(ServicoCardapio(api, usuario));
@@ -267,6 +272,83 @@ void main() {
       Modular.destroy();
     });
     return modulo;
+  }
+
+  testWidgets('abrir o cardápio mostra o brinde sem enviar nem criar um rascunho', (tester) async {
+    final m = iniciar();
+    m.usuario.setUsuario(UsuarioModelo(empresa: '32', id: '1', nome: 'Garcom',
+        configuracoes: ConfiguracoesTeste('media')));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const nome = 'Brinde · Batata Frita · 200 g';
+    m.api.produtosDaConta.add({
+      ...produto(id: '17', nome: nome, codigo: '17',
+          imprimirCodigo: 'Não', computador: 'Bar').toMap(),
+      'valorVenda': '0.00',
+      'novo': false,
+      'iditensvenda': '501',
+      'brindePendentePreparo': true,
+    });
+    await tester.pumpWidget(const MaterialApp(
+        home: PaginaCardapio(tipo: TipoCardapio.comanda, id: '104', idComanda: '4')));
+    await tester.pumpAndSettle();
+    expect(find.text(nome), findsOneWidget);
+    expect(tester.widget<BotaoCarrinho>(find.byType(BotaoCarrinho)).quantidade, 1);
+    expect(m.carrinho.itensCarrinho.listaComandosPedidos, isEmpty);
+    await tester.tap(find.byTooltip('Abrir carrinho'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enviar'), findsOneWidget);
+    expect(m.api.pedidos, isEmpty);
+    expect(m.servidor.impressos, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final tipo in [TipoCardapio.comanda, TipoCardapio.mesa]) {
+    for (final misto in [false, true]) {
+      testWidgets('$tipo envia batata automática sem relançar, misto=$misto',
+          (tester) async {
+        final m = iniciar();
+        await m.selecionar('4', tipo: tipo);
+        const nome = 'Brinde · Batata Frita · 200 g';
+        m.api.produtosDaConta.add({
+          ...produto(id: '17', nome: nome, codigo: '17',
+              imprimirCodigo: 'Não', computador: 'Bar').toMap(),
+          'valorVenda': '0.00',
+          'novo': false,
+          'iditensvenda': '501',
+          'brindePendentePreparo': true,
+        });
+        if (misto) await m.adicionar('Lanche', '1010');
+        await m.montar(tester, tipo: tipo);
+        await m.abrir(tester);
+        expect(find.textContaining('Batata Frita'), findsOneWidget);
+        expect(tester.widgetList<CardCarrinho>(find.byType(CardCarrinho)).last.somenteLeitura, isTrue);
+        expect(m.api.pedidos, isEmpty);
+        expect(m.servidor.impressos, isEmpty);
+        await tester.tap(find.text('Enviar'));
+        await tester.pumpAndSettle();
+        final pedido = m.api.pedidos.single;
+        expect(pedido['produtos'], hasLength(misto ? 1 : 0));
+        final via = jsonDecode(pedido['impressoes'].single);
+        expect(via['produtos'], hasLength(misto ? 2 : 1));
+        expect(via['produtos'].last['nome'], nome);
+        expect(via['produtos'].last['brindePendentePreparo'], isTrue);
+        expect(via['produtos'].last['iditensvenda'], '501');
+        expect(m.servidor.impressos, isEmpty, reason: 'A fila da API já recebeu a via');
+        m.api.produtosDaConta.single['brindePendentePreparo'] = false;
+        await m.adicionar('Suco', '1012');
+        await m.abrir(tester);
+        expect(find.textContaining('Batata Frita'), findsNothing);
+        await tester.tap(find.text('Finalizar'));
+        await tester.pumpAndSettle();
+        expect(m.servidor.impressos.single['produtos'].single['id'], '1012');
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
   }
 
   for (final recorrente in [false, true]) {

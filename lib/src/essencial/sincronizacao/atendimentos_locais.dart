@@ -397,6 +397,15 @@ class AtendimentosLocais {
         whereArgs: [escopo]);
     final copia =
         Map<String, dynamic>.from(jsonDecode(jsonEncode(base)) as Map);
+    final brindes = (copia['produtos'] as List? ?? const [])
+        .whereType<Map>()
+        .where((item) => item['brindePendentePreparo'] == true);
+    for (final item in brindes) {
+      if (await BancoLocal.brindeEnfileirado(
+          banco.db, escopo, item['iditensvenda'].toString())) {
+        item['brindePendentePreparo'] = false;
+      }
+    }
     for (final op in opcoes) {
       final d = dados(op);
       if (d['tipo'] != tipo) continue;

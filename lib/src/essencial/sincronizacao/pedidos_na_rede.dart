@@ -125,6 +125,8 @@ class PedidosNaRede {
     final conta = usuario.usuario;
     if (conta == null || conta.empresa != escopo.split('|').last) return null;
     final dados = jsonDecode(op['dados'] as String) as Map;
+    // Somente a API pode reservar o brinde já lançado entre vários terminais.
+    if (dados['brindes_preparo'] != null) return null;
     if (dados['produtos'] is! List || (dados['produtos'] as List).isEmpty) {
       return null;
     }

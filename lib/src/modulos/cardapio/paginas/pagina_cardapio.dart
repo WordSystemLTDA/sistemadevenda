@@ -9,6 +9,7 @@ import 'package:app/src/modulos/voz/configuracao_voz.dart';
 
 import 'package:app/src/modulos/cardapio/provedores/favoritos_produtos.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
+import 'package:app/src/essencial/sincronizacao/atendimentos_locais.dart';
 
 import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
@@ -18,6 +19,7 @@ import 'package:app/src/modulos/cardapio/paginas/widgets/tab_custom.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_produtos.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
+import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
 import 'package:app/src/modulos/produto/paginas/pagina_produto.dart';
 import 'package:app/src/modulos/produto/paginas/pagina_sabor_bordas.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/botao_acao_pedido.dart';
@@ -119,6 +121,9 @@ class _PaginaCardapioState extends State<PaginaCardapio>
   int _versaoPesquisaVoz = 0;
   String? _erroCarregamento;
   final _sincronizador = Sincronizador.instancia;
+  StreamSubscription<String>? _aberturas;
+  List<Modelowordprodutos> _brindes = const [];
+  int _leituraBrindes = 0;
   late final _favoritos = FavoritosProdutos(provedor.usuarioProvedor);
 
   String? get _subtituloCabecalho {
@@ -140,6 +145,11 @@ class _PaginaCardapioState extends State<PaginaCardapio>
     unawaited(_carregarDisponibilidadeVoz());
     _produtosIniciais.addListener(_produtosTodosAtualizados);
     _sincronizador?.revisaoCatalogo.addListener(_catalogoSincronizado);
+    if (AtendimentosLocais.local(widget.id ?? '')) {
+      _aberturas = _sincronizador?.aberturasConfirmadas.listen((id) {
+        if (id == widget.id) unawaited(_atualizarBrindes());
+      });
+    }
     EventosCatalogo.produtos.addListener(_aoAlterarCatalogo);
     _monitorCatalogo = MonitorAtualizacaoTela(
       intervalo: const Duration(seconds: 5),
@@ -159,6 +169,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
 
   @override
   void dispose() {
+    _aberturas?.cancel();
     EventosCatalogo.produtos.removeListener(_aoAlterarCatalogo);
     _monitorCatalogo?.dispose();
     final paradaVoz = _paradaManualVoz;
@@ -288,6 +299,32 @@ class _PaginaCardapioState extends State<PaginaCardapio>
     }
   }
 
+  Future<void> _atualizarBrindes() async {
+    final id = widget.id;
+    if (id == null || id.isEmpty || id == '0' ||
+        (widget.tipo != TipoCardapio.comanda && widget.tipo != TipoCardapio.mesa)) {
+      return;
+    }
+    final servico = Modular.tryGet<ServicoCardapio>();
+    if (servico == null) return;
+    final leitura = ++_leituraBrindes;
+    try {
+      final dados = await servico.listarPorId(id, widget.tipo, 'Não',
+          sincronizarCarrinho: false);
+      if (!mounted || leitura != _leituraBrindes || dados.id != widget.id) {
+        return;
+      }
+      final recurso =
+          widget.tipo == TipoCardapio.mesa ? dados.idMesa : dados.idComanda;
+      final esperado =
+          widget.tipo == TipoCardapio.mesa ? widget.idMesa : widget.idComanda;
+      if (esperado != null && esperado.isNotEmpty && recurso != esperado) return;
+      setState(() => _brindes = dados.brindesPendentes);
+    } catch (erro, stack) {
+      log('Falha ao consultar brindes na abertura', error: erro, stackTrace: stack);
+    }
+  }
+
   Future<void> listarDados() async {
     if (!mounted || _carregandoDados) return;
     setState(() {
@@ -295,6 +332,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
       _erroCarregamento = null;
     });
     setarCampos();
+    unawaited(_atualizarBrindes());
 
     final selecionarCarrinho = carrinhoProvedor.selecionarAtendimento(
       tipo: widget.tipo.name,
@@ -607,15 +645,18 @@ class _PaginaCardapioState extends State<PaginaCardapio>
                           ),
                         ),
                         const SizedBox(width: 12),
-                      ] else if (carrinhoProvedor
-                              .itensCarrinho.quantidadeTotal >
-                          0) ...[
+                      ] else if (_brindes.isNotEmpty ||
+                          carrinhoProvedor.itensCarrinho.quantidadeTotal > 0) ...[
                         Expanded(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Novos itens',
+                              Text(_brindes.isEmpty
+                                      ? 'Novos itens'
+                                      : _brindes.map((b) => b.nome).join(', '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: cs.onSurfaceVariant)),
@@ -633,7 +674,8 @@ class _PaginaCardapioState extends State<PaginaCardapio>
                         const Spacer(),
                       BotaoCarrinho(
                         key: const ValueKey('carrinho_cardapio'),
-                        quantidade: carrinhoProvedor.quantidadeExibidaCarrinho,
+                        quantidade: carrinhoProvedor.quantidadeExibidaCarrinho +
+                            _brindes.length,
                         numeroAdicoes: carrinhoProvedor.numeroAdicoes,
                         expandido: !temPizza,
                         onPressed: () async {

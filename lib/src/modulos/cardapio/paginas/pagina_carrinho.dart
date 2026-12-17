@@ -7,6 +7,7 @@ import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:app/src/essencial/api/conexao.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
+import 'package:app/src/essencial/sincronizacao/atendimentos_locais.dart';
 
 import 'package:app/src/essencial/utils/finalizacao_com_preparo.dart';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
@@ -112,6 +113,12 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
   Modeloworddadoscardapio? dados;
   bool carregando = true;
   bool _tentouEnvioVoz = false;
+  StreamSubscription<String>? _aberturas;
+  int _consulta = 0;
+  List<Modelowordprodutos> get _brindes =>
+      _tipo == TipoCardapio.mesa || _tipo == TipoCardapio.comanda
+          ? dados?.brindesPendentes ?? const []
+          : const [];
   bool _vozDisponivel = false;
   String? _idBalcaoPreparado;
   String? _numeroPedidoBalcaoPreparado;
@@ -167,9 +174,22 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
         ? provedorCardapio.tipo
         : TipoCardapio.values.byName(_contextoCarrinho!.tipo);
     _tipoDeEntrega = provedorCardapio.tipodeentrega;
+    if (AtendimentosLocais.local(_contextoCarrinho?.idAtendimento ?? '')) {
+      _aberturas = Sincronizador.instancia?.aberturasConfirmadas.listen((id) {
+        if (mounted && !_ocupado && id == _contextoCarrinho?.idAtendimento) {
+          unawaited(listar());
+        }
+      });
+    }
     unawaited(_carregarConfiguracao());
     unawaited(_carregarDisponibilidadeVoz());
     listar();
+  }
+
+  @override
+  void dispose() {
+    _aberturas?.cancel();
+    super.dispose();
   }
 
   Future<void> _carregarConfiguracao() async {
@@ -188,6 +208,7 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
   }
 
   Future<void> listar() async {
+    final consulta = ++_consulta;
     final contextoCarrinho = _contextoCarrinho;
     try {
       if (contextoCarrinho == null || !contextoCarrinho.valido) {
@@ -207,7 +228,7 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
               'Os dados nao pertencem ao atendimento do carrinho.');
         }
       }
-      if (mounted) dados = resposta;
+      if (mounted && consulta == _consulta) dados = resposta;
     } catch (erro, stack) {
       // O carrinho e o envio duravel continuam disponiveis com o ultimo
       // retrato valido. A sincronizacao tenta novamente em segundo plano sem
@@ -215,9 +236,10 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
       developer.log('Falha ao atualizar dados do atendimento no carrinho',
           name: 'PaginaCarrinho', error: erro, stackTrace: stack);
     } finally {
-      if (mounted) setState(() => carregando = false);
+      if (mounted && consulta == _consulta) setState(() => carregando = false);
     }
     if (mounted &&
+        consulta == _consulta &&
         dados != null &&
         widget.contextoVoz != null &&
         !_tentouEnvioVoz) {
@@ -338,6 +360,7 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
         _contextoCarrinho == null ||
         carrinhoProvedor.contexto?.chave != _contextoCarrinho?.chave ||
         (carrinhoProvedor.itensCarrinho.listaComandosPedidos.isEmpty &&
+            _brindes.isEmpty &&
             !_finalizacao.pedidoRegistrado)) {
       return;
     }
@@ -400,9 +423,28 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
         throw StateError(
             'O pedido mudou depois da gravação. Confira o carrinho antes de finalizar.');
       }
-      if (itens.isEmpty && !_finalizacao.pedidoRegistrado) {
+      final brindes = _brindes;
+      if (itens.isEmpty && brindes.isEmpty && !_finalizacao.pedidoRegistrado) {
         throw StateError('O carrinho nao tem produtos pendentes.');
       }
+      // O carrinho local contém somente novas inclusões. O brinde já lançado
+      // pela promoção vai na mesma via, sem passar pela inclusão de produtos.
+      final preparos = Impressao.prepararComprovanteDePedido(
+        produtos: [...itens, ...brindes],
+        tipoTela: tipo,
+        tipodeentrega: _tipoDeEntrega,
+        comanda: dadosPedido.nome ?? '',
+        numeroPedido: dadosPedido.numeroPedido ?? '',
+        nomeCliente: nomeClienteAtendimento(
+            dadosPedido.nomeCliente, dadosPedido.observacaoDoPedido,
+            vazio: ''),
+        nomeEmpresa: dadosPedido.nomeEmpresa ?? '',
+        local: dadosPedido.nomeMesa ?? '',
+      );
+      if (itens.isEmpty && preparos.isEmpty && !_finalizacao.pedidoRegistrado) {
+        throw StateError('Confira a impressora de preparo do brinde.');
+      }
+      final filaNaApi = brindes.isNotEmpty && preparos.isNotEmpty;
       final sucesso = await _finalizacao.executar(
         registrarPedidoDuravel: Sincronizador.instancia == null
             ? null
@@ -413,30 +455,27 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
                 idComanda: idComanda,
                 idCliente: idCliente,
                 impressoes: mensagens),
-        prepararImpressao: () => Impressao.prepararComprovanteDePedido(
-          produtos: itens,
-          tipoTela: tipo,
-          tipodeentrega: _tipoDeEntrega,
-          comanda: dadosPedido.nome ?? '',
-          numeroPedido: dadosPedido.numeroPedido ?? '',
-          nomeCliente: nomeClienteAtendimento(
-              dadosPedido.nomeCliente, dadosPedido.observacaoDoPedido,
-              vazio: ''),
-          nomeEmpresa: dadosPedido.nomeEmpresa ?? '',
-          local: dadosPedido.nomeMesa ?? '',
-        ),
+        prepararImpressao: () => preparos,
         registrarPedido: () async {
           final resposta = tipo == TipoCardapio.mesa
               ? await servicoCardapio.inserirProdutosMesa(
-                  itens, idMesa, contextoCarrinho.idAtendimento, idCliente)
+                  itens, idMesa, contextoCarrinho.idAtendimento, idCliente,
+                  impressoes: filaNaApi ? preparos : const [])
               : await servicoCardapio.inserirProdutosComanda(itens, idMesa,
-                  contextoCarrinho.idAtendimento, idComanda, idCliente);
+                  contextoCarrinho.idAtendimento, idComanda, idCliente,
+                  impressoes: filaNaApi ? preparos : const []);
           return resposta.$1;
         },
-        enviarImpressao: server.enviarImpressoes,
+        enviarImpressao: filaNaApi
+            ? (_) async {
+                server.write(jsonEncode({'tipo': 'PreparoPendente'}));
+              }
+            : server.enviarImpressoes,
         aoFalharImpressao: server.avisarFalhaImpressao,
-        salvarImpressaoAntesDoPedido: server.prepararImpressoes,
-        cancelarImpressaoPreparada: server.filaImpressao.cancelarPreparacao,
+        salvarImpressaoAntesDoPedido:
+            filaNaApi ? null : server.prepararImpressoes,
+        cancelarImpressaoPreparada:
+            filaNaApi ? null : server.filaImpressao.cancelarPreparacao,
         limparCarrinho: () async {
           if (!await carrinhoProvedor.removerComandasPedidos(
               contexto: contextoCarrinho)) {
@@ -794,7 +833,8 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
             _tipo == TipoCardapio.delivery && _finalizacao.pedidoRegistrado
                 ? _resumoDelivery ?? carrinhoProvedor.itensCarrinho
                 : carrinhoProvedor.itensCarrinho;
-        final itens = resumo.listaComandosPedidos;
+        final brindes = _brindes;
+        final itens = [...resumo.listaComandosPedidos, ...brindes];
         final possuiCelularCliente =
             celularDeliveryValido(dados?.celularCliente);
         return PopScope(
@@ -921,7 +961,9 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
                             habilitado: !_enviandoPedidoWhats,
                             rotulo: widget.modeloRecorrente
                                 ? 'Salvar modelo'
-                                : 'Finalizar',
+                                : brindes.isNotEmpty
+                                    ? 'Enviar'
+                                    : 'Finalizar',
                             iconeRotulo: Icons.check_circle_outline_rounded,
                             total: (_tipo == TipoCardapio.delivery
                                     ? _saldoDelivery ?? resumo.precoTotal
@@ -971,7 +1013,9 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
                                             fontWeight: FontWeight.w700)),
                                     const SizedBox(height: 4),
                                     Text(
-                                        'Novos itens - ${itens.where((item) => item.conferidoNoCarrinho).length}/${itens.length} conferidos',
+                                        brindes.isNotEmpty
+                                            ? 'O brinde já está na conta. Toque em Enviar para pedir o preparo.'
+                                            : 'Novos itens - ${itens.where((item) => item.conferidoNoCarrinho).length}/${itens.length} conferidos',
                                         style: TextStyle(
                                             color: cs.onSurfaceVariant,
                                             fontSize: 13)),
@@ -987,7 +1031,8 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
                               idMesa: _idMesa,
                               index: index,
                               value: resumo,
-                              somenteLeitura: _finalizacao.pedidoRegistrado,
+                              somenteLeitura: _finalizacao.pedidoRegistrado ||
+                                  item.brindePendentePreparo,
                               aoPersonalizarNovoCombo: () =>
                                   _abrirNovoCombo(item),
                               aoExcluirItem: () => setState(() {}),
