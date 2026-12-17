@@ -16,6 +16,7 @@ import 'package:app/src/modulos/itens_recorrentes/paginas/widgets/card_carrinho_
 import 'package:app/src/modulos/itens_recorrentes/paginas/widgets/card_itens_recorrentes.dart';
 import 'package:app/src/modulos/itens_recorrentes/provedores/provedor_itens_recorrentes.dart';
 import 'package:app/src/modulos/itens_recorrentes/servicos/servicos_itens_recorrentes.dart';
+import 'package:brasil_fields/brasil_fields.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
@@ -164,6 +165,77 @@ void main() {
     expect(find.text('Nenhum item recorrente'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (largura, escala) in [(368.0, 1.0), (320.0, 1.5)]) {
+    testWidgets('carrinho na mesma linha atualiza a cada toque em $largura',
+        (tester) async {
+      tester.view.physicalSize = Size(largura, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final bebida = produto(id: '16', codigo: '16', nome: 'Coca Cola 1L')
+        ..valorVenda = '8.00'
+        ..quantidade = 3;
+      final pizza = produto(id: '6', codigo: '6', nome: 'Pizzas')
+        ..valorVenda = '38.00';
+      modulo.apiPagina.resposta = {
+        'id': '104',
+        'idComanda': '4',
+        'status': 'Andamento',
+        'nome': 'Comanda: 3',
+        'observacaoDoPedido': 'pizza',
+        'produtos': [bebida.toMap(), pizza.toMap()],
+      };
+      await tester.pumpWidget(RepaintBoundary(
+        key: const ValueKey('captura'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(escala)),
+            child: child!,
+          ),
+          home: const PaginaItensRecorrentes(
+            tipo: TipoCardapio.comanda,
+            idComanda: '4',
+            idComandaPedido: '104',
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final botao = find.byTooltip('Abrir carrinho');
+      void conferirTotal(double total) {
+        expect(
+            find.descendant(of: botao, matching: find.text(total.obterReal())),
+            findsOneWidget);
+      }
+
+      final carrinho = tester.getRect(botao);
+      final comprar = tester
+          .getRect(find.widgetWithText(FilledButton, 'Comprar outros itens'));
+      expect(carrinho.center.dy, comprar.center.dy);
+      expect(carrinho.width, greaterThan(comprar.width));
+      expect(carrinho.height, greaterThanOrEqualTo(56));
+      conferirTotal(0);
+      await tester.tap(find.text('Coca Cola 1L'));
+      await tester.pumpAndSettle();
+      conferirTotal(8);
+      await tester.tap(find.text('Coca Cola 1L'));
+      await tester.pumpAndSettle();
+      conferirTotal(16);
+      await capturarTela(tester, 'carrinho_recorrentes_${largura.toInt()}');
+      final provedor = modulo.provedorItensRecorrentes;
+      await provedor.setarItemCarrinho('104', 0, 3);
+      await tester.pumpAndSettle();
+      conferirTotal(32);
+      expect(
+          find.descendant(of: botao, matching: find.text('4')), findsOneWidget);
+      await provedor.excluirItemCarrinho('104', 1);
+      await tester.pumpAndSettle();
+      conferirTotal(24);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
       'mostra cliente, separa personalizações e repete sem perder a montagem',

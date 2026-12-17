@@ -24,6 +24,14 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
   bool _descartado = false;
   List<Modelowordprodutos> itensCarrinho = [];
   double precoTotal = 0;
+  int get quantidadeExibidaCarrinho => itensCarrinho
+      .fold<num>(
+          0,
+          (total, item) =>
+              total +
+              (produtoVendidoPorPeso(item) ? 1 : (item.quantidade ?? 1)))
+      .round();
+
   final Map<String, double> _quantidadesPorItemRecorrente = {};
 
   String chaveDoItemRecorrente(Modelowordprodutos item) {

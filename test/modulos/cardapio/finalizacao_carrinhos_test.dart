@@ -32,6 +32,7 @@ import 'package:app/src/modulos/itens_recorrentes/servicos/servicos_itens_recorr
 import 'package:app/src/modulos/itens_recorrentes/provedores/provedor_itens_recorrentes.dart';
 import 'package:app/src/modulos/mesas/provedores/provedor_mesas.dart';
 import 'package:app/src/modulos/mesas/servicos/servico_mesas.dart';
+import 'package:brasil_fields/brasil_fields.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
@@ -422,6 +423,8 @@ void main() {
         await tester.tap(find.text('Água com gás'));
         await tester.pumpAndSettle();
         expect(find.text('1 no carrinho'), findsOneWidget);
+        expect(find.descendant(of: find.byTooltip('Abrir carrinho'),
+            matching: find.text(3.0.obterReal())), findsOneWidget);
         expect(m.api.pedidos, isEmpty);
         final item = m.recorrentes.itensCarrinho.single;
         expect(item.iditensvenda, isNull);
@@ -445,6 +448,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pageBack();
         await tester.pumpAndSettle();
+        expect(find.descendant(of: find.byTooltip('Abrir carrinho'),
+            matching: find.text(9.0.obterReal())), findsOneWidget);
         await tester.tap(find.byTooltip('Abrir carrinho'));
         await tester.pumpAndSettle();
         expect(find.text('Suco'), findsOneWidget);

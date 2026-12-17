@@ -13,6 +13,7 @@ import 'package:app/src/modulos/itens_recorrentes/paginas/pagina_carrinho_itens_
 import 'package:app/src/modulos/itens_recorrentes/paginas/widgets/card_itens_recorrentes.dart';
 import 'package:app/src/modulos/itens_recorrentes/provedores/provedor_itens_recorrentes.dart';
 import 'package:app/src/modulos/itens_recorrentes/servicos/servicos_itens_recorrentes.dart';
+import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -557,49 +558,101 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
   }
 
   Widget _buildAcoes(bool bloqueado) {
+    final cores = Theme.of(context).colorScheme;
+    final mostrarIcone = MediaQuery.sizeOf(context).width >= 350 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 15;
+    final estilo = FilledButton.styleFrom(
+      minimumSize: const Size(0, 62),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    );
     return Material(
-      color: Theme.of(context).colorScheme.surface,
-      elevation: 6,
+      color: cores.surface,
+      shape: Border(top: BorderSide(color: cores.outlineVariant, width: 0.6)),
       child: SafeArea(
         top: false,
         minimum: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-        child: Row(children: [
-          Expanded(
-            child: FilledButton.icon(
-              onPressed: bloqueado ? null : () => _abrir(cardapio: true),
-              icon: const Icon(Icons.add_shopping_cart_rounded, size: 20),
-              label: const Text('Comprar outros itens',
-                  textAlign: TextAlign.center),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 50),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          AnimatedBuilder(
-            animation: provedorItensRecorrentes,
-            builder: (context, _) {
-              final qtd = provedorItensRecorrentes.itensCarrinho.length;
-              return Badge.count(
-                count: qtd,
-                isLabelVisible: qtd > 0,
-                child: IconButton.filledTonal(
-                  tooltip: 'Abrir carrinho',
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size(54, 50),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                flex: 5,
+                child: FilledButton.tonal(
+                  style: estilo,
+                  onPressed: bloqueado ? null : () => _abrir(cardapio: true),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (mostrarIcone) ...[
+                        const Icon(Icons.add_rounded, size: 20),
+                        const SizedBox(width: 6),
+                      ],
+                      const Flexible(
+                        child: Text('Comprar outros itens',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                    ],
                   ),
-                  onPressed: bloqueado ? null : () => _abrir(cardapio: false),
-                  icon: const Icon(Icons.shopping_cart_rounded),
                 ),
-              );
-            },
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 7,
+                child: Tooltip(
+                  message: 'Abrir carrinho',
+                  child: FilledButton(
+                    style: estilo,
+                    onPressed: bloqueado ? null : () => _abrir(cardapio: false),
+                    child: ListenableBuilder(
+                      listenable: provedorItensRecorrentes,
+                      builder: (context, _) => _resumoCarrinho(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ]),
+        ),
       ),
+    );
+  }
+
+  Widget _resumoCarrinho() {
+    final quantidade = provedorItensRecorrentes.quantidadeExibidaCarrinho;
+    final total = provedorItensRecorrentes.precoTotal.obterReal();
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Badge.count(
+          count: quantidade,
+          isLabelVisible: quantidade > 0,
+          child: const Icon(Icons.shopping_cart_outlined, size: 26),
+        ),
+        const SizedBox(width: 16),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Carrinho', style: TextStyle(fontSize: 13)),
+              ),
+              Semantics(
+                liveRegion: true,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(total,
+                      style: const TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -158,9 +158,8 @@ class _PaginaCarrinhoItensRecorrentesState
       animation: provedorItensRecorrentes,
       builder: (context, _) {
         final temItens = provedorItensRecorrentes.itensCarrinho.isNotEmpty;
-        final quantidadeItens = provedorItensRecorrentes.itensCarrinho
-            .fold<int>(
-                0, (acc, item) => acc + ((item.quantidade ?? 0).toInt()));
+        final quantidadeItens =
+            provedorItensRecorrentes.quantidadeExibidaCarrinho;
         return PopScope(
           canPop: !isLoading &&
               (!_finalizacao.pedidoRegistrado || _finalizacao.concluido),
