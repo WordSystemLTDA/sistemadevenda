@@ -8,6 +8,8 @@ import 'package:app/src/modulos/voz/fluxo_comanda_voz.dart';
 import 'package:app/src/modulos/voz/configuracao_voz.dart';
 
 import 'package:app/src/modulos/cardapio/provedores/favoritos_produtos.dart';
+import 'package:app/src/modulos/cardapio/modelos/ordenacao_produtos.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/menu_ordenacao_produtos.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 import 'package:app/src/essencial/sincronizacao/atendimentos_locais.dart';
 
@@ -125,6 +127,35 @@ class _PaginaCardapioState extends State<PaginaCardapio>
   List<Modelowordprodutos> _brindes = const [];
   int _leituraBrindes = 0;
   late final _favoritos = FavoritosProdutos(provedor.usuarioProvedor);
+  OrdenacaoProdutos _ordem = OrdenacaoProdutos.sequencia;
+  late final Future<void> _ordemInicial;
+
+  Future<void> _carregarOrdem() async {
+    final empresa = provedor.usuarioProvedor.usuario?.empresa ?? '';
+    try {
+      final ordem = await OrdenacaoProdutos.carregar(empresa);
+      if (mounted && ordem != _ordem) setState(() => _ordem = ordem);
+    } catch (erro) {
+      log('Falha ao ler a ordenação do cardápio', error: erro);
+    }
+  }
+
+  Future<void> _alterarOrdem(OrdenacaoProdutos ordem) async {
+    await _ordemInicial;
+    if (!mounted || ordem == _ordem) return;
+    setState(() => _ordem = ordem);
+    try {
+      final empresa = provedor.usuarioProvedor.usuario?.empresa ?? '';
+      if (await ordem.salvar(empresa)) return;
+    } catch (erro) {
+      log('Falha ao salvar a ordenação do cardápio', error: erro);
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Não foi possível salvar a ordenação para a próxima abertura.'),
+      ));
+    }
+  }
 
   String? get _subtituloCabecalho {
     final nome = widget.nomeAtendimento?.trim();
@@ -141,6 +172,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _ordemInicial = _carregarOrdem();
     _favoritos.carregar();
     unawaited(_carregarDisponibilidadeVoz());
     _produtosIniciais.addListener(_produtosTodosAtualizados);
@@ -291,6 +323,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
     if (!mounted || controller == null || indexTabBar == controller.index) {
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() => indexTabBar = controller.index);
     final categoria = _categorias[indexTabBar];
     if ((categoria.tamanhosPizza?.isEmpty ?? true) &&
@@ -386,8 +419,14 @@ class _PaginaCardapioState extends State<PaginaCardapio>
     if (!_iniciouProdutos ||
         (_tabController == null && !_produtosIniciais.carregando)) {
       _iniciouProdutos = true;
-      unawaited(_produtosIniciais.listarProdutosPorCategoria('0',
-          cachePrimeiro: true));
+      unawaited(_ordemInicial.then<void>((_) async {
+        if (!mounted) return;
+        if (_ordem == OrdenacaoProdutos.sequencia) {
+          await _produtosIniciais.listarProdutosPorCategoria('0', cachePrimeiro: true);
+        } else {
+          await _produtosIniciais.listarProdutosPorNome('', '0', '0');
+        }
+      }));
     }
 
     // Preserva a abertura rapida: a configuracao continua em paralelo. Se
@@ -602,6 +641,9 @@ class _PaginaCardapioState extends State<PaginaCardapio>
                 )),
               ],
             ),
+            actions: [
+              MenuOrdenacaoProdutos(atual: _ordem, aoSelecionar: _alterarOrdem),
+            ],
             bottom: !temCategorias
                 ? PreferredSize(
                     preferredSize: Size.fromHeight(48),
@@ -734,6 +776,8 @@ class _PaginaCardapioState extends State<PaginaCardapio>
                               categoria: categoria,
                               finalizar: finalizar,
                               favoritos: _favoritos,
+                              ordem: _ordem,
+                              cardapio: provedor,
                               onPedidoVoz:
                                   widget.modeloRecorrente || !_vozDisponivel
                                       ? null

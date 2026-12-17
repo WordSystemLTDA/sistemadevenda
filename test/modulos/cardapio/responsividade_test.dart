@@ -89,6 +89,12 @@ void main() {
           const PaginaCardapio(
               tipo: TipoCardapio.comanda, id: '10673', idComanda: '3'));
       await capturarTela(tester, 'responsivo_tamanhos_$cenario');
+      await tester.tap(find.byTooltip('Ordenar produtos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sequência (padrão)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Sequência (padrão)'));
+      await tester.pumpAndSettle();
       final tamanhos = find.descendant(
           of: find.byType(ListaTamanhosPizza), matching: find.byType(InkWell));
       for (final opcao in tamanhos.evaluate().toList()) {
@@ -122,11 +128,11 @@ void main() {
       expect(tester.takeException(), isNull);
       await capturarTela(tester, 'responsivo_cardapio_$cenario');
 
-      await tester.tap(find.byType(BotaoAcaoPedido));
-      await tester.pumpAndSettle();
+      // O produto deste cenário não tem bordas. Avançar abre diretamente a montagem.
       await tester.tap(find.byType(BotaoAcaoPedido));
       await tester.pumpAndSettle();
       expect(find.byType(PaginaProduto), findsOneWidget);
+      expect(tester.widget<PaginaProduto>(find.byType(PaginaProduto)).montagemPizza, isTrue);
       expect(tester.takeException(), isNull);
       await capturarTela(tester, 'responsivo_produto_$cenario');
       await tester.tap(find.byType(BotaoAcaoPedido));

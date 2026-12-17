@@ -14,7 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('online api39 envia empresa 2 para categorias e produtos', () async {
+  test('online api47 envia empresa 2 para categorias e produtos', () async {
     SharedPreferences.setMockInitialValues({
       'conexao': jsonEncode({
         'tipoConexao': 'online',
@@ -43,7 +43,7 @@ void main() {
       expect(
           chamada.uri.path,
           startsWith(
-              '/sistema/apis_restaurantes/api_restaurantes_venda/api39/'));
+              '/sistema/apis_restaurantes/api_restaurantes_venda/api47/'));
       expect(chamada.uri.queryParameters['empresa'], '2');
     }
     expect(adapter.chamadas.last.uri.queryParameters['id_usuario'], '123');

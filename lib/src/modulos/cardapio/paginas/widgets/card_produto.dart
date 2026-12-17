@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'package:app/src/modulos/cardapio/modelos/ordenacao_produtos.dart';
 
 import 'package:app/src/essencial/utils/normalizar_busca.dart';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
@@ -126,30 +126,8 @@ class _CardProdutoState extends State<CardProduto> {
     final item = widget.item;
     final selecionado =
         pizza ? provedorCardapio.tamanhoPizzaDoProduto(item) : null;
-    if (selecionado != null) {
-      return (double.tryParse(selecionado.valor) ?? 0).obterReal();
-    }
-    if (!pizza && item.descontoProduto != null) {
-      return (double.tryParse(item.valorVenda) ?? 0).obterReal();
-    }
-    final valores = pizza
-        ? item.tamanhosPizza
-                ?.map((t) => double.tryParse(t.valor))
-                .whereType<double>()
-                .toList() ??
-            <double>[]
-        : item.opcoesPacotes
-                ?.where((o) => o.id == 4)
-                .firstOrNull
-                ?.dados
-                ?.map((t) => double.tryParse(t.valor ?? ''))
-                .whereType<double>()
-                .toList() ??
-            <double>[];
-    final minimo = valores.isEmpty
-        ? double.tryParse(item.valorVenda) ?? 0
-        : valores.reduce(math.min);
-    final maximo = valores.isEmpty ? minimo : valores.reduce(math.max);
+    final (:minimo, :maximo) = precosCardapio(item, tamanhoPizza: selecionado?.id);
+    if (selecionado != null) return minimo.obterReal();
     if (pizza) return 'A partir de ${minimo.obterReal()}';
     return minimo == maximo
         ? minimo.obterReal()

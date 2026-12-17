@@ -45,26 +45,28 @@ class CampoBusca extends StatelessWidget {
                 ? Padding(
                     padding: const EdgeInsets.only(right: 4),
                     child: Center(
-                      child: Tooltip(
-                        message: 'Limpar busca',
-                        child: TextButton(
-                          onPressed: () {
-                            controller.clear();
-                            onChanged('');
-                          },
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(62, 34),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(7),
+                      child: MergeSemantics(
+                        child: Tooltip(
+                          message: 'Limpar busca',
+                          child: TextButton(
+                            onPressed: () {
+                              controller.clear();
+                              onChanged('');
+                            },
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(62, 34),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(7),
+                              ),
                             ),
-                          ),
-                          child: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              'Limpar',
-                              style: TextStyle(fontSize: 12.5),
+                            child: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Limpar',
+                                style: TextStyle(fontSize: 12.5),
+                              ),
                             ),
                           ),
                         ),

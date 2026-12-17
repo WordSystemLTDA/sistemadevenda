@@ -6,6 +6,8 @@ import 'package:app/src/essencial/widgets/campo_busca.dart';
 import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
+import 'package:app/src/modulos/cardapio/modelos/ordenacao_produtos.dart';
+import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/lista_tamanhos_pizza.dart';
 import 'package:app/src/modulos/cardapio/provedores/favoritos_produtos.dart';
@@ -18,6 +20,8 @@ class TabCustom extends StatefulWidget {
   final ModeloCategoria categoria;
   final bool finalizar;
   final FavoritosProdutos? favoritos;
+  final OrdenacaoProdutos ordem;
+  final ProvedorCardapio? cardapio;
   final VoidCallback? onPedidoVoz;
   final VoidCallback? onPararVoz;
   final bool vozOcupada;
@@ -36,6 +40,8 @@ class TabCustom extends StatefulWidget {
     required this.categoria,
     required this.finalizar,
     this.favoritos,
+    this.ordem = OrdenacaoProdutos.sequencia,
+    this.cardapio,
     this.onPedidoVoz,
     this.onPararVoz,
     this.vozOcupada = false,
@@ -106,7 +112,19 @@ class _TabCustomState extends State<TabCustom>
   @override
   void didUpdateWidget(covariant TabCustom oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.ativa && !oldWidget.ativa) {
+    if (oldWidget.ordem != widget.ordem) {
+      if (_scrollController.hasClients) _scrollController.jumpTo(0);
+      // Alternar entre duas ordenações locais reaproveita a consulta completa.
+      if (_pesquisaController.text.trim().isEmpty && !_somenteFavoritos &&
+          (oldWidget.ordem == OrdenacaoProdutos.sequencia || _paginada)) {
+        _iniciouConsulta = false;
+        if (widget.ativa) {
+          scheduleMicrotask(() {
+            if (mounted && widget.ativa) unawaited(_atualizar());
+          });
+        }
+      }
+    } else if (widget.ativa && !oldWidget.ativa) {
       // Abas mantidas vivas nao consultam escondidas. Ao voltar, valida no
       // servidor preservando a rolagem, a busca e a lista durante a consulta.
       if (_iniciouConsulta) {
@@ -190,8 +208,10 @@ class _TabCustomState extends State<TabCustom>
     });
   }
 
+  bool get _paginada => widget.ordem == OrdenacaoProdutos.sequencia;
+
   void _carregarMais() {
-    if (widget.ativa &&
+    if (_paginada && widget.ativa &&
         !_somenteFavoritos &&
         provedor.produtosDaCategoria(widget.category) != null &&
         _scrollController.hasClients &&
@@ -206,11 +226,11 @@ class _TabCustomState extends State<TabCustom>
     _iniciouConsulta = true;
     _debounce?.cancel();
     final pesquisa = _pesquisaController.text.trim();
-    if (pesquisa.isEmpty && !_somenteFavoritos) {
+    if (_paginada && pesquisa.isEmpty && !_somenteFavoritos) {
       return provedor.listarProdutosPorCategoria(widget.category,
           cachePrimeiro: cachePrimeiro);
     }
-    // A busca completa inclui favoritos alem da primeira pagina do catalogo.
+    // Favoritos e ordenações alternativas precisam incluir produtos de todas as páginas.
     return provedor.listarProdutosPorNome(pesquisa, widget.category, '0');
   }
 
@@ -265,6 +285,7 @@ class _TabCustomState extends State<TabCustom>
       listenable: Listenable.merge([
         provedor,
         if (widget.favoritos != null) widget.favoritos!,
+        if (widget.ordem == OrdenacaoProdutos.valor && widget.cardapio != null) widget.cardapio!,
         if (_sincronizador != null) _sincronizador,
       ]),
       builder: (context, _) {
@@ -274,13 +295,14 @@ class _TabCustomState extends State<TabCustom>
                 provedor.produtosDaCategoria(widget.category) == null &&
                 _pesquisaController.text.trim().isEmpty &&
                 !_somenteFavoritos;
-        final produtos = _somenteFavoritos
+        final disponiveis = _somenteFavoritos
             ? provedor.produtos
                 .where((p) => widget.favoritos?.contem(p.id) ?? false)
                 .toList()
             : usandoProdutosDisponiveis
                 ? widget.produtosDisponiveis
                 : provedor.produtos;
+        final produtos = widget.ordem.aplicar(disponiveis, tamanhoPizza: widget.cardapio?.tamanhosPizza?.id);
         final aguardandoSincronizacao =
             produtos.isEmpty && provedor.aguardandoServidor;
         return Column(
@@ -549,7 +571,7 @@ class _TabCustomState extends State<TabCustom>
           Text(provedor.erro!, textAlign: TextAlign.center),
           TextButton.icon(
             onPressed: () {
-              if (provedor.erroAoCarregarMais && !_somenteFavoritos) {
+              if (_paginada && provedor.erroAoCarregarMais && !_somenteFavoritos) {
                 provedor.listarProdutosPorCategoria(widget.category,
                     carregarMais: true);
               } else {
@@ -584,7 +606,7 @@ class _TabCustomState extends State<TabCustom>
         ),
       );
     }
-    if (provedor.temMais && !_somenteFavoritos) {
+    if (_paginada && provedor.temMais && !_somenteFavoritos) {
       return TextButton.icon(
         onPressed: provedor.carregando
             ? null

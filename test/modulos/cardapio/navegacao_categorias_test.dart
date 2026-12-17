@@ -6,6 +6,7 @@ import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
+import 'package:app/src/modulos/cardapio/modelos/ordenacao_produtos.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/tab_custom.dart';
@@ -174,6 +175,50 @@ void main() {
             tipo: TipoCardapio.comanda, id: '10673', idComanda: '3')));
     await tester.pump();
   }
+
+  testWidgets('ordena todas as páginas e volta à sequência sem alterar a empresa vizinha', (tester) async {
+    final produtos = ProdutosTeste();
+    await abrir(tester, produtos: produtos);
+    await tester.pumpAndSettle();
+    double topo(String nome) => tester.getTopLeft(find.text(nome)).dy;
+    expect(topo('Mussarela'), lessThan(topo('Calabresa especial')));
+    await tester.tap(find.byTooltip('Ordenar produtos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sequência (padrão)'), findsOneWidget);
+    await tester.tap(find.text('Nome'));
+    await tester.pumpAndSettle();
+    expect(produtos.consultasPorNome, contains(''));
+    expect(topo('Calabresa especial'), lessThan(topo('Mussarela')));
+    expect(await OrdenacaoProdutos.carregar('32'), OrdenacaoProdutos.nome);
+    expect(await OrdenacaoProdutos.carregar('33'), OrdenacaoProdutos.sequencia);
+    await tester.tap(find.byTooltip('Ordenar produtos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sequência (padrão)'));
+    await tester.pumpAndSettle();
+    expect(topo('Mussarela'), lessThan(topo('Calabresa especial')));
+    expect(await OrdenacaoProdutos.carregar('32'), OrdenacaoProdutos.sequencia);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('ordenação salva vale na primeira abertura, na pesquisa e na troca de aba', (tester) async {
+    final produtos = ProdutosTeste();
+    await OrdenacaoProdutos.nome.salvar('32');
+    await abrir(tester, produtos: produtos);
+    await tester.pumpAndSettle();
+    expect(produtos.consultasPorNome, ['']);
+    await tester.enterText(find.byType(TextField).first, 'a');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'Pesquisa por nome');
+    expect(produtos.consultasPorNome, contains('a'));
+    expect(tester.getTopLeft(find.text('Calabresa especial')).dy, lessThan(tester.getTopLeft(find.text('Mussarela')).dy));
+    await tester.tap(find.descendant(of: find.byType(TabBar), matching: find.text('Queijos')));
+    await tester.pumpAndSettle();
+    expect(produtos.consultasPorNome.last, '');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('deslizar para bebidas encerra a montagem sem quebrar a aba',
       (tester) async {
