@@ -324,6 +324,26 @@ class ArmazenamentoCarrinhos extends ChangeNotifier {
     }, recorrentes: recorrentes);
   }
 
+  // Ao abrir Itens Recorrentes, aproveita os rascunhos da versão anterior
+  // no mesmo carrinho do cardápio. Uma única gravação evita duplicações.
+  Future<void> reunirRecorrentesNoCardapio(ContextoCarrinho contexto) =>
+      _executar((prefs) async {
+        if (!contexto.valido) return;
+        final dados = await _ler(prefs);
+        final registro = dados[contexto.chave] as Map?;
+        if (registro == null ||
+            registro['encerrado'] == true ||
+            registro['bloqueado'] == true) {
+          return;
+        }
+        final recorrentes = registro['recorrentes'] as List? ?? [];
+        if (recorrentes.isEmpty) return;
+        registro['itens'] = [...?registro['itens'] as List?, ...recorrentes];
+        registro['recorrentes'] = [];
+        registro['recorrentesImportados'] = true;
+        await _salvar(prefs, dados);
+      });
+
   // O formato antigo dos recorrentes tem atendimento; o carrinho global nao tem.
   // Esta importacao so ocorre depois da confirmacao do atendimento pela API.
   Future<void> importarRecorrentes(ContextoCarrinho contexto) =>

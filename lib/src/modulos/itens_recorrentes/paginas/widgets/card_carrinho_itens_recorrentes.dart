@@ -1,4 +1,5 @@
 import 'package:app/src/essencial/widgets/linha_valor.dart';
+import 'package:app/src/modulos/cardapio/uteis/produto_vendido_por_peso.dart';
 import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
@@ -86,10 +87,13 @@ class _CardCarrinhoItensRecorrentesState
   Widget build(BuildContext context) {
     var item = widget.item;
     final nomeExibicao = _nomeExibicaoItem(item);
-    final permiteEditarQuantidade =
-        widget.configBigchef?.permiteEditarQuantidadeAposFinalizar ?? false;
-    final permiteEditarObservacao =
-        widget.configBigchef?.permiteEditarObservacaoAposFinalizar ?? false;
+    final rascunho = !provedorItensRecorrentes.usaCarrinhoRecorrente;
+    final porPeso = produtoVendidoPorPeso(item);
+    final excluir = porPeso || (item.quantidade ?? 1) <= 1;
+    final permiteEditarQuantidade = rascunho ||
+        widget.configBigchef?.permiteEditarQuantidadeAposFinalizar == true;
+    final permiteEditarObservacao = rascunho ||
+        widget.configBigchef?.permiteEditarObservacaoAposFinalizar == true;
 
     return CardConferenciaCarrinho(
       conferido: item.conferidoNoCarrinho,
@@ -184,16 +188,16 @@ class _CardCarrinhoItensRecorrentesState
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: (item.quantidade ?? 1) <= 1
+                              tooltip: excluir
                                   ? 'Excluir item'
                                   : 'Diminuir quantidade',
-                              icon: (item.quantidade ?? 1) <= 1
+                              icon: excluir
                                   ? const Icon(Icons.delete_outline_outlined)
                                   : const Icon(
                                       Icons.remove_circle_outline_outlined),
                               onPressed: permiteEditarQuantidade
                                   ? () {
-                                      if ((item.quantidade ?? 1) <= 1) {
+                                      if (excluir) {
                                         showDialog(
                                           context: context,
                                           builder: (context) {
@@ -246,21 +250,24 @@ class _CardCarrinhoItensRecorrentesState
                             ConstrainedBox(
                               constraints: const BoxConstraints(minWidth: 30),
                               child: Text(
-                                (item.quantidade ?? 1).toStringAsFixed(0),
+                                porPeso
+                                    ? formatarQuantidadeEmGramas(item)
+                                    : (item.quantidade ?? 1).toStringAsFixed(0),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(fontSize: 16),
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Aumentar quantidade',
-                              icon:
-                                  const Icon(Icons.add_circle_outline_outlined),
-                              onPressed: permiteEditarQuantidade
-                                  ? () {
-                                      widget.setarQuantidade(true);
-                                    }
-                                  : null,
-                            ),
+                            if (!porPeso)
+                              IconButton(
+                                tooltip: 'Aumentar quantidade',
+                                icon: const Icon(
+                                    Icons.add_circle_outline_outlined),
+                                onPressed: permiteEditarQuantidade
+                                    ? () {
+                                        widget.setarQuantidade(true);
+                                      }
+                                    : null,
+                              ),
                           ],
                         ),
                       ],

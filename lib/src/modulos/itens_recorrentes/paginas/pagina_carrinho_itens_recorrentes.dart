@@ -30,6 +30,7 @@ class PaginaCarrinhoItensRecorrentes extends StatefulWidget {
   final String idComandaPedido;
   final String idMesa;
   final String idCliente;
+  final String? identificacaoCliente;
   final TipoCardapio tipo;
 
   const PaginaCarrinhoItensRecorrentes({
@@ -38,6 +39,7 @@ class PaginaCarrinhoItensRecorrentes extends StatefulWidget {
     required this.idComandaPedido,
     required this.idMesa,
     required this.idCliente,
+    this.identificacaoCliente,
     required this.tipo,
   });
 
@@ -550,6 +552,12 @@ class _PaginaCarrinhoItensRecorrentesState
           provedorItensRecorrentes.contexto?.idAtendimento !=
               widget.idComandaPedido ||
           dados == null) {
+        if (mounted && dados == null) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content:
+                Text('Não foi possível verificar a conta. Tente novamente.'),
+          ));
+        }
         return;
       }
     }
@@ -557,8 +565,23 @@ class _PaginaCarrinhoItensRecorrentesState
     final tipo = _tipo;
     final dadosPedido = dados!;
     try {
+      final contexto = provedorItensRecorrentes.contexto!;
+      final recorrentes = provedorItensRecorrentes.usaCarrinhoRecorrente;
+      if (!_finalizacao.pedidoRegistrado && dadosPedido.status != 'Andamento') {
+        throw StateError('Esta conta não está aberta para novos itens.');
+      }
       final itens = await provedorItensRecorrentes
           .obterItensParaFinalizar(widget.idComandaPedido);
+      if (contexto != provedorItensRecorrentes.contexto ||
+          contexto.empresa != usuarioProvedor.usuario?.empresa ||
+          contexto.tipo != tipo.name ||
+          (contexto.idRecurso.isNotEmpty &&
+              contexto.idRecurso !=
+                  (tipo == TipoCardapio.mesa
+                      ? widget.idMesa
+                      : widget.idComanda))) {
+        throw StateError('O atendimento mudou. Abra o carrinho novamente.');
+      }
       if (itens.isEmpty && !_finalizacao.pedidoRegistrado) {
         throw StateError('O carrinho nao tem produtos pendentes.');
       }
@@ -566,13 +589,13 @@ class _PaginaCarrinhoItensRecorrentesState
         registrarPedidoDuravel: Sincronizador.instancia == null
             ? null
             : (mensagens) => Sincronizador.instancia!.guardarPedido(
-                contexto: provedorItensRecorrentes.contexto!,
+                contexto: contexto,
                 itens: itens,
                 idMesa: widget.idMesa,
                 idComanda: widget.idComanda,
                 idCliente: dadosPedido.idCliente ?? '0',
                 impressoes: mensagens,
-                recorrentes: true),
+                recorrentes: recorrentes),
         prepararImpressao: () => Impressao.prepararComprovanteDePedido(
           produtos: itens,
           tipoTela: tipo,
@@ -581,7 +604,8 @@ class _PaginaCarrinhoItensRecorrentesState
           numeroPedido: dadosPedido.numeroPedido ?? '',
           nomeCliente: nomeClienteAtendimento(
               dadosPedido.nomeCliente, dadosPedido.observacaoDoPedido,
-              vazio: ''),
+              vazio: nomeClienteAtendimento(widget.identificacaoCliente, null,
+                  vazio: '')),
           nomeEmpresa: dadosPedido.nomeEmpresa ?? '',
           local: dadosPedido.nomeMesa ?? '',
         ),
@@ -614,15 +638,24 @@ class _PaginaCarrinhoItensRecorrentesState
         throw StateError('Pedido nao registrado.');
       }
       FeedbackUsuario.pedidoFinalizado();
+      final valorLancado = itens.fold<double>(
+        0,
+        (soma, item) =>
+            soma +
+            (double.tryParse(item.valorVenda.replaceAll(',', '.')) ?? 0) *
+                (item.quantidade ?? 1),
+      );
+      if (tipo == TipoCardapio.mesa) {
+        provedorMesas.registrarPedidoLancado(contexto.idAtendimento,
+            idRecurso: widget.idMesa, valorAdicionado: valorLancado);
+      } else {
+        provedorComanda.registrarPedidoLancado(contexto.idAtendimento,
+            idRecurso: widget.idComanda, valorAdicionado: valorLancado);
+      }
       server.write(jsonEncode({
         'tipo': tipo.nome,
         'nomeConexao': usuarioProvedor.usuario?.nome ?? ''
       }));
-      if (tipo == TipoCardapio.mesa) {
-        provedorMesas.listarMesas('');
-      } else {
-        provedorComanda.listarComandas('');
-      }
       if (mounted) {
         setState(() => isLoading = false);
         await WidgetsBinding.instance.endOfFrame;

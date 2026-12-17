@@ -408,7 +408,7 @@ void main() {
       expect(detalhes.tipo, tipo);
       expect(tipo == TipoCardapio.mesa ? detalhes.idMesa : detalhes.idComanda,
           '4');
-      expect(find.text('Adicionar produtos'), findsOneWidget);
+      expect(find.text('Adicionar Produtos'), findsOneWidget);
       expect(find.text('Finalizar Conta'), findsOneWidget);
       expect(modulo.dados.consultasDetalhes, [
         (idPrevisto, false),
@@ -500,7 +500,7 @@ void main() {
           tester, PaginaDetalhesPedido(idComandaPedido: '104', tipo: tipo));
       expect(find.text('Atendimento transferido'), findsOneWidget);
       expect(find.text('Histórico de transferências'), findsOneWidget);
-      expect(find.text('Adicionar produtos'), findsNothing);
+      expect(find.text('Adicionar Produtos'), findsNothing);
       expect(find.text('Fechar conta'), findsNothing);
       expect(find.text('Reabrir'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -529,9 +529,9 @@ void main() {
           if (detalhes) {
             expect(find.text('Bruno Masson'), findsOneWidget);
             await tester.scrollUntilVisible(
-                find.text('Adicionar produtos'), 120,
+                find.text('Adicionar Produtos'), 120,
                 scrollable: find.byType(Scrollable).last);
-            expect(find.text('Adicionar produtos'), findsOneWidget);
+            expect(find.text('Adicionar Produtos'), findsOneWidget);
           } else {
             if (tipo == TipoCardapio.comanda) {
               await tester.scrollUntilVisible(find.text('Selecionar mesa'), 120,

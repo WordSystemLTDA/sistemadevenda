@@ -20,9 +20,15 @@ import 'package:app/src/modulos/cardapio/provedores/provedor_produtos.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
 import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
+import 'package:app/src/modulos/comandas/modelos/modelo_comanda.dart';
+import 'package:app/src/modulos/comandas/modelos/modelo_comandas.dart';
+import 'package:app/src/modulos/mesas/modelos/mesa_modelo.dart';
+import 'package:app/src/modulos/mesas/modelos/mesas_model.dart';
 import 'package:app/src/modulos/comandas/servicos/servico_comandas.dart';
 import 'package:app/src/modulos/finalizar_pagamento/provedores/provedor_finalizar_pagamento.dart';
 import 'package:app/src/modulos/itens_recorrentes/paginas/pagina_carrinho_itens_recorrentes.dart';
+import 'package:app/src/modulos/itens_recorrentes/paginas/pagina_itens_recorrentes.dart';
+import 'package:app/src/modulos/itens_recorrentes/servicos/servicos_itens_recorrentes.dart';
 import 'package:app/src/modulos/itens_recorrentes/provedores/provedor_itens_recorrentes.dart';
 import 'package:app/src/modulos/mesas/provedores/provedor_mesas.dart';
 import 'package:app/src/modulos/mesas/servicos/servico_mesas.dart';
@@ -149,6 +155,7 @@ class ModuloFinalizacaoTeste extends Module {
     i.add<ProvedorProdutos>(() => ProvedorProdutos(ProdutosTeste()));
     i.addInstance<ProvedorCarrinho>(carrinho);
     i.addInstance<ProvedorItensRecorrentes>(recorrentes);
+    i.addInstance<ServicosItensRecorrentes>(ServicosItensRecorrentes(api, usuario));
     i.addInstance<ServicoCardapio>(ServicoCardapio(api, usuario));
     i.addInstance<ServicoConfigBigchef>(ServicoConfigBigchef(api, usuario));
     i.addInstance<ProvedorComanda>(
@@ -349,6 +356,129 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       });
     }
+  }
+
+  for (final tipo in [TipoCardapio.mesa, TipoCardapio.comanda]) {
+    testWidgets(
+      '${tipo.nome} repete um item no mesmo carrinho e envia uma única via ao preparo',
+      (tester) async {
+        final m = iniciar();
+        await m.selecionar('4', tipo: tipo);
+        final mesa = tipo == TipoCardapio.mesa;
+        final rota = mesa ? 'PaginaMesas' : 'PaginaComandas';
+        final mesas = Modular.get<ProvedorMesas>();
+        final comandas = Modular.get<ProvedorComanda>();
+        mesas.mesas = [
+          MesasModel(titulo: 'Ocupadas', mesas: [
+            MesaModelo(id: '4', nome: 'Mesa: 4', codigo: '4', ativo: 'Sim',
+                mesaOcupada: true, idComandaPedido: '104', valor: '9.00',
+                nomeCliente: null, dataAbertura: null, horaAbertura: null),
+          ]),
+        ];
+        comandas.comandas = [
+          ModeloComandas(titulo: 'Ocupadas', comandas: [
+            ModeloComanda(id: '4', nome: 'Comanda: 4', codigo: '4',
+                ativo: 'Sim', comandaOcupada: true, idComandaPedido: '104',
+                valor: '9.00'),
+          ]),
+        ];
+        final bebida =
+            produto(id: '304', nome: 'Água com gás', computador: 'Bar')
+              ..iditensvenda = '999'
+              ..novo = false
+              ..observacao = 'Sem gelo'
+              ..quantidade = 3
+              ..valorPago = '9'
+              ..valorVenda = '3';
+        m.api.produtosDaConta.add(bebida.toMap());
+        await tester.pumpWidget(
+          MaterialApp(
+            initialRoute: rota,
+            routes: {
+              '/': (_) => const SizedBox.shrink(),
+              rota: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => PaginaItensRecorrentes(
+                        tipo: tipo,
+                        idComanda: mesa ? '0' : '4',
+                        idMesa: mesa ? '4' : '0',
+                        idComandaPedido: '104',
+                      ),
+                    ),
+                  ),
+                  child: const Text('Repetir'),
+                ),
+              ),
+            },
+          ),
+        );
+        await tester.tap(find.text('Repetir'));
+        await tester.pumpAndSettle();
+        expect(find.text('Cliente 4'), findsOneWidget);
+        expect(find.text('${tipo.nome}: 4'), findsOneWidget);
+        await tester.tap(find.text('Água com gás'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 no carrinho'), findsOneWidget);
+        expect(m.api.pedidos, isEmpty);
+        final item = m.recorrentes.itensCarrinho.single;
+        expect(item.iditensvenda, isNull);
+        expect(item.quantidade, 1);
+        expect(item.valorPago, '0');
+        expect(item.novo, isTrue);
+        expect(item.observacao, 'Sem gelo');
+        expect(bebida.quantidade, 3);
+        await m.carrinho.listarComandasPedidos();
+        expect(m.carrinho.itensCarrinho.listaComandosPedidos.single.id, '304');
+        await tester.tap(find.text('Comprar outros itens'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PaginaCardapio), findsOneWidget);
+        expect(m.carrinho.contexto?.idAtendimento, '104');
+        expect(m.carrinho.contexto?.tipo, tipo.name);
+        expect(
+          tester.widget<BotaoCarrinho>(find.byType(BotaoCarrinho)).quantidade,
+          1,
+        );
+        await m.adicionar('Suco', '1012');
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Abrir carrinho'));
+        await tester.pumpAndSettle();
+        expect(find.text('Suco'), findsOneWidget);
+        expect(find.text('Água com gás'), findsOneWidget);
+        await tester.tap(find.text('Finalizar'));
+        await tester.pumpAndSettle();
+        expect(m.api.pedidos.single['id_comanda_pedido'], '104');
+        expect(m.api.pedidos.single[mesa ? 'id_mesa' : 'id_comanda'], '4');
+        final via = m.servidor.impressos.single;
+        expect(via['comanda'], '${tipo.nome}: 4');
+        expect(via['nomeCliente'], 'Cliente 4');
+        expect(
+          (via['produtos'] as List).map((e) => e['id']),
+          unorderedEquals(['304', '1012']),
+        );
+        expect(
+          (via['produtos'] as List).firstWhere(
+            (e) => e['id'] == '304',
+          )['quantidade'],
+          1,
+        );
+        expect(m.servidor.filaImpressao.itens, isEmpty);
+        expect(m.recorrentes.itensCarrinho, isEmpty);
+        expect(m.carrinho.itensCarrinho.listaComandosPedidos, isEmpty);
+        final mesaAtual = mesas.mesas.single.mesas!.single;
+        final comandaAtual = comandas.comandas.single.comandas!.single;
+        expect(mesaAtual.valor, mesa ? '18.00' : '9.00');
+        expect(comandaAtual.valor, mesa ? '9.00' : '18.00');
+        expect(mesa ? mesaAtual.dataultimopedido : comandaAtual.dataultimopedido, isNotNull);
+        expect(find.text('Repetir'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 
   for (final recorrente in [false, true]) {

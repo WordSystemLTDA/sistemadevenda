@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:app/src/essencial/sincronizacao/pedidos_compartilhados.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
+import 'package:app/src/modulos/cardapio/uteis/produto_vendido_por_peso.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class GrupoItensPedido {
@@ -15,9 +17,20 @@ class GrupoItensPedido {
   bool get possuiMaisDeUmLancamento => itensOriginais.length > 1;
 }
 
+// Lançamentos em uma mesma operação local podem compartilhar o ID temporário.
+bool itemPedidoConfirmado(Modelowordprodutos produto) {
+  final id = produto.iditensvenda?.trim() ?? '';
+  return id.isNotEmpty &&
+      id != '0' &&
+      id != 'null' &&
+      !id.startsWith('local-item:') &&
+      !PedidosCompartilhados.local(id);
+}
+
 List<GrupoItensPedido> organizarItensPedido(
   List<Modelowordprodutos> produtos, {
   required bool agrupar,
+  bool paraRepetir = false,
 }) {
   if (!agrupar) {
     return produtos
@@ -30,11 +43,15 @@ List<GrupoItensPedido> organizarItensPedido(
 
   final grupos = <String, List<Modelowordprodutos>>{};
   for (final produto in produtos) {
-    grupos.putIfAbsent(_chaveAgrupamento(produto), () => []).add(produto);
+    grupos
+        .putIfAbsent(
+            chaveProdutoPedido(produto, paraRepetir: paraRepetir), () => [])
+        .add(produto);
   }
 
   return grupos.values.map((itens) {
-    if (itens.length == 1) {
+    if (itens.length == 1 ||
+        (paraRepetir && produtoVendidoPorPeso(itens.first))) {
       return GrupoItensPedido(produto: itens.first, itensOriginais: itens);
     }
 
@@ -50,17 +67,28 @@ List<GrupoItensPedido> organizarItensPedido(
   }).toList();
 }
 
-String _chaveAgrupamento(Modelowordprodutos produto) {
+String chaveProdutoPedido(Modelowordprodutos produto,
+    {bool paraRepetir = false}) {
   return jsonEncode(<String, dynamic>{
     'id': produto.id,
     'codigo': produto.codigo,
     'nome': produto.nome,
     'valorVenda': produto.valorVenda,
+    'porPeso': produtoVendidoPorPeso(produto),
+    if (paraRepetir && produtoVendidoPorPeso(produto))
+      'peso': produto.quantidade,
+    'tipo': produto.habilTipo,
+    'destino': produto.destinoDeImpressao?.toMap(),
+    if (!paraRepetir) ...{
+      'confirmado': itemPedidoConfirmado(produto),
+      'valorPago': produto.valorPago,
+    },
     'tamanho': produto.tamanho,
     'observacao': produto.observacao?.trim() ?? '',
     'ingredientes': produto.ingredientes.map((item) => item.toMap()).toList(),
     'opcoes':
-        produto.opcoesPacotesListaFinal?.map((opcao) => opcao.toMap()).toList(),
+        produto.gruposFinaisComCombo?.map((opcao) => opcao.toMap()).toList() ??
+            [],
     'desconto': produto.descontoProduto?.toMap(),
   });
 }
