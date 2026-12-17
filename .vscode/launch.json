@@ -2,6 +2,14 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Sistema de Venda - Teste offline (Release)",
+      "request": "launch",
+      "type": "dart",
+      "cwd": "${workspaceFolder:sistemadevenda}",
+      "program": "${workspaceFolder:sistemadevenda}/lib/main.dart",
+      "flutterMode": "release"
+    },
+    {
       "name": "Sistema de Venda - Debug",
       "request": "launch",
       "type": "dart",
