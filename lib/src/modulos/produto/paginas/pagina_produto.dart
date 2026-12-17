@@ -1,7 +1,7 @@
 import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart';
 import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
-import 'package:app/src/essencial/utils/url_imagem.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
@@ -22,7 +22,6 @@ import 'package:app/src/modulos/produto/paginas/widgets/etapa_montagem_cardapio.
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:app/src/modulos/produto/servicos/servico_produto.dart';
 import 'package:brasil_fields/brasil_fields.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -74,7 +73,6 @@ class _PaginaProdutoState extends State<PaginaProduto>
       TextEditingController();
   final _focoObservacao = FocusNode();
   _FiltroComplementos _filtroComplementos = _FiltroComplementos.todos;
-  String _baseHostImagens = 'https://bigchef.com.br';
   bool _montagemConfirmada = false;
   bool _montagemJaConfirmada = false;
   ModeloDadosOpcoesPacotes? _itemTrocaCardapio;
@@ -84,6 +82,10 @@ class _PaginaProdutoState extends State<PaginaProduto>
   int _indiceEtapa = 0;
   bool _trocandoEtapa = false;
   late final AnimationController _animacaoEtapa;
+
+  String get _fotoProduto => FotoProduto.temFoto(itemProduto?.foto)
+      ? itemProduto!.foto
+      : widget.produto.foto;
 
   String get _valorEmbalagemSeparada =>
       (double.tryParse(provedorCardapio.configBigchef?.valorembalagemseparada
@@ -103,7 +105,6 @@ class _PaginaProdutoState extends State<PaginaProduto>
     );
     if (widget.editar) obsController.text = widget.produto.observacao ?? '';
     _pesquisaOpcoesController.addListener(_atualizarPesquisaOpcoes);
-    _carregarBaseHostImagens();
     if (widget.montagemPizza && !widget.temEtapaBordasAnterior) {
       provedorCardapio.garantirConfigBigChef().catchError((_) {});
     }
@@ -239,16 +240,6 @@ class _PaginaProdutoState extends State<PaginaProduto>
 
   void _atualizarPesquisaOpcoes() {
     if (mounted) setState(() {});
-  }
-
-  Future<void> _carregarBaseHostImagens() async {
-    final baseHost = await UrlImagem.obterBaseHostImagens();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _baseHostImagens = baseHost;
-    });
   }
 
   Future<void> listar({bool forcar = false}) async {
@@ -1048,7 +1039,6 @@ class _PaginaProdutoState extends State<PaginaProduto>
               produto: itemProduto!,
               catalogo: composicao,
               provedor: _provedorProduto,
-              baseHostImagens: _baseHostImagens,
               observacao: obsController,
               carregando: carregando,
               editando: widget.editar,
@@ -1106,6 +1096,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
                       child: itemTroca == null
                           ? EtapaMontagemCardapio(
                               nomeProduto: itemProduto!.nome,
+                              foto: _fotoProduto,
                               valor: itemProduto!.valorVenda,
                               descricaoEtapa:
                                   _grupoMontagemSelecionado?.descricaoEtapa,
@@ -1295,8 +1286,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _ResumoProduto(
-                        foto: itemProduto!.foto,
-                        baseHost: _baseHostImagens,
+                        foto: _fotoProduto,
                         descricao: itemProduto!.descricao,
                         quantidade: _provedorProduto.quantidade,
                         precoExibido: precoExibido,
@@ -1358,7 +1348,6 @@ class _PaginaProdutoState extends State<PaginaProduto>
                                       itemBuilder: (context, index) {
                                         if (opcoesPacote.id == 2) {
                                           return CardKit(
-                                              baseHostImagens: _baseHostImagens,
                                               item: opcoesPacote
                                                   .produtos![index]);
                                         }
@@ -1609,7 +1598,6 @@ class _EstadoOpcoesVazio extends StatelessWidget {
 
 class _ResumoProduto extends StatelessWidget {
   final String foto;
-  final String baseHost;
   final String descricao;
   final int quantidade;
   final String precoExibido;
@@ -1619,7 +1607,6 @@ class _ResumoProduto extends StatelessWidget {
 
   const _ResumoProduto({
     required this.foto,
-    required this.baseHost,
     required this.descricao,
     required this.quantidade,
     required this.precoExibido,
@@ -1631,68 +1618,103 @@ class _ResumoProduto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return ColoredBox(
+    final largura = MediaQuery.sizeOf(context).width;
+    final compacto = largura < 360 ||
+        (largura < 520 && MediaQuery.textScalerOf(context).scale(14) > 18);
+    final miniatura = FotoProduto(
+      foto: foto,
+      lado: compacto ? 80 : 104,
+      icone: Icons.fastfood_rounded,
+    );
+    final contador = DecoratedBox(
+      decoration: BoxDecoration(
+        color: cs.primary.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: _StepperQuantidade(
+        quantidade: quantidade,
+        onDiminuir: onDiminuir,
+        onAumentar: onAumentar,
+      ),
+    );
+
+    Widget preco(String rotulo, String valor, Color cor) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(rotulo,
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          Text(valor,
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w700, color: cor)),
+        ],
+      );
+    }
+
+    final unitario = preco('Preço unit.', precoExibido, cs.onSurface);
+    final subtotal = preco('Total', total, VisualAtendimento.verde(context));
+    return Card(
+      elevation: 0,
       color: VisualAtendimento.superficie(context),
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: cs.outlineVariant, width: 0.65),
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            if (foto.isNotEmpty) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: CachedNetworkImage(
-                  imageUrl:
-                      UrlImagem.montarUrlImagem(foto: foto, baseHost: baseHost),
-                  width: 64,
-                  height: 64,
-                  fit: BoxFit.contain,
-                  placeholder: (_, url) => const SizedBox.square(dimension: 64),
-                  errorWidget: (_, url, error) =>
-                      const Icon(Icons.restaurant_outlined, size: 32),
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-                child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            Row(
+              spacing: 14,
               children: [
-                Text('Preço unit.',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                const SizedBox(height: 4),
-                Text(precoExibido,
-                    style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w700)),
+                miniatura,
+                if (compacto)
+                  Expanded(child: unitario)
+                else if (largura >= 520)
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 14,
+                      runSpacing: 6,
+                      children: [unitario, contador, subtotal],
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 10,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          runSpacing: 6,
+                          children: [unitario, subtotal],
+                        ),
+                        contador,
+                      ],
+                    ),
+                  ),
               ],
-            )),
-          ]),
-          const SizedBox(height: 16),
-          Wrap(
-              spacing: 16,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                _StepperQuantidade(
-                    quantidade: quantidade,
-                    onDiminuir: onDiminuir,
-                    onAumentar: onAumentar),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Total',
-                      style:
-                          TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                  Text(total,
-                      style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: VisualAtendimento.verde(context))),
-                ]),
-              ]),
-          if (descricao.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(descricao,
-                style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+            ),
+            if (compacto)
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 14,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [contador, subtotal],
+              ),
+            if (descricao.trim().isNotEmpty)
+              Text(descricao.trim(),
+                  style: TextStyle(
+                      fontSize: 13, height: 1.4, color: cs.onSurfaceVariant)),
           ],
-        ]),
+        ),
       ),
     );
   }

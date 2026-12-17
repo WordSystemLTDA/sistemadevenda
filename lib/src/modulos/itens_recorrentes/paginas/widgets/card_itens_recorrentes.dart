@@ -1,21 +1,22 @@
 import 'dart:async';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
 import 'package:app/src/essencial/widgets/linha_valor.dart';
-import 'dart:math' as math;
 
 import 'package:app/src/essencial/config_sistema.dart';
-import 'package:app/src/essencial/constantes/assets_constantes.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
+import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_tamanhos_pizza.dart';
 import 'package:app/src/modulos/cardapio/modelos/valores_pizza.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/modal_adicionar_valor.dart';
+import 'package:app/src/modulos/cardapio/paginas/widgets/card_pedido_kit.dart';
+import 'package:app/src/modulos/cardapio/uteis/produto_vendido_por_peso.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/itens_recorrentes/provedores/provedor_itens_recorrentes.dart';
 import 'package:app/src/modulos/produto/paginas/pagina_produto.dart';
 import 'package:brasil_fields/brasil_fields.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -29,6 +30,7 @@ class CardItensRecorrentes extends StatefulWidget {
   // final TipoCardapio tipo;
   // final Function(bool increase) setarQuantidade;
   // final Function onTap;
+  final bool repetirDireto;
   final bool estaPesquisando;
   final SearchController? searchController;
   final Modelowordprodutos item;
@@ -40,6 +42,7 @@ class CardItensRecorrentes extends StatefulWidget {
 
   const CardItensRecorrentes({
     super.key,
+    this.repetirDireto = false,
     required this.estaPesquisando,
     required this.searchController,
     required this.item,
@@ -81,7 +84,7 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
   Timer? _tickerTempoLancado;
   // antiga animação card produto
   StreamController<String> tempoLancadoController = StreamController<String>();
-  bool _detalhesPizzaAbertos = false;
+  bool _detalhesAbertos = false;
 
   double _valorNumerico(Object? valor) {
     final texto = (valor ?? '0').toString().replaceAll(',', '.');
@@ -205,12 +208,22 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
       widget.searchController?.closeView(item.nome);
     }
 
-    final sucesso =
-        await provedorItensRecorrentes.inserir(widget.idComandaPedido, item);
-    if (sucesso && context.mounted) {
+    try {
+      final sucesso =
+          await provedorItensRecorrentes.inserir(widget.idComandaPedido, item);
+      if (!context.mounted) return;
+      if (!sucesso) throw StateError('Atendimento indisponível.');
       FeedbackUsuario.produtoAdicionado();
-      await provedorItensRecorrentes
-          .listarComandasPedidos(widget.idComandaPedido);
+      if (provedorItensRecorrentes.contexto == null) {
+        await provedorItensRecorrentes
+            .listarComandasPedidos(widget.idComandaPedido);
+      }
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:
+            Text('Não foi possível adicionar o item. Atualize o atendimento.'),
+      ));
     }
   }
 
@@ -311,23 +324,25 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
     );
   }
 
-  Widget _buildBotaoDetalhesPizza(BuildContext context) {
+  Widget _buildBotaoDetalhes(BuildContext context) {
     final cor = Theme.of(context).colorScheme.primary;
 
     return IconButton(
-      key: const Key('botao_detalhes_pizza_recorrente'),
-      tooltip: _detalhesPizzaAbertos ? 'Ocultar detalhes' : 'Mostrar detalhes',
+      key: _ehPizzaRecorrente(widget.item)
+          ? const Key('botao_detalhes_pizza_recorrente')
+          : const Key('botao_detalhes_recorrente'),
+      tooltip: _detalhesAbertos ? 'Ocultar detalhes' : 'Mostrar detalhes',
       visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(width: 34, height: 30),
+      constraints: const BoxConstraints.tightFor(width: 44, height: 40),
       padding: EdgeInsets.zero,
       color: cor,
       iconSize: 24,
-      icon: Icon(_detalhesPizzaAbertos
+      icon: Icon(_detalhesAbertos
           ? Icons.keyboard_arrow_up
           : Icons.keyboard_arrow_down),
       onPressed: () {
         setState(() {
-          _detalhesPizzaAbertos = !_detalhesPizzaAbertos;
+          _detalhesAbertos = !_detalhesAbertos;
         });
       },
     );
@@ -419,23 +434,25 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
 
   @override
   Widget build(BuildContext context) {
-    var item = widget.item;
+    final item = widget.item;
     final ehPizzaRecorrente = _ehPizzaRecorrente(item);
+    final config = provedorCardapio.usuarioProvedor.configbigchef;
+    final grupos =
+        OpcoesConferidas.paraPedido(item.gruposFinaisComCombo, config);
+    final temDetalhes = ehPizzaRecorrente || grupos.isNotEmpty;
+    final observacao = item.observacao?.trim() ?? '';
+    final porPeso = produtoVendidoPorPeso(item);
     final nomeItem = [item.nome, item.tamanho]
         .where((parte) => parte.trim().isNotEmpty)
         .join(' ');
-
-    // if (provedorCardapio.tamanhosPizza != null && item.tamanhosPizza!.where((element) => element.id == provedorCardapio.tamanhosPizza!.id).firstOrNull != null) {
-    //   item.valorVenda = item.tamanhosPizza!.where((element) => element.id == provedorCardapio.tamanhosPizza!.id).first.valor;
-    // }
 
     return ListenableBuilder(
       listenable: _alteracoes,
       builder: (context, snapshot) {
         return LayoutBuilder(builder: (context, constraints) {
-          final compacto = constraints.maxWidth < 360 ||
+          final compacto = constraints.maxWidth < 320 ||
               MediaQuery.textScalerOf(context).scale(14) > 19;
-          final larguraImagem = compacto ? 64.0 : 100.0;
+          final larguraImagem = compacto ? 60.0 : 80.0;
           final chaveItemRecorrente =
               provedorItensRecorrentes.chaveDoItemRecorrente(item);
           final quantidadeNoCarrinho =
@@ -445,41 +462,35 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
               .toStringAsFixed(quantidadeNoCarrinho % 1 == 0 ? 0 : 2)
               .replaceAll('.', ',');
           final cs = Theme.of(context).colorScheme;
-          final resumo = ConstrainedBox(
-            constraints: BoxConstraints(
-                minWidth: 70, maxWidth: compacto ? double.infinity : 132),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (ehPizzaRecorrente) ...[
-                  _buildBotaoDetalhesPizza(context),
-                  const SizedBox(height: 8),
-                ],
-                _buildValorResumo(context, item),
-              ],
-            ),
-          );
+          final detalhe = Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(color: cs.onSurfaceVariant);
           return Card(
-            clipBehavior: Clip.hardEdge,
+            clipBehavior: Clip.antiAlias,
+            elevation: 0,
+            margin: const EdgeInsets.fromLTRB(4, 4, 4, 6),
             color: marcado
-                ? cs.secondaryContainer.withValues(alpha: 0.25)
-                : cs.surface,
+                ? Color.alphaBlend(cs.primary.withValues(alpha: 0.09),
+                    VisualAtendimento.superficie(context))
+                : VisualAtendimento.superficie(context),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
               side: BorderSide(
                 color: marcado ? cs.primary : cs.outlineVariant,
-                width: marcado ? 1.4 : 1,
+                width: marcado ? 1.2 : 0.65,
               ),
             ),
             child: InkWell(
               key: widget.key,
               onTap: () async {
-                // final idComanda = provedorCardapio.idComanda;
-                // final idMesa = provedorCardapio.idMesa;
-
-                // TODO: ARRUMAR AQUI
-                if (provedorCardapio.tamanhosPizza != null) {
+                if (widget.repetirDireto &&
+                    _valorNumerico(item.valorVenda) > 0) {
+                  await _inserirItemRecorrente(context, item);
+                  return;
+                }
+                if (!widget.repetirDireto &&
+                    provedorCardapio.tamanhosPizza != null) {
                   final estavaSelecionado = provedorCardapio
                       .saboresPizzaSelecionados
                       .any((element) => element.id == item.id);
@@ -530,12 +541,13 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
                   return;
                 }
 
-                if (ehPizzaRecorrente) {
+                if (!widget.repetirDireto && ehPizzaRecorrente) {
                   await _inserirItemRecorrente(context, item);
                   return;
                 }
 
-                if (item.habilTipo == 'Pacote' || item.habilTipo == 'kit') {
+                if (!widget.repetirDireto &&
+                    (item.habilTipo == 'Pacote' || item.habilTipo == 'kit')) {
                   _abrirProduto(item);
                   return;
                 }
@@ -568,268 +580,157 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
 
                 if (!context.mounted) return;
 
-                await _inserirItemRecorrente(context, widget.item);
-                // await carrinhoProvedor
-                //     .inserir(
-                //   Modelowordprodutos(
-                //     id: item.id,
-                //     nome: item.nome,
-                //     codigo: item.codigo,
-                //     estoque: item.estoque,
-                //     tamanho: item.tamanho,
-                //     foto: item.foto,
-                //     ativo: item.ativo,
-                //     descricao: item.descricao,
-                //     valorVenda: valor,
-                //     categoria: item.categoria,
-                //     nomeCategoria: item.nomeCategoria,
-                //     habilTipo: item.habilTipo,
-                //     ingredientes: item.ingredientes,
-                //     ativarCustoDeProducao: item.ativarCustoDeProducao,
-                //     ativarEdQtd: item.ativarEdQtd,
-                //     ativoLoja: item.ativoLoja,
-                //     dataLancado: item.dataLancado,
-                //     destinoDeImpressao: item.destinoDeImpressao,
-                //     habilItensRetirada: item.habilItensRetirada,
-                //     novo: item.novo,
-                //     observacao: item.observacao,
-                //     opcoesPacotes: item.opcoesPacotes,
-                //     quantidadePessoa: item.quantidadePessoa,
-                //     valorRestoDivisao: item.valorRestoDivisao,
-                //     valorTotalVendas: item.valorTotalVendas,
-                //     tamanhoLista: item.tamanhoLista,
-                //     quantidade: 1,
-                //   ),
-                //   provedorCardapio.tipo.nome,
-                //   mesa,
-                //   comanda,
-                //   item.valorVenda,
-                //   '',
-                //   item.id,
-                //   item.nome,
-                //   item.quantidade,
-                //   '',
-                // )
-                //     .then((sucesso) {
-                //   if (sucesso) {
-                //     // provedorCardapio.resetarTudo();
-                //     return;
-                //   }
-
-                //   if (context.mounted) {
-                //     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                //     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                //       content: Text('Ocorreu um erro'),
-                //       showCloseIcon: true,
-                //     ));
-                //   }
-                // }).whenComplete(() {});
+                final copia = Modelowordprodutos.fromMap(item.toMap())
+                  ..valorVenda = valor.replaceAll(',', '.');
+                await _inserirItemRecorrente(context, copia);
               },
-              onLongPress: () async {
-                if (ehPizzaRecorrente) {
-                  await _inserirItemRecorrente(context, item);
-                  return;
-                }
+              onLongPress: widget.repetirDireto
+                  ? null
+                  : () async {
+                      if (ehPizzaRecorrente) {
+                        await _inserirItemRecorrente(context, item);
+                        return;
+                      }
 
-                _abrirProduto(item);
-              },
-              borderRadius: BorderRadius.circular(5),
+                      _abrirProduto(item);
+                    },
+              borderRadius: BorderRadius.circular(14),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Stack(
-                    children: [
-                      if (item.descontoProduto != null) ...[
-                        Positioned(
-                          top: 17,
-                          left: -37,
-                          child: SizedBox(
-                            width: 120,
-                            child: Transform.rotate(
-                              angle: -math.pi / 4,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.deepOrange,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.grey.withValues(alpha: 0.5),
-                                      spreadRadius: 0,
-                                      blurRadius: 7,
-                                      offset: const Offset(
-                                          0, 3), // changes position of shadow
-                                    ),
-                                  ],
-                                ),
-                                child: const Text('Promoção',
-                                    style: TextStyle(
-                                        fontSize: 10, color: Colors.white),
-                                    textAlign: TextAlign.center),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (item.opcoesPacotes != null &&
-                          item.opcoesPacotes!
-                              .where((element) => element.id == 1)
-                              .isNotEmpty) ...[
-                        Positioned(
-                          top: 17,
-                          left: -37,
-                          child: SizedBox(
-                            width: 120,
-                            child: Transform.rotate(
-                              angle: -math.pi / 4,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.blue,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.grey.withValues(alpha: .5),
-                                      spreadRadius: 0,
-                                      blurRadius: 7,
-                                      offset: const Offset(
-                                          0, 3), // changes position of shadow
-                                    ),
-                                  ],
-                                ),
-                                child: const Text('Cortesia',
-                                    style: TextStyle(
-                                        fontSize: 10, color: Colors.white),
-                                    textAlign: TextAlign.center),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          item.foto.isEmpty
-                              ? Image.asset(Assets.produtoAsset,
-                                  width: larguraImagem, height: larguraImagem)
-                              : ClipRRect(
-                                  borderRadius: BorderRadius.circular(8.0),
-                                  child: CachedNetworkImage(
-                                    width: larguraImagem,
-                                    height: larguraImagem,
-                                    fit: BoxFit.contain,
-                                    fadeOutDuration:
-                                        const Duration(milliseconds: 100),
-                                    placeholder: (context, url) =>
-                                        const SizedBox(
-                                      height: 50.0,
-                                      width: 50.0,
-                                      child: Center(
-                                          child: CircularProgressIndicator()),
-                                    ),
-                                    errorWidget: (context, url, error) =>
-                                        const Icon(Icons.error),
-                                    imageUrl: item.foto,
-                                  ),
-                                ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.start,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                    child: Row(
+                      children: [
+                        FotoProduto(
+                            foto: item.foto,
+                            lado: larguraImagem,
+                            icone: Icons.fastfood_rounded),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(nomeItem,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 2),
+                              Wrap(spacing: 8, children: [
+                                if (item.codigo.isNotEmpty &&
+                                    item.codigo != '0')
+                                  Text('Código: ${item.codigo}',
+                                      style: detalhe),
+                                if (porPeso)
+                                  Text(formatarQuantidadeEmGramas(item),
+                                      style: detalhe)
+                                else
                                   Text(
-                                    nomeItem,
-                                    style: const TextStyle(fontSize: 17),
-                                  ),
-                                  Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 5),
-                                    child: Text(
-                                      'Código: ${item.codigo}',
-                                      style: const TextStyle(
-                                        color:
-                                            Color.fromARGB(255, 111, 111, 111),
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 3),
-                                    child: Text(
-                                      'Quant. ${item.quantidade?.toStringAsFixed(0)}',
-                                      style: const TextStyle(
-                                        color:
-                                            Color.fromARGB(255, 111, 111, 111),
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                  StreamBuilder<String>(
-                                    stream: tempoLancadoController.stream,
-                                    initialData: 'Carregando',
-                                    builder: (context, snapshot) {
-                                      return Text(
-                                          "Item lançado há: ${snapshot.data ?? 'agora'}",
-                                          style: const TextStyle(fontSize: 13));
-                                    },
-                                  ),
-                                  if (marcado) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '$quantidadeTexto no carrinho',
-                                      key: ValueKey(
-                                          'quantidade_carrinho_recorrente_$chaveItemRecorrente'),
-                                      style: TextStyle(
-                                        color: cs.primary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                  if (compacto)
-                                    Align(
-                                        alignment: Alignment.centerRight,
-                                        child: resumo),
-                                ],
-                              ),
-                            ),
+                                      '${(item.quantidade ?? 1).toStringAsFixed(0)}× na conta',
+                                      style: detalhe),
+                                if (item.descontoProduto != null)
+                                  Text('Promoção', style: detalhe),
+                                if (item.opcoesPacotes?.any((o) => o.id == 1) ==
+                                    true)
+                                  Text('Cortesia', style: detalhe),
+                              ]),
+                              if (observacao.isNotEmpty && !ehPizzaRecorrente)
+                                Text(observacao,
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium),
+                              const SizedBox(height: 6),
+                              _buildValorResumo(context, item),
+                            ],
                           ),
-                          if (!compacto)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: resumo,
-                            ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        const SizedBox(width: 6),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: marcado
+                                ? cs.primary
+                                : cs.primary.withValues(alpha: 0.09),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Icon(Icons.add_shopping_cart_rounded,
+                                semanticLabel: 'Adicionar ao carrinho',
+                                size: 20,
+                                color: marcado ? cs.onPrimary : cs.primary),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  // if (provedorCardapio.saboresPizzaSelecionados.where((element) => element.id == item.id).isNotEmpty) ...[
-                  //   Positioned(
-                  //     right: 10,
-                  //     top: 10,
-                  //     child: Container(
-                  //       decoration: BoxDecoration(
-                  //         color: Colors.green,
-                  //         borderRadius: BorderRadius.circular(30),
-                  //       ),
-                  //       child: const Padding(
-                  //         padding: EdgeInsets.all(2.0),
-                  //         child: Icon(Icons.check, color: Color.fromRGBO(255, 255, 255, 1)),
-                  //       ),
-                  //     ),
-                  //   ),
-                  // ],
-                  if (ehPizzaRecorrente) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 8, 6),
+                    child: Row(
+                      children: [
+                        Icon(
+                            marcado
+                                ? Icons.check_circle_outline
+                                : Icons.schedule_rounded,
+                            color: marcado ? cs.primary : cs.onSurfaceVariant,
+                            size: 16),
+                        const SizedBox(width: 5),
+                        Expanded(
+                            child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            StreamBuilder<String>(
+                              stream: tempoLancadoController.stream,
+                              initialData: 'agora',
+                              builder: (context, snapshot) {
+                                return Text(
+                                  widget.repetirDireto
+                                      ? snapshot.data == 'agora'
+                                          ? 'Lançado agora'
+                                          : 'Lançado há ${snapshot.data}'
+                                      : "Item lançado há: ${snapshot.data ?? 'agora'}",
+                                  style: detalhe,
+                                );
+                              },
+                            ),
+                            if (marcado)
+                              Text('$quantidadeTexto no carrinho',
+                                  key: ValueKey(
+                                      'quantidade_carrinho_recorrente_$chaveItemRecorrente'),
+                                  style: detalhe?.copyWith(
+                                      color: cs.primary,
+                                      fontWeight: FontWeight.w700)),
+                          ],
+                        )),
+                        if (temDetalhes) _buildBotaoDetalhes(context),
+                      ],
+                    ),
+                  ),
+                  if (temDetalhes) ...[
                     AnimatedSize(
                       duration: const Duration(milliseconds: 180),
                       curve: Curves.easeOutCubic,
                       alignment: Alignment.topCenter,
-                      child: _detalhesPizzaAbertos
+                      child: _detalhesAbertos
                           ? Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Divider(height: 1),
-                                _buildDetalhesPizza(context, item),
+                                if (ehPizzaRecorrente)
+                                  _buildDetalhesPizza(context, item)
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        12, 4, 12, 10),
+                                    child: OpcoesConferidas(
+                                      grupos: grupos,
+                                      retirarAcompanhamentos: config
+                                              ?.imprimirAcompanhamentosRetirados ==
+                                          true,
+                                      titulosEtapas: config?.titulosEtapasVenda,
+                                      descricoesEtapas:
+                                          config?.descricoesEtapasVenda,
+                                    ),
+                                  ),
                               ],
                             )
                           : const SizedBox(width: double.infinity),

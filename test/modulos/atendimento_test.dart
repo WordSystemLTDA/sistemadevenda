@@ -199,6 +199,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late ModuloAtendimentoTeste modulo;
 
+  // O pumpAndSettle aguarda frames, mas não avança o relógio até o fim
+  // do intervalo mínimo entre leituras dos provedores de atendimento.
+  const intervaloConsulta = Duration(milliseconds: 750);
+
   setUpAll(carregarFontesDeTeste);
 
   setUp(() {
@@ -238,6 +242,11 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    if (pagina is PaginaMesas ||
+        pagina is PaginaComandas ||
+        pagina is PaginaBalcao) {
+      await tester.pump(intervaloConsulta);
+    }
   }
 
   for (final mesa in [true, false]) {
@@ -296,7 +305,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       mesas.complete([]);
       comandas.complete([]);
-      await tester.pump();
+      await tester.pump(intervaloConsulta);
       expect(tester.takeException(), isNull);
     });
   }
@@ -312,10 +321,13 @@ void main() {
     await tester.enterText(busca, 'Joao');
     await tester.pump(const Duration(milliseconds: 300));
     expect(modulo.balcao.pesquisas, ['', 'Joao']);
-    await modulo.provedorBalcao.listar();
+    final atualizacao = modulo.provedorBalcao.listar();
+    await tester.pump(intervaloConsulta);
+    await atualizacao;
     expect(modulo.balcao.pesquisas.last, 'Joao');
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Limpar busca'));
+    await tester.pump(intervaloConsulta);
     await tester.pumpAndSettle();
     expect(modulo.balcao.pesquisas.last, '');
     await tester.enterText(busca, 'Pendente');
@@ -354,6 +366,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(modulo.balcao.pesquisas.length, consultasAntes + 1);
+    await tester.pump(intervaloConsulta);
     expect(tester.takeException(), isNull);
   });
 
@@ -648,34 +661,39 @@ void main() {
     await capturarTela(tester, 'venda_balcao_320_fonte_ampliada');
   });
 
-  test('balcao agrupa nova busca durante carregamento e ignora resposta antiga',
-      () async {
+  testWidgets(
+      'balcao agrupa nova busca durante carregamento e ignora resposta antiga',
+      (tester) async {
     modulo.balcao.controlarRespostas = true;
     final antiga = modulo.provedorBalcao.listar(pesquisa: 'Jo');
     final atual = modulo.provedorBalcao.listar(pesquisa: 'Joao');
     expect(modulo.balcao.pendentes, hasLength(1));
     modulo.balcao.pendentes.first.completeError(Exception('Conexao antiga'));
-    await Future<void>.delayed(Duration.zero);
+    await tester.pump(intervaloConsulta);
     expect(modulo.balcao.pendentes, hasLength(2));
     modulo.balcao.pendentes.last.complete([]);
     await Future.wait([antiga, atual]);
     expect(modulo.provedorBalcao.erro, isNull);
     expect(modulo.provedorBalcao.listando, isFalse);
     expect(modulo.provedorBalcao.pesquisaAtual, 'Joao');
+    await tester.pump(intervaloConsulta);
   });
 
-  test('balcao libera carregamento apos falha e aceita tentar novamente',
-      () async {
+  testWidgets('balcao libera carregamento apos falha e aceita tentar novamente',
+      (tester) async {
     modulo.balcao.controlarRespostas = true;
     final consulta = modulo.provedorBalcao.listar();
+    await tester.pump(intervaloConsulta);
     modulo.balcao.pendentes.last.completeError(Exception('Sem conexao'));
     await consulta;
     expect(modulo.provedorBalcao.erro, isNotNull);
     expect(modulo.provedorBalcao.listando, isFalse);
     final tentativa = modulo.provedorBalcao.listar();
+    await tester.pump(intervaloConsulta);
     modulo.balcao.pendentes.last.complete([]);
     await tentativa;
     expect(modulo.provedorBalcao.erro, isNull);
+    await tester.pump(intervaloConsulta);
   });
 
   test('comanda finalizada fica livre imediatamente', () {
@@ -987,14 +1005,15 @@ void main() {
     expect(card.dataultimopedido, isNotNull);
   });
 
-  test('comandas preserva lista sem exibir erro durante timeout offline',
-      () async {
+  testWidgets('comandas preserva lista sem exibir erro durante timeout offline',
+      (tester) async {
     await modulo.provedorComandas.listarComandas('');
     final listaAntiga = modulo.provedorComandas.comandas;
     expect(listaAntiga.single.comandas, isNotEmpty);
 
     modulo.comandas.controlarRespostas = true;
     final consulta = modulo.provedorComandas.listarComandas('Bruno');
+    await tester.pump(intervaloConsulta);
     modulo.comandas.pendentes.last
         .completeError(TimeoutException('Future not completed'));
 
@@ -1005,20 +1024,23 @@ void main() {
     expect(modulo.provedorComandas.listando, isFalse);
 
     final tentativa = modulo.provedorComandas.listarComandas('');
+    await tester.pump(intervaloConsulta);
     modulo.comandas.pendentes.last.complete([]);
     await tentativa;
     expect(modulo.provedorComandas.erro, isNull);
+    await tester.pump(intervaloConsulta);
   });
 
-  test('comandas ignora timeout de consulta antiga quando existe busca nova',
-      () async {
+  testWidgets(
+      'comandas ignora timeout de consulta antiga quando existe busca nova',
+      (tester) async {
     modulo.comandas.controlarRespostas = true;
     final antiga = modulo.provedorComandas.listarComandas('Bruno');
     final atual = modulo.provedorComandas.listarComandas('Bruno Masson');
     expect(modulo.comandas.pendentes, hasLength(1));
     modulo.comandas.pendentes.first
         .completeError(TimeoutException('Future not completed'));
-    await Future<void>.delayed(Duration.zero);
+    await tester.pump(intervaloConsulta);
     expect(modulo.comandas.pendentes, hasLength(2));
 
     modulo.comandas.pendentes.last.complete([]);
@@ -1026,16 +1048,18 @@ void main() {
 
     expect(modulo.provedorComandas.erro, isNull);
     expect(modulo.provedorComandas.listando, isFalse);
+    await tester.pump(intervaloConsulta);
   });
 
-  test('mesas preserva lista sem exibir erro durante timeout offline',
-      () async {
+  testWidgets('mesas preserva lista sem exibir erro durante timeout offline',
+      (tester) async {
     await modulo.provedorMesas.listarMesas('');
     final listaAntiga = modulo.provedorMesas.mesas;
     expect(listaAntiga.single.mesas, isNotEmpty);
 
     modulo.mesas.controlarRespostas = true;
     final consulta = modulo.provedorMesas.listarMesas('Varanda');
+    await tester.pump(intervaloConsulta);
     modulo.mesas.pendentes.last
         .completeError(TimeoutException('Future not completed'));
 
@@ -1046,8 +1070,10 @@ void main() {
     expect(modulo.provedorMesas.listando, isFalse);
 
     final tentativa = modulo.provedorMesas.listarMesas('');
+    await tester.pump(intervaloConsulta);
     modulo.mesas.pendentes.last.complete([]);
     await tentativa;
     expect(modulo.provedorMesas.erro, isNull);
+    await tester.pump(intervaloConsulta);
   });
 }

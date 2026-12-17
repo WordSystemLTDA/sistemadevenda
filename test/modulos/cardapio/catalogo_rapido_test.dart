@@ -8,6 +8,7 @@ import 'package:app/src/modulos/cardapio/provedores/favoritos_produtos.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_produtos.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -118,6 +119,59 @@ void main() {
     ));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('foto vertical preenche o card e o cabeçalho sem distorção',
+      (tester) async {
+    produtos.produtos.first
+      ..nome = 'Dog Burguer Frango'
+      ..habilTipo = 'Pacote'
+      ..foto = 'produtos/dog.jpg';
+    produtos.produtos[1].foto = 'imagens/sem-foto.png?v=2';
+
+    const url =
+        'https://bigchef.com.br/sistema/apis_restaurantes/imagens/produtos/dog.jpg';
+    final cache = PaintingBinding.instance.imageCache;
+    for (final lado in [84, 104]) {
+      final imagem = (await tester.runAsync(
+          () => createTestImage(width: 90, height: 140, cache: false)))!;
+      final foto = ResizeImage.resizeIfNeeded(
+          (lado * 1.5).ceil(), null, const CachedNetworkImageProvider(url));
+      final chave = await foto.obtainKey(ImageConfiguration.empty);
+      cache.putIfAbsent(
+          chave,
+          () => OneFrameImageStreamCompleter(
+              Future.value(ImageInfo(image: imagem))));
+      addTearDown(() => cache.evict(chave));
+    }
+
+    void conferirFoto(double lado) {
+      final foto = find.byType(CachedNetworkImage);
+      expect(foto, findsOneWidget);
+      expect(tester.widget<CachedNetworkImage>(foto).imageUrl, url);
+      expect(tester.getSize(foto), Size.square(lado));
+      final imagem = tester.widget<RawImage>(
+          find.descendant(of: foto, matching: find.byType(RawImage)));
+      expect(imagem.image, isNotNull);
+      expect(imagem.fit, BoxFit.cover);
+      expect(imagem.alignment, Alignment.center);
+    }
+
+    await abrir(tester, tela: const Size(430, 932));
+    conferirFoto(84);
+    expect(
+        find.descendant(
+            of: find.widgetWithText(CardProduto, 'Suco natural 2'),
+            matching: find.byIcon(Icons.fastfood_rounded)),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('adicionar_produto_0')));
+    await tester.pumpAndSettle();
+    conferirFoto(104);
+    await tester.tap(find.byTooltip('Aumentar quantidade do produto'));
+    await tester.pumpAndSettle();
+    conferirFoto(104);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('microfone fica oculto no cardapio enquanto voz esta desativada',
       (tester) async {

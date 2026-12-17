@@ -23,6 +23,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../cardapio/montagem_pizza_test.dart' show DioClienteTeste;
+import '../../suporte/captura_tela.dart';
+import '../../essencial/utils/impressao_preparo_test.dart' show produto;
+import 'package:app/src/modulos/cardapio/servicos/armazenamento_carrinhos.dart';
 
 class ServicosCategoriaTeste extends Fake implements ServicosCategoria {
   @override
@@ -86,6 +89,7 @@ class ModuloItensRecorrentesTeste extends Module {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(carregarFontesDeTeste);
   late ModuloItensRecorrentesTeste modulo;
 
   setUp(() {
@@ -95,6 +99,7 @@ void main() {
   });
 
   tearDown(() {
+    modulo.provedorItensRecorrentes.dispose();
     modulo.server.dispose();
     modulo.apiPagina.cliente.close();
     Modular.destroy();
@@ -158,6 +163,108 @@ void main() {
 
     expect(find.text('Nenhum item recorrente'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'mostra cliente, separa personalizações e repete sem perder a montagem',
+      (tester) async {
+    tester.view.physicalSize = const Size(368, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final lanche = produto(id: '12', nome: 'Dog Burguer Frango', codigo: '12')
+      ..iditensvenda = 'local-item:20'
+      ..valorVenda = '35.00'
+      ..habilTipo = 'Pacote'
+      ..observacao = 'Sem cebola'
+      ..opcoesPacotesListaFinal = [
+        ModeloOpcoesPacotes(
+            id: 7,
+            titulo: 'Adicionais',
+            obrigatorio: false,
+            dados: [
+              ModeloDadosOpcoesPacotes(
+                  id: '1', nome: 'Bacon', valor: '5.00', quantidade: 1)
+            ])
+      ];
+    final dados = {
+      'id': '104',
+      'idComanda': '4',
+      'idMesa': '0',
+      'status': 'Andamento',
+      'nome': '',
+      'nomeCliente': 'Ana',
+      'observacaoDoPedido': 'Bruno',
+      'produtos': [
+        lanche.toMap(),
+        lanche.toMap(),
+        {...lanche.toMap(), 'observacao': 'Sem tomate'},
+        produto(id: '4', nome: 'Suco de laranja', codigo: '4').toMap(),
+        {
+          ...lanche.toMap(),
+          'nome': 'Brinde · Água',
+          'valorVenda': '0',
+          'iditensvenda': '51'
+        },
+      ],
+    };
+    modulo.apiPagina.resposta = dados;
+    await tester.pumpWidget(const RepaintBoundary(
+      key: ValueKey('captura'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: PaginaItensRecorrentes(
+          tipo: TipoCardapio.comanda,
+          nomeAtendimento: 'Comanda: 1',
+          idComanda: '4',
+          idComandaPedido: '104',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Comanda: 1'), findsOneWidget);
+    expect(find.text('Ana'), findsOneWidget);
+    expect(find.text('Bruno'), findsNothing);
+    expect(find.text('Dog Burguer Frango'), findsNWidgets(2));
+    expect(find.text('Brinde · Água'), findsNothing);
+    await tester.tap(find.text('Sem cebola'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 no carrinho'), findsOneWidget);
+    final repetido = modulo.provedorItensRecorrentes.itensCarrinho.single;
+    expect(repetido.observacao, 'Sem cebola');
+    expect(repetido.quantidade, 1);
+    expect(
+        repetido.opcoesPacotesListaFinal!.single.dados!.single.nome, 'Bacon');
+    await capturarTela(tester, 'itens_recorrentes');
+    dados['nomeCliente'] = 'Sem Cliente';
+    await tester.tap(find.byTooltip('Atualizar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bruno'), findsOneWidget);
+    dados['status'] = 'Fechamento';
+    await tester.tap(find.byTooltip('Atualizar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sem tomate'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(modulo.provedorItensRecorrentes.itensCarrinho, hasLength(1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('reúne os rascunhos do mesmo atendimento uma única vez', () async {
+    final recorrentes = modulo.provedorItensRecorrentes;
+    recorrentes.selecionarAtendimento(
+        idAtendimento: '104', tipo: 'comanda', idRecurso: '4');
+    final conta = recorrentes.contexto!;
+    final banco = ArmazenamentoCarrinhos.instancia;
+    await recorrentes.inserir('104', produto(id: '2'));
+    await banco.alterar(conta, (itens) => itens.add(produto(id: '1')));
+    for (var i = 0; i < 2; i++) {
+      recorrentes.selecionarAtendimento(
+          idAtendimento: '104', tipo: 'comanda', idRecurso: '4');
+      await recorrentes.carregarCarrinhoDoCardapio('104');
+      expect(recorrentes.itensCarrinho.map((item) => item.id), ['1', '2']);
+      expect(await banco.listar(conta, recorrentes: true), isEmpty);
+    }
   });
 
   testWidgets('card recorrente aceita produto antigo incompleto no Android',

@@ -1,4 +1,5 @@
 import 'package:app/src/essencial/widgets/descricao_etapa.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/montagem_ingrediente_cardapio.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/material.dart';
 
 class EtapaMontagemCardapio extends StatefulWidget {
   final String nomeProduto;
+  final String foto;
   final String valor;
   final String? descricaoEtapa;
   final List<ModeloDadosOpcoesPacotes> ingredientes;
@@ -24,6 +26,7 @@ class EtapaMontagemCardapio extends StatefulWidget {
   const EtapaMontagemCardapio({
     super.key,
     required this.nomeProduto,
+    this.foto = '',
     required this.valor,
     this.descricaoEtapa,
     required this.ingredientes,
@@ -115,12 +118,16 @@ class _EtapaMontagemCardapioState extends State<EtapaMontagemCardapio> {
             icon: const Icon(Icons.arrow_back_rounded),
           ),
           const SizedBox(width: 2),
+          if (FotoProduto.temFoto(widget.foto)) ...[
+            FotoProduto(foto: widget.foto, lado: compacto ? 44 : 56),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
                 widget.nomeProduto,
-                maxLines: 1,
+                maxLines: compacto ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 style:
                     const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),

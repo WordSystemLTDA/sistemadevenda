@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:app/src/essencial/config_sistema.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
+import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
@@ -8,6 +10,7 @@ import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_pedido_kit.dart';
 import 'package:app/src/modulos/cardapio/uteis/nome_exibicao_produto.dart';
 import 'package:app/src/modulos/cardapio/uteis/produto_vendido_por_peso.dart';
+import 'package:app/src/modulos/finalizar_pagamento/uteis/calculo_finalizacao_atendimento.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
 
@@ -25,6 +28,9 @@ class CardProdutoAcompanhar extends StatefulWidget {
   final bool podeExcluir;
   final VoidCallback? onExcluir;
   final bool cabecalhoAdaptavel;
+  final int lancamentos;
+  final bool aguardandoEnvio;
+  final bool ocupado;
   final ModeloConfigBigchef? configuracao;
   final Widget? rodape;
   final bool destacado;
@@ -46,6 +52,9 @@ class CardProdutoAcompanhar extends StatefulWidget {
     this.podeExcluir = false,
     this.onExcluir,
     this.cabecalhoAdaptavel = false,
+    this.lancamentos = 1,
+    this.aguardandoEnvio = false,
+    this.ocupado = false,
     this.configuracao,
     this.rodape,
     this.destacado = false,
@@ -65,11 +74,11 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
   bool _isExpanded = false;
 
   Timer? _tickerTempoLancado;
-  // antiga animação card produto
-  StreamController<String> tempoLancadoController = StreamController<String>();
+  final tempoLancadoController = StreamController<String>();
 
   @override
   void initState() {
+    super.initState();
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 150),
@@ -79,10 +88,11 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
       curve: Curves.fastOutSlowIn,
     );
     _sizeTween = Tween(begin: 0, end: 1);
-    _updateTimer();
-    _tickerTempoLancado ??=
-        Timer.periodic(const Duration(seconds: 1), (_) => _updateTimer());
-    super.initState();
+    if (widget.lancamentos == 1 && !widget.aguardandoEnvio) {
+      _updateTimer();
+      _tickerTempoLancado =
+          Timer.periodic(const Duration(seconds: 1), (_) => _updateTimer());
+    }
   }
 
   void _updateTimer() {
@@ -124,647 +134,249 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
 
   @override
   Widget build(BuildContext context) {
-    var item = widget.item;
-    final observacao = item.observacao?.trim() ?? '';
-    final temObservacao = observacao.isNotEmpty;
-    final quantidade = item.quantidade ?? 1;
-    final textoQuantidade = produtoVendidoPorPeso(item)
-        ? formatarQuantidadeEmGramas(item)
-        : quantidade.toStringAsFixed(0);
-    final valorUnitario = double.tryParse(item.valorVenda) ?? 0;
-    final valorTotal = valorUnitario * quantidade;
-    final nomeExibicao = nomeExibicaoProduto(item);
+    final item = widget.item;
+    final total = numeroMonetario(item.valorVenda) * (item.quantidade ?? 1);
     final grupos = OpcoesConferidas.paraPedido(
-        item.opcoesPacotesListaFinal, widget.configuracao);
-    final linhasNome = '\n'.allMatches(nomeExibicao).length + 1;
-    final acrescimoAlturaNome = (linhasNome - 1) * 18.0;
-
-    // var soma = item.adicionais.fold(
-    //   Modelowordadicionaisproduto(id: 'id', nome: 'nome', valor: '0', foto: 'foto', quantidade: 1, estaSelecionado: false, excluir: false),
-    //   (previousValue, element) {
-    //     return Modelowordadicionaisproduto(
-    //       id: '',
-    //       nome: '',
-    //       valor: (double.parse(previousValue.valor) + (double.parse(element.valor) * element.quantidade)).toStringAsFixed(2),
-    //       quantidade: 1,
-    //       estaSelecionado: false,
-    //       excluir: false,
-    //       foto: '',
-    //     );
-    //   },
-    // );
-    // var somaAcompanhamentos = item.acompanhamentos.fold(
-    //   Modelowordacompanhamentosproduto(id: 'id', nome: 'nome', valor: '0', foto: 'foto', estaSelecionado: false, excluir: false),
-    //   (previousValue, element) {
-    //     return Modelowordacompanhamentosproduto(
-    //       id: '',
-    //       nome: '',
-    //       valor: (double.parse(previousValue.valor) + (double.parse(element.valor))).toStringAsFixed(2),
-    //       estaSelecionado: false,
-    //       excluir: false,
-    //       foto: '',
-    //     );
-    //   },
-    // );
-
-    // var somaCortesias = item.cortesias.fold(
-    //   Modelowordcortesiasproduto(id: 'id', nome: 'nome', valor: '0', foto: 'foto', estaSelecionado: false, excluir: false, quantimaximaselecao: ''),
-    //   (previousValue, element) {
-    //     return Modelowordcortesiasproduto(
-    //       id: '',
-    //       nome: '',
-    //       quantimaximaselecao: '',
-    //       valor: (double.parse(previousValue.valor) + (double.parse(element.valor))).toStringAsFixed(2),
-    //       estaSelecionado: false,
-    //       excluir: false,
-    //       foto: '',
-    //     );
-    //   },
-    // );
-
-    final corDestaque = widget.corDestaque ??
-        (widget.destacado
-            ? Theme.of(context).colorScheme.primaryContainer
-            : null);
-    final corBordaDestaque = widget.corBordaDestaque ??
-        (widget.destacado ? Theme.of(context).colorScheme.primary : null);
+        item.gruposFinaisComCombo, widget.configuracao);
+    final cs = Theme.of(context).colorScheme;
+    final mostrarAcoes = (widget.podeEditar && widget.onEditar != null) ||
+        (widget.podeExcluir && widget.onExcluir != null);
 
     return Card(
-      color: corDestaque,
-      elevation: widget.cabecalhoAdaptavel ? 0 : null,
-      clipBehavior: widget.cabecalhoAdaptavel ? Clip.antiAlias : null,
+      color: widget.corDestaque ??
+          (widget.destacado
+              ? cs.primaryContainer
+              : widget.cabecalhoAdaptavel
+                  ? null
+                  : VisualAtendimento.superficie(context)),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(widget.cabecalhoAdaptavel ? 14 : 5),
-        side: corBordaDestaque == null
-            ? widget.cabecalhoAdaptavel
-                ? BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant)
-                : BorderSide.none
-            : BorderSide(color: corBordaDestaque),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: widget.corBordaDestaque ??
+              (widget.destacado ? cs.primary : cs.outlineVariant),
+          width: widget.cabecalhoAdaptavel ? 1 : 0.65,
+        ),
       ),
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.cabecalhoAdaptavel)
-            _cabecalhoDetalhado(context, valorTotal, grupos.isNotEmpty)
+            _cabecalhoDetalhado(context, total, grupos.isNotEmpty)
           else
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: (temObservacao ? 126 : 105) + acrescimoAlturaNome,
-              ),
-              child: InkWell(
-                onTap: () {
-                  _expandOnChanged();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(7.0),
-                  child: Stack(
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        // mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const SizedBox(height: 5),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  nomeExibicao,
-                                  // '${widget.item.quantidade!.toStringAsFixed(0)}x ${widget.item.nome} ',
-                                  // item.nome,
-                                  maxLines: linhasNome,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 30),
-                              Row(
-                                children: [
-                                  Text(
-                                    valorTotal.obterReal(),
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color:
-                                          Theme.of(context).colorScheme.primary,
-                                    ),
-                                    maxLines: 1,
-                                  ),
-                                  const SizedBox(width: 5),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Text("Código: ${item.codigo}"),
-                              const Spacer(),
-                              const Text("Quant.:  ",
-                                  style: TextStyle(fontSize: 13)),
-                              Text(textoQuantidade,
-                                  style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold)),
-                              const SizedBox(width: 5),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          StreamBuilder<String>(
-                            stream: tempoLancadoController.stream,
-                            initialData: 'Carregando',
-                            builder: (context, snapshot) {
-                              return Text("Item lançado há: ${snapshot.data!}",
-                                  style: const TextStyle(fontSize: 13));
-                            },
-                          ),
-                          if (temObservacao) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              'Observação: $observacao',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                          // Row(
-                          //   children: [
-                          //     const Text("Quantidade:  ", style: TextStyle(fontSize: 13)),
-                          //     Text(widget.item.quantidade!.toStringAsFixed(0), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                          //   ],
-                          // ),
-                          if (item.tamanho != '' && item.tamanho != '0')
-                            Text(item.tamanho),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 0.0),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                if (item.destinoDeImpressao != null &&
-                                    item.destinoDeImpressao!.nome
-                                        .isNotEmpty) ...[
-                                  // IconButton(
-                                  //   onPressed: () {
-                                  //     if (widget.dados != null) {
-                                  //       final duration = DateTime.now().difference(DateTime.parse(widget.dados!.dataAbertura!));
-                                  //       final newDuration = ConfigSistema.formatarHora(duration);
-
-                                  //       Impressao.comprovanteDeConsumo(
-                                  //         // tipoImpressao: '2',
-                                  //         // tipo: widget.tipo,
-                                  //         // comanda: widget.dados!.nome!,
-                                  //         numeroPedido: widget.dados!.numeroPedido!,
-                                  //         // nomeCliente: widget.dados!.nomeCliente!,
-                                  //         nomeEmpresa: widget.dados!.nomeEmpresa!,
-                                  //         produtos: [item],
-                                  //         celularEmpresa: widget.dados!.celularEmpresa ?? '',
-                                  //         cnpjEmpresa: widget.dados!.cnpjEmpresa ?? '',
-                                  //         enderecoEmpresa: widget.dados!.enderecoEmpresa ?? '',
-                                  //         local: '',
-                                  //         nomelancamento: widget.dados!.nomelancamento ?? [],
-                                  //         permanencia: newDuration,
-                                  //         somaValorHistorico: widget.dados!.somaValorHistorico ?? '',
-                                  //         tipodeentrega: widget.dados!.tipodeentrega ?? '',
-                                  //         total: widget.dados!.valorTotal ?? '',
-                                  //         valorentrega: widget.dados!.valorentrega ?? '',
-                                  //         nomeCliente: (widget.dados!.nomeCliente == '' ? null : widget.dados!.nomeCliente) ?? 'Sem Cliente',
-                                  //       );
-                                  //     }
-                                  //   },
-                                  //   icon: const Icon(Icons.print_rounded),
-                                  // ),
-                                ] else ...[
-                                  const SizedBox(),
-                                ],
-                                Row(
-                                  children: [
-                                    // IconButton(
-                                    //   icon: widget.item.quantidade! <= 1 ? const Icon(Icons.delete_outline_outlined) : const Icon(Icons.remove_circle_outline_outlined),
-                                    //   onPressed: () {
-                                    //     if (widget.item.quantidade! <= 1) {
-                                    //       showDialog(
-                                    //         context: context,
-                                    //         builder: (context) {
-                                    //           return AlertDialog(
-                                    //             title: const Text('Excluir produto'),
-                                    //             content: const SingleChildScrollView(
-                                    //               child: ListBody(
-                                    //                 children: <Widget>[
-                                    //                   Text('Deseja realmente excluir esse item?'),
-                                    //                 ],
-                                    //               ),
-                                    //             ),
-                                    //             actions: <Widget>[
-                                    //               TextButton(
-                                    //                 child: const Text('Cancelar'),
-                                    //                 onPressed: () {
-                                    //                   Navigator.of(context).pop();
-                                    //                 },
-                                    //               ),
-                                    //               TextButton(
-                                    //                 child: const Text('Excluir'),
-                                    //                 onPressed: () async {
-                                    //                   await carrinhoProvedor.removerComandasPedidos().then((sucesso) {
-                                    //                     if (context.mounted) {
-                                    //                       carrinhoProvedor.listarComandasPedidos();
-                                    //                       Navigator.pop(context);
-                                    //                     }
-
-                                    //                     if (sucesso) return;
-
-                                    //                     if (context.mounted) {
-                                    //                       ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                                    //                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                    //                         content: Text('Ocorreu um erro'),
-                                    //                         showCloseIcon: true,
-                                    //                       ));
-                                    //                     }
-                                    //                   });
-                                    //                 },
-                                    //               ),
-                                    //             ],
-                                    //           );
-                                    //         },
-                                    //       );
-                                    //     } else {
-                                    //       widget.setarQuantidade(false);
-                                    //     }
-                                    //   },
-                                    // ),
-                                    //
-                                    //
-                                    //
-                                    //
-                                    //
-                                    // const SizedBox(width: 10),
-                                    // SizedBox(
-                                    //   width: 30,
-                                    //   child: Text(
-                                    //     widget.item.quantidade!.toStringAsFixed(0),
-                                    //     textAlign: TextAlign.center,
-                                    //     style: const TextStyle(fontSize: 14),
-                                    //   ),
-                                    // ),
-                                    // const SizedBox(width: 60),
-                                    //
-                                    //
-                                    //
-                                    //
-                                    //
-                                    // IconButton(
-                                    //   icon: const Icon(Icons.add_circle_outline_outlined),
-                                    //   onPressed: () {
-                                    //     widget.setarQuantidade(true);
-                                    //   },
-                                    // ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      if ((item.opcoesPacotesListaFinal ?? []).isNotEmpty) ...[
-                        Positioned(
-                          top: 64 + acrescimoAlturaNome,
-                          right: 5,
-                          // bottom: 0,
-                          child: SizedBox(
-                            width: 20,
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 200),
-                              transitionBuilder: (child, anim) =>
-                                  RotationTransition(
-                                turns: child.key == const ValueKey('icon1')
-                                    ? Tween<double>(begin: 0.75, end: 1)
-                                        .animate(anim)
-                                    : Tween<double>(begin: 1, end: 1)
-                                        .animate(anim),
-                                child:
-                                    ScaleTransition(scale: anim, child: child),
-                              ),
-                              child: _isExpanded
-                                  ? const Icon(
-                                      Icons.keyboard_arrow_down_outlined,
-                                      key: ValueKey('icon1'))
-                                  : const Icon(
-                                      Icons.keyboard_arrow_up_outlined,
-                                      key: ValueKey('icon2'),
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          if ((widget.podeEditar && widget.onEditar != null) ||
-              (widget.podeExcluir && widget.onExcluir != null)) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final botoes = <Widget>[
-                    if (widget.podeExcluir && widget.onExcluir != null)
-                      OutlinedButton.icon(
-                        onPressed: widget.onExcluir,
-                        icon:
-                            const Icon(Icons.delete_outline_rounded, size: 20),
-                        label: const Text('Excluir Item'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 42),
-                          foregroundColor: Theme.of(context).colorScheme.error,
-                          side: BorderSide(
-                              color: Theme.of(context).colorScheme.error),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8)),
-                        ),
-                      ),
-                    if (widget.podeEditar && widget.onEditar != null)
-                      FilledButton.tonalIcon(
-                        onPressed: widget.onEditar,
-                        icon: const Icon(Icons.edit_outlined, size: 20),
-                        label: const Text('Editar Produto'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 42),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8)),
-                        ),
-                      ),
-                  ];
-                  if (botoes.length == 1) {
-                    return SizedBox(
-                        width: double.infinity, child: botoes.first);
-                  }
-                  if (constraints.maxWidth < 360) {
-                    return Column(
-                      children: [
-                        for (var i = 0; i < botoes.length; i++) ...[
-                          SizedBox(width: double.infinity, child: botoes[i]),
-                          if (i < botoes.length - 1) const SizedBox(height: 8),
-                        ],
-                      ],
-                    );
-                  }
-                  return Row(
-                    children: [
-                      Expanded(child: botoes.first),
-                      const SizedBox(width: 8),
-                      Expanded(child: botoes.last),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ],
+            _cabecalhoPedido(context, total, grupos.isNotEmpty),
           if (widget.rodape != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
               child: widget.rodape!,
             ),
-          SizeTransition(
-            sizeFactor: _sizeTween.animate(_animation),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (grupos.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                    child: OpcoesConferidas(
-                      grupos: grupos,
-                      retirarAcompanhamentos: widget
-                              .configuracao?.imprimirAcompanhamentosRetirados ==
+          if (grupos.isNotEmpty)
+            SizeTransition(
+              sizeFactor: _sizeTween.animate(_animation),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                child: OpcoesConferidas(
+                  grupos: grupos,
+                  retirarAcompanhamentos:
+                      widget.configuracao?.imprimirAcompanhamentosRetirados ==
                           true,
-                      titulosEtapas: widget.configuracao?.titulosEtapasVenda,
-                      descricoesEtapas:
-                          widget.configuracao?.descricoesEtapasVenda,
+                  titulosEtapas: widget.configuracao?.titulosEtapasVenda,
+                  descricoesEtapas: widget.configuracao?.descricoesEtapasVenda,
+                ),
+              ),
+            ),
+          if (mostrarAcoes) _acoes(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _cabecalhoPedido(BuildContext context, double total, bool temOpcoes) {
+    final item = widget.item;
+    final cs = Theme.of(context).colorScheme;
+    final tema = Theme.of(context).textTheme;
+    final compacto = MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(14) > 18;
+    final nome = nomeExibicaoProduto(item);
+    final quantidade = item.quantidade ?? 1;
+    final qtd = produtoVendidoPorPeso(item)
+        ? formatarQuantidadeEmGramas(item)
+        : '${quantidade == quantidade.roundToDouble() ? quantidade.toInt() : quantidade}×';
+    final observacao = item.observacao?.trim() ?? '';
+    final detalhe = tema.bodySmall?.copyWith(color: cs.onSurfaceVariant);
+    final tamanho = item.tamanho.trim();
+    return InkWell(
+      onTap: temOpcoes ? _expandOnChanged : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                FotoProduto(
+                  foto: item.foto,
+                  lado: compacto ? 60 : 80,
+                  icone: Icons.fastfood_rounded,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(nome,
+                          maxLines: nome.contains('\n') && !compacto
+                              ? '\n'.allMatches(nome).length + 1
+                              : null,
+                          overflow: nome.contains('\n') && !compacto
+                              ? TextOverflow.ellipsis
+                              : TextOverflow.visible,
+                          style: tema.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700, height: 1.25)),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: 0.09),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(qtd,
+                                style: tema.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.primary)),
+                          ),
+                          if (item.codigo.isNotEmpty && item.codigo != '0')
+                            Text('Código: ${item.codigo}', style: detalhe),
+                          if (tamanho.isNotEmpty && tamanho != '0')
+                            Text(tamanho, style: detalhe),
+                        ],
+                      ),
+                      Text(total.obterReal(),
+                          style: tema.titleMedium?.copyWith(
+                              color: VisualAtendimento.verde(context),
+                              fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+                if (temOpcoes)
+                  IconButton(
+                    tooltip: _isExpanded ? 'Ocultar detalhes' : 'Ver detalhes',
+                    onPressed: _expandOnChanged,
+                    style: IconButton.styleFrom(
+                      foregroundColor: cs.primary,
+                      backgroundColor: cs.primary.withValues(alpha: 0.08),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: AnimatedRotation(
+                      turns: _isExpanded ? .5 : 0,
+                      duration: const Duration(milliseconds: 150),
+                      child: const Icon(Icons.expand_more_rounded),
                     ),
                   ),
-                //   if (item.cortesias.isNotEmpty) ...[
-                //     const Padding(
-                //       padding: EdgeInsets.only(left: 10, top: 10),
-                //       child: Text('Cortesias', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                //     ),
-                //     ListView.builder(
-                //       padding: const EdgeInsets.only(left: 10, top: 5, right: 10, bottom: 0),
-                //       shrinkWrap: true,
-                //       physics: const NeverScrollableScrollPhysics(),
-                //       itemCount: item.cortesias.length,
-                //       itemBuilder: (context, index) {
-                //         final cortesia = item.cortesias[index];
-                //         return Row(
-                //           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //           children: [
-                //             Text(
-                //               cortesia.nome,
-                //               style: const TextStyle(fontSize: 15),
-                //             ),
-                //             Text(
-                //               double.parse(cortesia.valor) == 0 ? 'Grátis' : double.parse(cortesia.valor).obterReal(),
-                //               style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //             ),
-                //           ],
-                //         );
-                //       },
-                //     ),
-                //   ],
-                //   if (item.tamanhos.isNotEmpty) ...[
-                //     const Padding(
-                //       padding: EdgeInsets.only(left: 10, top: 10),
-                //       child: Text('Tamanho', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                //     ),
-                //     Padding(
-                //       padding: const EdgeInsets.only(left: 10.0, top: 5, right: 10, bottom: 0),
-                //       child: Row(
-                //         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //         children: [
-                //           Text(item.tamanhos.first.nome),
-                //           Text(
-                //             double.parse(item.tamanhos.first.valor).obterReal(),
-                //             style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //           ),
-                //         ],
-                //       ),
-                //     )
-                //   ],
-                //   if (item.kits.isNotEmpty) ...[
-                //     const Padding(
-                //       padding: EdgeInsets.only(left: 10, top: 10),
-                //       child: Text('Combo', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                //     ),
-                //     ListView.builder(
-                //       padding: const EdgeInsets.only(left: 10, top: 5, right: 10, bottom: 0),
-                //       shrinkWrap: true,
-                //       physics: const NeverScrollableScrollPhysics(),
-                //       itemCount: item.kits.length,
-                //       itemBuilder: (context, index) {
-                //         final kit = item.kits[index];
-
-                //         return CardPedidoKit(item: kit, somarValores: false);
-                //       },
-                //     ),
-                //   ],
-                //   if (item.acompanhamentos.isNotEmpty) ...[
-                //     const Padding(
-                //       padding: EdgeInsets.only(left: 10, top: 10),
-                //       child: Text('Acompanhamentos', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                //     ),
-                //     ListView.builder(
-                //       padding: const EdgeInsets.only(left: 10, top: 5, right: 10, bottom: 0),
-                //       shrinkWrap: true,
-                //       physics: const NeverScrollableScrollPhysics(),
-                //       itemCount: item.acompanhamentos.length,
-                //       itemBuilder: (context, index) {
-                //         final adicional = item.acompanhamentos[index];
-                //         return Row(
-                //           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //           children: [
-                //             Text(
-                //               adicional.nome,
-                //               style: const TextStyle(fontSize: 15),
-                //             ),
-                //             Text(
-                //               double.parse(adicional.valor) == 0 ? 'Grátis' : double.parse(adicional.valor).obterReal(),
-                //               style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //             ),
-                //           ],
-                //         );
-                //       },
-                //     ),
-                //   ],
-                //   if (item.adicionais.isNotEmpty) ...[
-                //     const Padding(
-                //       padding: EdgeInsets.only(left: 10, top: 10),
-                //       child: Text('Adicionais', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                //     ),
-                //     ListView.builder(
-                //       padding: const EdgeInsets.only(left: 10, top: 5, right: 10, bottom: 0),
-                //       shrinkWrap: true,
-                //       physics: const NeverScrollableScrollPhysics(),
-                //       itemCount: item.adicionais.length,
-                //       itemBuilder: (context, index) {
-                //         final adicional = item.adicionais[index];
-                //         return Row(
-                //           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //           children: [
-                //             Text(
-                //               '${adicional.quantidade}x ${adicional.nome}',
-                //               style: const TextStyle(fontSize: 15),
-                //             ),
-                //             Text(
-                //               (double.parse(adicional.valor) * adicional.quantidade).obterReal(),
-                //               style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //             ),
-                //           ],
-                //         );
-                //       },
-                //     ),
-                //   ],
-                //   if (item.itensRetiradas.isNotEmpty) ...[
-                //     const Padding(
-                //       padding: EdgeInsets.only(left: 10, top: 10),
-                //       child: Text('Itens Retiradas', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                //     ),
-                //     ListView.builder(
-                //       padding: const EdgeInsets.only(left: 10, top: 5, right: 10, bottom: 0),
-                //       shrinkWrap: true,
-                //       physics: const NeverScrollableScrollPhysics(),
-                //       itemCount: item.itensRetiradas.length,
-                //       itemBuilder: (context, index) {
-                //         final itemRetirada = item.itensRetiradas[index];
-
-                //         return Row(
-                //           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //           children: [
-                //             Text(itemRetirada.nome, style: const TextStyle(fontSize: 15)),
-                //           ],
-                //         );
-                //       },
-                //     ),
-                //   ],
-                //   const Padding(
-                //     padding: EdgeInsets.only(left: 10, top: 10),
-                //     child: Text('Valores', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                //   ),
-                //   Padding(
-                //     padding: const EdgeInsets.only(left: 10, top: 5, right: 10, bottom: 10),
-                //     child: Column(
-                //       children: [
-                //         Row(
-                //           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //           children: [
-                //             const Text('Produto'),
-                //             Text(
-                //               "${item.quantidade! > 1 ? '${item.quantidade}x de' : ''} ${(double.parse(item.valorVenda) - double.parse(soma.valor) - double.parse(somaAcompanhamentos.valor) - double.parse(somaCortesias.valor)).obterReal()}",
-                //               style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //             ),
-                //           ],
-                //         ),
-                //         if (item.cortesias.isNotEmpty) ...[
-                //           Row(
-                //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //             children: [
-                //               const Text('Cortesias'),
-                //               Text(
-                //                 double.parse(somaCortesias.valor).obterReal(),
-                //                 style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //               ),
-                //             ],
-                //           ),
-                //         ],
-                //         if (item.adicionais.isNotEmpty) ...[
-                //           Row(
-                //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //             children: [
-                //               const Text('Adicionais'),
-                //               Text(
-                //                 "${item.quantidade! > 1 && double.parse(soma.valor) > 0 ? '${item.quantidade}x de' : ''} ${double.parse(soma.valor).obterReal()}",
-                //                 style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //               ),
-                //             ],
-                //           ),
-                //         ],
-                //         if (item.acompanhamentos.isNotEmpty) ...[
-                //           Row(
-                //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //             children: [
-                //               const Text('Acompanhamentos'),
-                //               Text(
-                //                 double.parse(somaAcompanhamentos.valor).obterReal(),
-                //                 style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //               ),
-                //             ],
-                //           ),
-                //         ],
-                //         Row(
-                //           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                //           children: [
-                //             const Text('Total'),
-                //             Text(
-                //               ((double.parse(item.valorVenda)) * item.quantidade!).obterReal(),
-                //               style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 14),
-                //             ),
-                //           ],
-                //         ),
-                //       ],
-                //     ),
-                //   ),
               ],
             ),
+            if (observacao.isNotEmpty)
+              Text('Observação: $observacao', style: tema.bodyMedium),
+            Row(
+              spacing: 6,
+              children: [
+                Icon(
+                    widget.aguardandoEnvio
+                        ? Icons.cloud_upload_outlined
+                        : widget.lancamentos > 1
+                            ? Icons.layers_outlined
+                            : Icons.schedule_rounded,
+                    size: 16,
+                    color: cs.onSurfaceVariant),
+                Expanded(
+                  child: widget.aguardandoEnvio
+                      ? Text('Aguardando sincronização', style: detalhe)
+                      : widget.lancamentos > 1
+                          ? Text('${widget.lancamentos} lançamentos agrupados',
+                              style: detalhe)
+                          : StreamBuilder<String>(
+                              stream: tempoLancadoController.stream,
+                              initialData: 'agora',
+                              builder: (_, snapshot) => Text(
+                                snapshot.data == 'agora'
+                                    ? 'Lançado agora'
+                                    : 'Lançado há ${snapshot.data}',
+                                style: detalhe,
+                              ),
+                            ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _acoes(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final botoes = <Widget>[
+      if (widget.podeExcluir && widget.onExcluir != null)
+        TextButton.icon(
+          key: ValueKey('excluir_item_${widget.item.iditensvenda}'),
+          onPressed: widget.ocupado ? null : widget.onExcluir,
+          icon: const Icon(Icons.delete_outline_rounded, size: 19),
+          label: const Text('Excluir Item'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            foregroundColor: cs.error,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
+        ),
+      if (widget.podeEditar && widget.onEditar != null)
+        FilledButton.tonalIcon(
+          key: ValueKey('editar_item_${widget.item.iditensvenda}'),
+          onPressed: widget.ocupado ? null : widget.onEditar,
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: const Text('Editar Produto'),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            foregroundColor: cs.onPrimaryContainer,
+            backgroundColor: cs.primaryContainer,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(height: 1, color: cs.outlineVariant.withValues(alpha: .65)),
+          const SizedBox(height: 8),
+          LayoutBuilder(builder: (context, constraints) {
+            if (botoes.length == 1) return botoes.single;
+            if (constraints.maxWidth <
+                MediaQuery.textScalerOf(context).scale(275)) {
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 4,
+                  children: botoes);
+            }
+            return Row(spacing: 8, children: [
+              for (final botao in botoes) Expanded(child: botao),
+            ]);
+          }),
         ],
       ),
     );
@@ -812,10 +424,12 @@ class _CardProdutoAcompanharState extends State<CardProdutoAcompanhar>
           Wrap(spacing: 12, runSpacing: 4, children: [
             if (item.brindePromocional)
               Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.card_giftcard_outlined, size: 16, color: cores.primary),
+                Icon(Icons.card_giftcard_outlined,
+                    size: 16, color: cores.primary),
                 const SizedBox(width: 4),
-                Text('Brinde', style: tema.textTheme.labelMedium
-                    ?.copyWith(color: cores.primary, fontWeight: FontWeight.w700)),
+                Text('Brinde',
+                    style: tema.textTheme.labelMedium?.copyWith(
+                        color: cores.primary, fontWeight: FontWeight.w700)),
               ]),
             if (item.codigo.trim().isNotEmpty && item.codigo != '0')
               Text('Código: ${item.codigo}',

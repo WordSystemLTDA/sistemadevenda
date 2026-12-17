@@ -6,7 +6,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/valores_pizza.dart';
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:brasil_fields/brasil_fields.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
 import 'package:flutter/material.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:flutter_modular/flutter_modular.dart';
@@ -167,107 +167,114 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
         child: InkWell(
           onTap: () => _selecionarItem(context),
           child: LayoutBuilder(builder: (context, constraints) {
-            final temFoto = !widget.compacto &&
+            final temFoto = FotoProduto.temFoto(item.foto);
+            final compacto = widget.compacto || constraints.maxWidth < 350;
+            final controlesAbaixo = temFoto &&
                 adicional &&
-                item.foto?.isNotEmpty == true &&
-                constraints.maxWidth >= 400;
+                (constraints.maxWidth < 350 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 18);
+
+            Widget quantidade() => Semantics(
+                  label: 'Quantidade de ${item.nome}',
+                  value: '${selecionado?.quantidade ?? 0}',
+                  child: SizedBox(
+                    key: ValueKey('quantidade_adicional_${item.id}'),
+                    width: 128,
+                    height: 48,
+                    child: Row(children: [
+                      IconButton(
+                        tooltip: 'Diminuir ${item.nome}',
+                        constraints: const BoxConstraints.tightFor(
+                            width: 48, height: 48),
+                        padding: EdgeInsets.zero,
+                        onPressed: ativo &&
+                                (selecionado.quantidade ?? 1) > item.quantMinima
+                            ? () => _alterarQuantidade(-1)
+                            : null,
+                        icon: const Icon(Icons.remove_circle_outline, size: 24),
+                      ),
+                      SizedBox(
+                          width: 32,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('${selecionado?.quantidade ?? 0}',
+                                style: const TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w600)),
+                          )),
+                      IconButton(
+                        tooltip: 'Aumentar ${item.nome}',
+                        constraints: const BoxConstraints.tightFor(
+                            width: 48, height: 48),
+                        padding: EdgeInsets.zero,
+                        onPressed:
+                            item.podeAumentar(selecionado?.quantidade ?? 0)
+                                ? () => _alterarQuantidade(1)
+                                : null,
+                        icon: Icon(Icons.add_circle_outline,
+                            size: 24,
+                            color:
+                                item.podeAumentar(selecionado?.quantidade ?? 0)
+                                    ? cor
+                                    : null),
+                      ),
+                    ]),
+                  ),
+                );
+
+            final linha = Row(children: [
+              if (temFoto) ...[
+                FotoProduto(foto: item.foto!, lado: compacto ? 44 : 56),
+                const SizedBox(width: 8),
+              ],
+              if (!adicional)
+                if ([4, 11].contains(grupo.id) ||
+                    (grupo.id == 1 && item.limiteCortesia == 1) ||
+                    (grupo.ehCategoriaOpcoes && grupo.limiteOpcoes == 1))
+                  Radio<bool>(
+                      value: true,
+                      groupValue: ativo,
+                      onChanged: (_) => _selecionarItem(context))
+                else
+                  Checkbox(
+                      value: ativo, onChanged: (_) => _selecionarItem(context)),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(item.nome,
+                          style: TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w500)),
+                      if (adicional && item.regraAdicional.isNotEmpty)
+                        Text(item.regraAdicional,
+                            style: Theme.of(context).textTheme.bodySmall),
+                      if (meiaBorda) ...[
+                        const SizedBox(height: 5),
+                        _EtiquetaMeiaBorda(cor: cor),
+                      ],
+                      if (valor > 0) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                            meiaBorda && valorBase > valor
+                                ? 'Cobrança: ${valor.obterReal()} • inteira ${valorBase.obterReal()}'
+                                : valor.obterReal(),
+                            style: TextStyle(
+                                fontSize: 13, color: cs.onSurfaceVariant)),
+                      ],
+                    ]),
+              ),
+              if (adicional && !controlesAbaixo) ...[
+                const SizedBox(width: 6),
+                quantidade(),
+              ],
+            ]);
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              child: Row(children: [
-                if (temFoto) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: CachedNetworkImage(
-                      imageUrl: item.foto!,
-                      width: 44,
-                      height: 44,
-                      fit: BoxFit.cover,
-                      placeholder: (_, url) =>
-                          const SizedBox.square(dimension: 44),
-                      errorWidget: (_, url, error) =>
-                          const Icon(Icons.restaurant_outlined),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                if (!adicional)
-                  if ([4, 11].contains(grupo.id) || (grupo.id == 1 && item.limiteCortesia == 1) ||
-                      (grupo.ehCategoriaOpcoes && grupo.limiteOpcoes == 1))
-                    Radio<bool>(
-                        value: true,
-                        groupValue: ativo,
-                        onChanged: (_) => _selecionarItem(context))
-                  else
-                    Checkbox(
-                        value: ativo,
-                        onChanged: (_) => _selecionarItem(context)),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(item.nome,
-                            style: TextStyle(
-                                fontSize: 14, fontWeight: FontWeight.w500)),
-                        if (adicional && item.regraAdicional.isNotEmpty)
-                          Text(item.regraAdicional, style: Theme.of(context).textTheme.bodySmall),
-                        if (meiaBorda) ...[
-                          const SizedBox(height: 5),
-                          _EtiquetaMeiaBorda(cor: cor),
-                        ],
-                        if (valor > 0) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                              meiaBorda && valorBase > valor
-                                  ? 'Cobrança: ${valor.obterReal()} • inteira ${valorBase.obterReal()}'
-                                  : valor.obterReal(),
-                              style: TextStyle(
-                                  fontSize: 13, color: cs.onSurfaceVariant)),
-                        ],
-                      ]),
-                ),
-                if (adicional) ...[
-                  const SizedBox(width: 6),
-                  Semantics(
-                    label: 'Quantidade de ${item.nome}',
-                    value: '${selecionado?.quantidade ?? 0}',
-                    child: SizedBox(
-                      key: ValueKey('quantidade_adicional_${item.id}'),
-                      width: 128,
-                      height: 48,
-                      child: Row(children: [
-                        IconButton(
-                          tooltip: 'Diminuir ${item.nome}',
-                          constraints: const BoxConstraints.tightFor(
-                              width: 48, height: 48),
-                          padding: EdgeInsets.zero,
-                          onPressed:
-                              ativo && (selecionado.quantidade ?? 1) > item.quantMinima ? () => _alterarQuantidade(-1) : null,
-                          icon:
-                              const Icon(Icons.remove_circle_outline, size: 24),
-                        ),
-                        SizedBox(
-                            width: 32,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text('${selecionado?.quantidade ?? 0}',
-                                  style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600)),
-                            )),
-                        IconButton(
-                          tooltip: 'Aumentar ${item.nome}',
-                          constraints: const BoxConstraints.tightFor(
-                              width: 48, height: 48),
-                          padding: EdgeInsets.zero,
-                          onPressed: item.podeAumentar(selecionado?.quantidade ?? 0) ? () => _alterarQuantidade(1) : null,
-                          icon: Icon(Icons.add_circle_outline,
-                              size: 24, color: item.podeAumentar(selecionado?.quantidade ?? 0) ? cor : null),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ],
-              ]),
+              child: controlesAbaixo
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [linha, quantidade()],
+                    )
+                  : linha,
             );
           }),
         ),

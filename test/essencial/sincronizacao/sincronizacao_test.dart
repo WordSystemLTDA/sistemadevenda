@@ -19,6 +19,8 @@ import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
+import 'package:app/src/modulos/itens_recorrentes/provedores/provedor_itens_recorrentes.dart';
+import 'package:app/src/modulos/itens_recorrentes/servicos/servicos_itens_recorrentes.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 import 'package:app/src/essencial/sincronizacao/pendencias_sincronizacao.dart';
 import 'package:app/src/essencial/utils/impressao.dart';
@@ -1546,6 +1548,101 @@ void main() {
       expect(await banco.operacoes(sync.escopo), isEmpty);
       expect(tentativas.single.containsKey('acao'), isFalse);
     });
+
+    test(
+      'repete item da abertura local de $tipo sem duplicar pedido ou impressão na reconexão',
+      () async {
+        Sincronizador.instancia = sync;
+        final mesa = tipo == 'mesa';
+        final idMesa = mesa ? '5' : '0';
+        final idComanda = mesa ? '0' : '5';
+        final id = await sync.abrirAtendimento(
+          tipo: tipo,
+          idMesa: idMesa,
+          idComanda: idComanda,
+          obs: 'Bruno',
+        );
+        final alvo = ContextoCarrinho(
+          empresa: '32',
+          tipo: tipo,
+          idAtendimento: id,
+          idRecurso: '5',
+        );
+        final item = produto(id: '14', nome: 'Suco', computador: 'Bar')
+          ..quantidade = 2
+          ..observacao = 'Sem açúcar';
+        final armazenamento = ArmazenamentoCarrinhos.instancia;
+        await armazenamento.alterar(alvo, (itens) => itens.add(item));
+        await sync.guardarPedido(
+          contexto: alvo,
+          itens: [item],
+          idMesa: idMesa,
+          idComanda: idComanda,
+          idCliente: '0',
+          impressoes: [],
+        );
+        await sync.enviarPendentes();
+        final servico = ServicosItensRecorrentes(api, usuario);
+        final recorrentes = ProvedorItensRecorrentes(
+          ServicosItensComanda(api, usuario),
+        );
+        addTearDown(recorrentes.dispose);
+        recorrentes.selecionarAtendimento(
+          idAtendimento: id,
+          tipo: tipo,
+          idRecurso: '5',
+        );
+        final tela = await servico.listarPorId(
+          id,
+          TipoCardapio.values.byName(tipo),
+          'Sim',
+        );
+        expect(tela.id, id);
+        expect(tela.observacaoDoPedido, 'Bruno');
+        expect(tela.produtos!.single.nome, 'Suco');
+        await recorrentes.carregarCarrinhoDoCardapio(id);
+        expect(await recorrentes.inserir(id, tela.produtos!.single), isTrue);
+        final itens = await recorrentes.obterItensParaFinalizar(id);
+        expect(itens.single.quantidade, 1);
+        expect(itens.single.observacao, 'Sem açúcar');
+        expect(itens.single.destinoDeImpressao?.nomedopc, 'Bar');
+        await sync.guardarPedido(
+          contexto: alvo,
+          itens: itens,
+          idMesa: idMesa,
+          idComanda: idComanda,
+          idCliente: '0',
+          recorrentes: recorrentes.usaCarrinhoRecorrente,
+          impressoes: [
+            jsonEncode({
+              'tipoImpressao': '1',
+              'idRequisicao': 'repetir-$tipo',
+              'numeroPedido': '',
+              'produtos': [itens.single.toMap()],
+            }),
+          ],
+        );
+        await sync.enviarPendentes();
+        expect(await armazenamento.listar(alvo), isEmpty);
+        expect(await armazenamento.listar(alvo, recorrentes: true), isEmpty);
+        final atualizada = await servico.listarPorId(
+          id,
+          TipoCardapio.values.byName(tipo),
+          'Sim',
+        );
+        expect(
+          atualizada.produtos!.map((p) => p.quantidade),
+          unorderedEquals([1, 2]),
+        );
+        expect(socket.filaImpressao.itens, isEmpty);
+        conectado = true;
+        await sync.tentarNovamente();
+        await sync.enviarPendentes();
+        expect(await banco.operacoes(sync.escopo), isEmpty);
+        expect(aplicados, hasLength(3));
+        expect(socket.filaImpressao.itens.single.dados['numeroPedido'], '31');
+      },
+    );
 
     test(
         'abre $tipo offline, permite produtos e imprime apos confirmar abertura',

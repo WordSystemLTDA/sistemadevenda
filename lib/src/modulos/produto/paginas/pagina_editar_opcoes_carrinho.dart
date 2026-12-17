@@ -441,6 +441,7 @@ class _PaginaEditarOpcoesCarrinhoState
       child: itemTroca == null
           ? EtapaMontagemCardapio(
               nomeProduto: edicao.original.nome,
+              foto: edicao.original.foto,
               valor: edicao.original.valorVenda,
               descricaoEtapa: opcao.descricaoEtapa,
               ingredientes: _ingredientesMontagemCardapio,

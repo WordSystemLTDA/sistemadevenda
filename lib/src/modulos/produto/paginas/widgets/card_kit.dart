@@ -1,9 +1,9 @@
 import 'package:app/src/essencial/widgets/descricao_etapa.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart';
-import 'package:app/src/modulos/produto/paginas/widgets/foto_componente.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -176,8 +176,7 @@ class _CardKitState extends State<CardKit> {
     return Row(
       spacing: 12,
       children: [
-        FotoComponente(
-            foto: item.foto, baseHostImagens: widget.baseHostImagens),
+        FotoProduto(foto: item.foto, baseHostImagens: widget.baseHostImagens),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

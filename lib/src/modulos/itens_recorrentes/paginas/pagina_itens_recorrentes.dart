@@ -1,17 +1,18 @@
-import 'dart:async';
+import 'package:app/src/essencial/utils/nome_cliente_atendimento.dart';
 import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart';
 
 import 'package:app/src/essencial/sincronizacao/estado_servidor.dart';
 
+import 'package:app/src/essencial/api/socket/atualizacao_agrupada.dart';
 import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/cardapio/uteis/agrupamento_itens_pedido.dart';
 import 'package:app/src/modulos/itens_recorrentes/paginas/pagina_carrinho_itens_recorrentes.dart';
 import 'package:app/src/modulos/itens_recorrentes/paginas/widgets/card_itens_recorrentes.dart';
 import 'package:app/src/modulos/itens_recorrentes/provedores/provedor_itens_recorrentes.dart';
 import 'package:app/src/modulos/itens_recorrentes/servicos/servicos_itens_recorrentes.dart';
-import 'package:badges/badges.dart' as badges;
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -21,6 +22,8 @@ class PaginaItensRecorrentes extends StatefulWidget {
   final String? idComandaPedido;
   final String? idMesa;
   final String? idCliente;
+  final String? nomeAtendimento;
+  final String? identificacaoCliente;
 
   const PaginaItensRecorrentes({
     super.key,
@@ -28,6 +31,8 @@ class PaginaItensRecorrentes extends StatefulWidget {
     this.idComandaPedido,
     this.idMesa,
     this.idCliente,
+    this.nomeAtendimento,
+    this.identificacaoCliente,
     required this.tipo,
   });
 
@@ -46,9 +51,8 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
   final TextEditingController _pesquisaController = TextEditingController();
 
   Modeloworddadoscardapio? dados;
-  // ignore: unused_field
-  Timer? _debounce;
-  bool _carregando = false;
+  List<Modelowordprodutos> _produtos = const [];
+  final _atualizacao = AtualizacaoAgrupada();
   String? _erroConsulta;
 
   @override
@@ -70,6 +74,7 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _server.removeListener(_aoReceberEventoSocket);
+    _atualizacao.dispose();
     _pesquisaController.dispose();
     super.dispose();
   }
@@ -83,44 +88,59 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
   }
 
   void _aoReceberEventoSocket() {
-    if (!mounted || _carregando) return;
+    if (!mounted) return;
     listarComandasPedidos();
   }
 
-  Future<void> listarComandasPedidos() async {
-    if (!mounted || _carregando) return;
-    _carregando = true;
+  Future<void> listarComandasPedidos() =>
+      _atualizacao.executar(_consultarPedido);
+
+  Future<void> _consultarPedido() async {
+    if (!mounted) return;
     setState(() => _erroConsulta = null);
     try {
-      await provedorItensRecorrentes
-          .listarComandasPedidos(widget.idComandaPedido ?? '0');
-      final value = await servicosItensRecorrentes.listarPorId(
-          widget.idComandaPedido ?? '0', widget.tipo, 'Sim');
+      final id = widget.idComandaPedido ?? '0';
+      final value =
+          await servicosItensRecorrentes.listarPorId(id, widget.tipo, 'Sim');
+      if (!mounted) return;
+      final mesa = widget.tipo == TipoCardapio.mesa;
+      final recurso = mesa ? value.idMesa : value.idComanda;
+      final esperado = mesa ? widget.idMesa : widget.idComanda;
+      if (value.id != id ||
+          (esperado != null && esperado != '0' && recurso != esperado)) {
+        throw StateError('Os dados pertencem a outro atendimento.');
+      }
+      if (value.status == 'Andamento') {
+        await provedorItensRecorrentes.carregarCarrinhoDoCardapio(id);
+      }
       if (!mounted) return;
       setState(() {
         dados = value;
+        _produtos = organizarItensPedido(
+          (value.produtos ?? const <Modelowordprodutos>[])
+              .where((item) => !item.brindePromocional)
+              .toList(),
+          agrupar: true,
+          paraRepetir: true,
+        ).map((grupo) => grupo.produto).toList();
         _erroConsulta = null;
       });
     } catch (erro, stack) {
       log('Falha ao abrir itens recorrentes', error: erro, stackTrace: stack);
       if (!mounted) return;
-      if (!EstadoServidor.indisponivel(erro)) {
+      if (dados == null || !EstadoServidor.indisponivel(erro)) {
         setState(() {
           dados = null;
           _erroConsulta =
               'Não foi possível carregar os itens recorrentes. Tente novamente.';
         });
       }
-    } finally {
-      _carregando = false;
-      if (mounted) setState(() {});
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
     if (dados == null) {
@@ -134,62 +154,59 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
       );
     }
 
-    final produtos = dados?.produtos ?? const <Modelowordprodutos>[];
-    final termo = _pesquisaController.text.toLowerCase();
+    final produtos = _produtos;
+    final termo = _pesquisaController.text.trim().toLowerCase();
     final produtosFiltrados = produtos.where((e) {
       return e.nome.toLowerCase().contains(termo) ||
           e.codigo.toLowerCase().contains(termo);
     }).toList();
 
-    final totalProdutos = produtos.length;
-    final emFechamento = dados?.status == 'Fechamento';
+    final emFechamento = dados?.status != 'Andamento';
 
     return Scaffold(
       backgroundColor:
           isDark ? const Color(0xFF0F172A) : const Color(0xFFF6F7FB),
       appBar: _buildAppBar(context),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
-      floatingActionButton: _buildFloatingActions(context, emFechamento),
+      bottomNavigationBar: _buildAcoes(emFechamento),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildHeaderInfo(context),
           _buildCampoPesquisa(context),
+          if (produtosFiltrados.isNotEmpty && !emFechamento)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+              child: Text('Toque no produto para repetir no carrinho.',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            ),
           if (produtosFiltrados.isEmpty)
-            Expanded(child: _buildEstadoVazio(context, termo.isEmpty))
+            Expanded(
+                child: Center(
+                    child: SingleChildScrollView(
+                        child: _buildEstadoVazio(context, termo.isEmpty))))
           else
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.only(bottom: 140, top: 4),
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                 itemCount: produtosFiltrados.length,
                 itemBuilder: (context, index) {
                   final item = produtosFiltrados[index];
-                  return CardItensRecorrentes(
-                    estaPesquisando: false,
-                    searchController: null,
-                    item: item,
-                    categoria: null,
-                    finalizar: true,
-                    idComanda: widget.idComanda ?? '0',
-                    idMesa: widget.idMesa ?? '0',
-                    idComandaPedido: widget.idComandaPedido ?? '0',
-                  );
+                  return IgnorePointer(
+                      ignoring: emFechamento,
+                      key: ObjectKey(item),
+                      child: CardItensRecorrentes(
+                        repetirDireto: true,
+                        estaPesquisando: false,
+                        searchController: null,
+                        item: item,
+                        categoria: null,
+                        finalizar: true,
+                        idComanda: widget.idComanda ?? '0',
+                        idMesa: widget.idMesa ?? '0',
+                        idComandaPedido: widget.idComandaPedido ?? '0',
+                      ));
                 },
-              ),
-            ),
-          // contador discreto
-          if (produtosFiltrados.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 16, 24),
-              child: Text(
-                '${produtosFiltrados.length} de $totalProdutos itens',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.3,
-                  color: cs.onSurface.withValues(alpha: 0.5),
-                ),
               ),
             ),
         ],
@@ -215,32 +232,43 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
                 size: 18, color: cs.onPrimaryContainer),
           ),
           const SizedBox(width: 10),
-          const Text(
+          const Expanded(
+              child: Text(
             'Itens Recorrentes',
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
+          )),
         ],
       ),
+      actions: [
+        IconButton(
+            tooltip: 'Atualizar',
+            onPressed: listarComandasPedidos,
+            icon: const Icon(Icons.refresh_rounded)),
+      ],
     );
   }
 
-  String _identificacaoClientePedido() {
-    final nomeCliente = dados?.nomeCliente?.trim() ?? '';
-    final observacao = dados?.observacaoDoPedido?.trim() ?? '';
-    final semCliente =
-        nomeCliente.isEmpty || nomeCliente.toLowerCase() == 'sem cliente';
-
-    if (semCliente && observacao.isNotEmpty) return observacao;
-    if (semCliente) return 'Sem Cliente';
-    return nomeCliente;
+  String get _nomeAtendimento {
+    final nome = dados?.nome?.trim() ?? '';
+    if (nome.isNotEmpty) return nome;
+    final anterior = widget.nomeAtendimento?.trim() ?? '';
+    if (anterior.isNotEmpty) return anterior;
+    final numero =
+        widget.tipo == TipoCardapio.mesa ? widget.idMesa : widget.idComanda;
+    return '${widget.tipo.nome}: ${numero ?? ''}';
   }
+
+  String _identificacaoClientePedido() =>
+      nomeClienteAtendimento(dados?.nomeCliente, dados?.observacaoDoPedido,
+          vazio: widget.identificacaoCliente ?? 'Sem cliente');
 
   Widget _buildHeaderInfo(BuildContext context) {
     if (dados == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final emFechamento = dados!.status == 'Fechamento';
+    final emFechamento = dados?.status != 'Andamento';
     final identificacaoCliente = _identificacaoClientePedido();
 
     return Padding(
@@ -286,7 +314,7 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    dados!.nome ?? '',
+                    _nomeAtendimento,
                     style: const TextStyle(
                         fontSize: 15, fontWeight: FontWeight.w700),
                     maxLines: 1,
@@ -335,9 +363,9 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
                       ),
                     ),
                     const SizedBox(width: 6),
-                    const Text(
-                      'Fechamento',
-                      style: TextStyle(
+                    Text(
+                      dados?.status ?? 'Indisponível',
+                      style: const TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         color: Colors.red,
@@ -372,12 +400,9 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
         ),
         child: Row(
           children: [
-            IconButton(
-              onPressed: () => Navigator.pop(context),
-              icon: Icon(Icons.arrow_back_rounded,
-                  color: cs.onSurface.withValues(alpha: 0.75)),
-              tooltip: 'Voltar',
-            ),
+            const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Icon(Icons.search_rounded, size: 21)),
             Expanded(
               child: TextField(
                 controller: _pesquisaController,
@@ -408,12 +433,6 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
                 icon: Icon(Icons.close_rounded,
                     size: 20, color: cs.onSurface.withValues(alpha: 0.6)),
                 tooltip: 'Limpar',
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Icon(Icons.search_rounded,
-                    color: cs.onSurface.withValues(alpha: 0.45)),
               ),
           ],
         ),
@@ -448,8 +467,9 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
           const SizedBox(height: 4),
           Text(
             semBusca
-                ? 'Compre itens para que apareçam aqui'
+                ? 'Os produtos lançados nesta conta aparecerão aqui.'
                 : 'Tente buscar com outro termo',
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
               color: cs.onSurface.withValues(alpha: 0.6),
@@ -505,166 +525,80 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
     );
   }
 
-  Widget _buildFloatingActions(BuildContext context, bool emFechamento) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(left: 24, right: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // Botão comprar outros itens com gradiente
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [cs.primary, cs.primary.withValues(alpha: 0.85)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: cs.primary.withValues(alpha: 0.30),
-                  blurRadius: 12,
-                  offset: const Offset(0, 5),
-                ),
-              ],
+  Future<void> _abrir({required bool cardapio}) async {
+    if (dados?.status != 'Andamento') return;
+    final mesa = widget.tipo == TipoCardapio.mesa;
+    final cliente = dados?.idCliente ?? widget.idCliente ?? '0';
+    final nome = _nomeAtendimento;
+    final identificacao = _identificacaoClientePedido();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => cardapio
+          ? PaginaCardapio(
+              tipo: widget.tipo,
+              id: widget.idComandaPedido,
+              nomeAtendimento: nome,
+              idComanda: mesa ? '0' : widget.idComanda,
+              idMesa: mesa ? widget.idMesa : '0',
+              idCliente: cliente,
+            )
+          : PaginaCarrinhoItensRecorrentes(
+              idComanda: widget.idComanda ?? '0',
+              idComandaPedido: widget.idComandaPedido ?? '0',
+              idMesa: widget.idMesa ?? '0',
+              idCliente: cliente,
+              identificacaoCliente: identificacao,
+              tipo: widget.tipo,
             ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () {
-                  if (emFechamento) {
-                    ScaffoldMessenger.of(context).removeCurrentSnackBar();
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(
-                          '${widget.tipo.nome} está em status de Fechamento',
-                          textAlign: TextAlign.center),
-                      backgroundColor: Colors.red,
-                    ));
-                    return;
-                  }
+    ));
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      await listarComandasPedidos();
+    }
+  }
 
-                  if (widget.tipo == TipoCardapio.comanda) {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PaginaCardapio(
-                            nomeAtendimento: dados?.nome,
-                            tipo: TipoCardapio.comanda,
-                            idComanda: dados?.idComanda,
-                            idMesa: '0',
-                            idCliente:
-                                dados?.idCliente ?? widget.idCliente ?? '0',
-                            id: widget.idComandaPedido,
-                          ),
-                        ));
-                  } else if (widget.tipo == TipoCardapio.mesa) {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PaginaCardapio(
-                            nomeAtendimento: dados?.nome,
-                            tipo: TipoCardapio.mesa,
-                            idComanda: '0',
-                            idMesa: widget.idMesa,
-                            idCliente:
-                                dados?.idCliente ?? widget.idCliente ?? '0',
-                            id: widget.idComandaPedido,
-                          ),
-                        ));
-                  }
-                },
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add_shopping_cart_rounded,
-                          color: Colors.white, size: 20),
-                      SizedBox(width: 10),
-                      Text(
-                        'Comprar outros itens',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+  Widget _buildAcoes(bool bloqueado) {
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      elevation: 6,
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        child: Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: bloqueado ? null : () => _abrir(cardapio: true),
+              icon: const Icon(Icons.add_shopping_cart_rounded, size: 20),
+              label: const Text('Comprar outros itens',
+                  textAlign: TextAlign.center),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 50),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
               ),
             ),
           ),
-          // Carrinho com badge
+          const SizedBox(width: 12),
           AnimatedBuilder(
             animation: provedorItensRecorrentes,
             builder: (context, _) {
               final qtd = provedorItensRecorrentes.itensCarrinho.length;
-              return badges.Badge(
-                showBadge: qtd > 0,
-                badgeContent: Text(
-                  qtd.toString(),
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 11),
-                ),
-                badgeStyle: const badges.BadgeStyle(
-                  badgeColor: Colors.red,
-                  padding: EdgeInsets.all(6),
-                ),
-                position: badges.BadgePosition.topEnd(top: -4, end: -4),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [cs.primary, cs.primary.withValues(alpha: 0.85)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: cs.primary.withValues(alpha: 0.30),
-                        blurRadius: 12,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
+              return Badge.count(
+                count: qtd,
+                isLabelVisible: qtd > 0,
+                child: IconButton.filledTonal(
+                  tooltip: 'Abrir carrinho',
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(54, 50),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: Material(
-                    color: Colors.transparent,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () {
-                        Navigator.of(context).push(MaterialPageRoute(
-                          builder: (context) => PaginaCarrinhoItensRecorrentes(
-                            idComanda: widget.idComanda ?? '0',
-                            idComandaPedido: widget.idComandaPedido ?? '0',
-                            idMesa: widget.idMesa ?? '0',
-                            idCliente: widget.idCliente ?? '0',
-                            tipo: widget.tipo,
-                          ),
-                        ));
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Icon(
-                          Icons.shopping_cart_rounded,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                    ),
-                  ),
+                  onPressed: bloqueado ? null : () => _abrir(cardapio: false),
+                  icon: const Icon(Icons.shopping_cart_rounded),
                 ),
               );
             },
           ),
-        ],
+        ]),
       ),
     );
   }

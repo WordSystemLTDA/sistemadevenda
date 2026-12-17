@@ -894,7 +894,7 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
                             tipo: TipoCardapio.comanda,
                             idComanda: dados!.idComanda,
                             idMesa: '0',
-                            idCliente: dados!.idCliente!,
+                            idCliente: dados!.idCliente ?? '0',
                             id: idComandaPedido,
                           ),
                         ));
@@ -907,17 +907,19 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
                             tipo: TipoCardapio.mesa,
                             idComanda: '0',
                             idMesa: idMesa,
-                            idCliente: dados!.idCliente!,
+                            idCliente: dados!.idCliente ?? '0',
                             id: idComandaPedido,
                           ),
                         ));
                   }
                 },
-                onItensRecorrentes: () {
-                  Navigator.push(
+                onItensRecorrentes: () async {
+                  await Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (context) => PaginaItensRecorrentes(
+                          nomeAtendimento: dados!.nome,
+                          identificacaoCliente: _resolverCliente(),
                           idComanda: idComanda,
                           idComandaPedido: idComandaPedido,
                           idMesa: idMesa,
@@ -925,18 +927,25 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
                           idCliente: idCliente,
                         ),
                       ));
+                  if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+                    await listarComandasPedidos();
+                  }
                 },
-                onPedidos: () {
-                  Navigator.push(
+                onPedidos: () async {
+                  await Navigator.push(
                       context,
                       MaterialPageRoute(
                         builder: (context) => PaginaAcompanharPedido(
+                          identificacaoCliente: _resolverCliente(),
                           idComanda: idComanda,
                           idComandaPedido: idComandaPedido,
                           idMesa: idMesa,
                           tipo: widget.tipo,
                         ),
                       ));
+                  if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+                    await listarComandasPedidos();
+                  }
                 },
                 onReimprimirPreparo: _reimprimirComprovantePreparo,
                 onImprimirConsumacao: _imprimirComprovanteConsumacao,
@@ -1082,7 +1091,7 @@ class _AcoesGrid extends StatelessWidget {
       FilledButton.icon(
         onPressed: onAdicionar,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Adicionar produtos'),
+        label: const Text('Adicionar Produtos'),
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, 54),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1095,7 +1104,7 @@ class _AcoesGrid extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       for (final acao in [
-        (Icons.history_rounded, 'Itens recorrentes', onItensRecorrentes),
+        (Icons.history_rounded, 'Itens Recorrentes', onItensRecorrentes),
         (Icons.receipt_long_outlined, 'Pedidos', onPedidos),
         (
           Icons.print_outlined,

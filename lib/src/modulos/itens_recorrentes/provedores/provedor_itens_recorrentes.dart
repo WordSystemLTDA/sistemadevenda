@@ -4,6 +4,8 @@ import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart';
 import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
+import 'package:app/src/modulos/cardapio/uteis/agrupamento_itens_pedido.dart';
+import 'package:app/src/modulos/cardapio/uteis/produto_vendido_por_peso.dart';
 import 'package:flutter/material.dart';
 
 class ProvedorItensRecorrentes extends ChangeNotifier {
@@ -15,6 +17,9 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
   final _contextos = <String, ContextoCarrinho>{};
   ContextoCarrinho? _contexto;
   ContextoCarrinho? get contexto => _contexto;
+  String? _chaveCardapio;
+  bool get usaCarrinhoRecorrente =>
+      _chaveCardapio == null || _contexto?.chave != _chaveCardapio;
   int _consulta = 0;
   bool _descartado = false;
   List<Modelowordprodutos> itensCarrinho = [];
@@ -22,6 +27,9 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
   final Map<String, double> _quantidadesPorItemRecorrente = {};
 
   String chaveDoItemRecorrente(Modelowordprodutos item) {
+    if (!usaCarrinhoRecorrente) {
+      return chaveProdutoPedido(item, paraRepetir: true);
+    }
     final idItemVenda = item.iditensvenda?.trim() ?? '';
     if (idItemVenda.isNotEmpty) return 'item:$idItemVenda';
 
@@ -38,6 +46,7 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
       {required String idAtendimento,
       required String tipo,
       required String idRecurso}) {
+    _chaveCardapio = null;
     _contextos[idAtendimento] = ContextoCarrinho(
         empresa: _servico.usuarioProvedor.usuario?.empresa ?? '',
         tipo: tipo,
@@ -46,6 +55,26 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
     _contexto = _contextos[idAtendimento];
     ++_consulta;
     _atualizarItens([]);
+  }
+
+  // O cardápio e esta tela precisam apontar para o mesmo rascunho.
+  // Só reutilizamos a chave após validar o atendimento na consulta de Pedidos.
+  Future<void> carregarCarrinhoDoCardapio(String id) async {
+    final alvo = _contexto;
+    if (alvo == null ||
+        alvo.idAtendimento != id ||
+        !alvo.valido ||
+        alvo.empresa != _servico.usuarioProvedor.usuario?.empresa) {
+      throw StateError('O atendimento foi alterado.');
+    }
+    if (alvo.chave != _chaveCardapio) {
+      await _servico.armazenamento.reunirRecorrentesNoCardapio(alvo);
+      if (_contexto != alvo || _descartado) {
+        throw StateError('O atendimento foi alterado.');
+      }
+      _chaveCardapio = alvo.chave;
+    }
+    await listarComandasPedidos(id);
   }
 
   ContextoCarrinho _contextoPorId(String id) {
@@ -63,8 +92,8 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
     }
     _contexto = contexto;
     final consulta = ++_consulta;
-    final itens =
-        await _servico.armazenamento.listar(contexto, recorrentes: true);
+    final itens = await _servico.armazenamento
+        .listar(contexto, recorrentes: contexto.chave != _chaveCardapio);
     if (_descartado || consulta != _consulta || _contexto != contexto) return;
     _atualizarItens(itens);
   }
@@ -99,13 +128,13 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
   }
 
   Future<bool> removerComandasPedidos(String idComandaPedido) =>
-      _servico.armazenamento
-          .limpar(_contextoPorId(idComandaPedido), recorrentes: true);
+      _servico.armazenamento.limpar(_contextoPorId(idComandaPedido),
+          recorrentes: _contextoPorId(idComandaPedido).chave != _chaveCardapio);
 
   Future<List<Modelowordprodutos>> obterItensParaFinalizar(
           String idComandaPedido) =>
-      _servico.armazenamento
-          .listar(_contextoPorId(idComandaPedido), recorrentes: true);
+      _servico.armazenamento.listar(_contextoPorId(idComandaPedido),
+          recorrentes: _contextoPorId(idComandaPedido).chave != _chaveCardapio);
 
   Future<bool> editar(
       String idComandaPedido, Modelowordprodutos produto, int index,
@@ -113,8 +142,9 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
     if (original != null) {
       final alvo = contexto ?? _contextoPorId(idComandaPedido);
       if (alvo.chave != _contexto?.chave) return false;
-      final sucesso = await _servico.armazenamento
-          .substituirItem(alvo, index, original, produto, recorrentes: true);
+      final sucesso = await _servico.armazenamento.substituirItem(
+          alvo, index, original, produto,
+          recorrentes: alvo.chave != _chaveCardapio);
       if (sucesso && alvo == _contexto) {
         await listarComandasPedidos(idComandaPedido);
       }
@@ -128,13 +158,13 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
         throw StateError('O item do carrinho foi alterado.');
       }
       itens[index] = copia;
-    }, recorrentes: true);
+    }, recorrentes: _contextoPorId(idComandaPedido).chave != _chaveCardapio);
   }
 
   Future<bool> excluirItemCarrinho(String idComandaPedido, int index) =>
       _servico.armazenamento.alterar(
           _contextoPorId(idComandaPedido), (itens) => itens.removeAt(index),
-          recorrentes: true);
+          recorrentes: _contextoPorId(idComandaPedido).chave != _chaveCardapio);
 
   Future<bool> setarItemCarrinho(
           String idComandaPedido, int index, double quantidade) =>
@@ -143,23 +173,45 @@ class ProvedorItensRecorrentes extends ChangeNotifier {
           (itens) => itens[index]
             ..quantidade = quantidade
             ..conferidoNoCarrinho = false,
-          recorrentes: true);
+          recorrentes: _contextoPorId(idComandaPedido).chave != _chaveCardapio);
 
   Future<bool> inserir(String idComandaPedido, Modelowordprodutos produto) {
-    final copia = Modelowordprodutos.fromMap(produto.toMap())
-      ..quantidade = 1
-      ..conferidoNoCarrinho = false;
-    return _servico.armazenamento.alterar(
-        _contextoPorId(idComandaPedido), (itens) => itens.add(copia),
-        recorrentes: true);
+    final alvo = _contextoPorId(idComandaPedido);
+    final compartilhar = alvo.chave == _chaveCardapio;
+    if ((produtoVendidoPorPeso(produto) && (produto.quantidade ?? 0) <= 0) ||
+        produto.brindePromocional ||
+        (_chaveCardapio != null && !compartilhar)) {
+      return Future.value(false);
+    }
+    final copia =
+        Modelowordprodutos.fromMap(produto.toMap(paraImpressao: compartilhar))
+          ..quantidade = produtoVendidoPorPeso(produto) ? produto.quantidade : 1
+          ..conferidoNoCarrinho = false;
+    if (compartilhar) {
+      // O novo pedido mantém a personalização e o destino de preparo,
+      // sem reaproveitar o lançamento pago, seu horário ou sua versão.
+      copia
+        ..iditensvenda = null
+        ..hashprodutos = null
+        ..versaoEdicao = null
+        ..dataLancado = null
+        ..valorPago = '0'
+        ..valorTotalVendas = null
+        ..valorRestoDivisao = null
+        ..quantidadePessoa = 1
+        ..novo = true;
+    }
+    return _servico.armazenamento
+        .alterar(alvo, (itens) => itens.add(copia), recorrentes: !compartilhar);
   }
 
   Future<bool> definirConferencia(
       Modelowordprodutos item, int index, bool conferido) async {
     final alvo = _contexto;
     if (alvo == null) return false;
-    final sucesso = await _servico.armazenamento
-        .definirConferencia(alvo, index, item, conferido, recorrentes: true);
+    final sucesso = await _servico.armazenamento.definirConferencia(
+        alvo, index, item, conferido,
+        recorrentes: alvo.chave != _chaveCardapio);
     if (alvo == _contexto) await listarComandasPedidos(alvo.idAtendimento);
     return sucesso;
   }
