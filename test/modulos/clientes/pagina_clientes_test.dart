@@ -5,7 +5,10 @@ import 'package:app/src/modulos/clientes/paginas/pagina_clientes.dart';
 import 'package:app/src/modulos/clientes/servicos/servico_clientes.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../suporte/captura_tela.dart';
 
 class _RepositorioClientesTeste implements RepositorioClientes {
   _RepositorioClientesTeste({
@@ -257,6 +260,189 @@ Future<void> _irAoFinalDaLista(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(carregarFontesDeTeste);
+
+  testWidgets('rodapé não cobre endereços e modo compacto preserva a lista',
+      (tester) async {
+    tester.view.physicalSize = const Size(368, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repositorio = _RepositorioClientesTeste(
+      clientes: [
+        for (final (id, nome, celular) in [
+          ('12', 'Elisa Martins', '(44) 90000-0012'),
+          ('11', 'Carolina Alves', '(44) 90000-0011'),
+          ('10', 'João Moreira', '(44) 90000-0010'),
+        ])
+          ClienteCadastro.fromMap(
+              {'id': id, 'nome_puro': nome, 'celular': celular}),
+      ],
+    );
+    await tester.pumpWidget(RepaintBoundary(
+      key: const ValueKey('captura'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+          appBarTheme:
+              const AppBarThemeData(actionsPadding: EdgeInsets.only(right: 60)),
+        ),
+        initialRoute: '/clientes',
+        routes: {
+          '/': (_) => const SizedBox.shrink(),
+          '/clientes': (_) => PaginaClientes(repositorio: repositorio),
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final botao = find.text('Novo cliente');
+    expect(botao, findsOneWidget);
+    expect(tester.getBottomLeft(find.byType(ListView)).dy,
+        lessThan(tester.getTopLeft(botao).dy));
+    expect(find.text('3 clientes encontrados'), findsOneWidget);
+    await capturarTela(tester, 'clientes_368');
+
+    await tester.tap(find.byTooltip('Ocultar endereços'));
+    await tester.pumpAndSettle();
+    expect(find.text('Padrão'), findsNothing);
+    expect(find.text('Elisa Martins'), findsOneWidget);
+    expect(find.text('(44) 90000-0010'), findsOneWidget);
+    await capturarTela(tester, 'clientes_compacto');
+
+    await tester.tap(find.byTooltip('Mostrar endereços'));
+    await tester.pumpAndSettle();
+    await _irAoFinalDaLista(tester);
+    final ultimo = find.byKey(const ValueKey('editar-endereco-10-31'));
+    expect(ultimo.hitTestable(), findsOneWidget);
+    expect(
+        tester.getBottomLeft(ultimo).dy, lessThan(tester.getTopLeft(botao).dy));
+    expect(repositorio.consultasEnderecos, ['12', '11', '10']);
+    expect(repositorio.consultas, hasLength(1));
+  });
+
+  testWidgets('toque no celular copia o número sem abrir a edição',
+      (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? copiado;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copiado = call.arguments['text'];
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(MaterialApp(
+        home: PaginaClientes(repositorio: _RepositorioClientesTeste())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('(44) 99921-3336'));
+    await tester.pumpAndSettle();
+    expect(copiado, '(44) 99921-3336');
+    expect(find.text('Celular copiado.'), findsOneWidget);
+    expect(find.text('Editar cliente'), findsNothing);
+  });
+
+  testWidgets(
+      'busca do teclado pesquisa uma vez e permite limpar sem resultados',
+      (tester) async {
+    final repositorio = _RepositorioClientesTeste()..filtrarPesquisa = true;
+    await tester.pumpWidget(
+        MaterialApp(home: PaginaClientes(repositorio: repositorio)));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('pesquisa-clientes')), 'inexistente');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('Nenhum cliente encontrado'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repositorio.consultas, hasLength(2));
+    await tester.tap(find.text('Limpar pesquisa'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bruno Masson'), findsOneWidget);
+    expect(find.text('Novo cliente'), findsOneWidget);
+  });
+
+  testWidgets(
+      'uma única ação de cadastro em cada largura, inclusive com teclado',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repositorio = _RepositorioClientesTeste(
+      clientes: [
+        ClienteCadastro.fromMap(
+            {'id': '12', 'nome': 'Ana Clara de Oliveira Marques'})
+      ],
+      enderecos: [
+        EnderecoClienteCadastro.fromMap({
+          'id': '31',
+          'padrao': 'Sim',
+          'endereco': 'Rua das Araucárias do Norte',
+          'numero': '2010',
+          'bairro': 'Centro',
+          'cidade': 'Santa Fé',
+          'estado': 'PR',
+          'cep': '86770-000',
+        }),
+        EnderecoClienteCadastro.fromMap({
+          'id': '32',
+          'endereco': 'Estrada Municipal Vila Nova',
+          'tipolocalentrega': 'Sítio'
+        }),
+      ],
+    );
+    await tester.pumpWidget(RepaintBoundary(
+      key: const ValueKey('captura'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData.dark(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: PaginaClientes(repositorio: repositorio),
+      ),
+    ));
+    for (final largura in [320.0, 620.0, 636.0, 800.0]) {
+      tester.view.physicalSize = Size(largura, 820);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Novo cliente'), findsOneWidget);
+      expect(find.text('Sem celular cadastrado'), findsOneWidget);
+      expect(find.byTooltip('Copiar celular'), findsNothing);
+      expect(find.byIcon(Icons.agriculture_outlined), findsOneWidget);
+      await capturarTela(tester, 'clientes_escuro_${largura.toInt()}');
+    }
+    tester.view.physicalSize = const Size(320, 700);
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.text('Novo cliente')).dy, lessThan(400));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 400);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Novo cliente').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('tocar no endereço edita o registro e adicionar abre um novo',
+      (tester) async {
+    final repositorio = _RepositorioClientesTeste();
+    await tester.pumpWidget(
+        MaterialApp(home: PaginaClientes(repositorio: repositorio)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rua Luiz Roncalha, 169'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar endereço'), findsOneWidget);
+    expect(find.text('Rua Luiz Roncalha'), findsOneWidget);
+    await tester.tap(find.text('Salvar alterações'));
+    await tester.pumpAndSettle();
+    expect(repositorio.consultasEnderecos, ['10', '10']);
+    await tester.tap(find.text('Adicionar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Novo endereço'), findsOneWidget);
+    expect(find.text('Rua Luiz Roncalha'), findsNothing);
+  });
+
   testWidgets('carrega 35 clientes em páginas e para no último registro',
       (tester) async {
     final repositorio = _RepositorioClientesTeste(
