@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:app/src/essencial/api/dio_cliente.dart';
 import 'package:app/src/essencial/api/socket/notificador_atualizacao.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
+import 'package:app/src/modulos/finalizar_pagamento/modelos/promocao_pagamento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/banco_pix_modelo.dart';
@@ -23,6 +24,47 @@ class ServicoFinalizarPagamento {
 
   ServicoFinalizarPagamento(this.dio, this.usuarioProvedor);
 
+  Future<List<PromocaoPagamento>> listarPromocoes({
+    required String id,
+    required String cliente,
+    required TipoCardapio tipo,
+    required int baseCentavos,
+  }) async {
+    final dados = await _consultarCupom(
+      id: id,
+      cliente: cliente,
+      tipo: tipo,
+      baseCentavos: baseCentavos,
+    );
+    return PromocaoPagamento.lerResposta(dados, baseCentavos);
+  }
+
+  Future<Map> _consultarCupom({
+    required String id,
+    required String cliente,
+    required TipoCardapio tipo,
+    required int baseCentavos,
+    String? codigo,
+  }) async {
+    final usuario = usuarioProvedor.usuario!;
+    final rota = codigo == null
+        ? 'cardapio/listar_promocoes.php'
+        : 'cardapio/validar_cupom.php';
+    final resposta = await dio.cliente.post(rota,
+        data: jsonEncode({
+          'empresa': usuario.empresa,
+          'id_usuario': usuario.id,
+          'id': id,
+          'cliente': cliente,
+          'tipo': tipo.nome,
+          if (codigo != null) 'cupom': codigo,
+          'base_centavos': baseCentavos,
+        }));
+    final dados =
+        resposta.data is String ? jsonDecode(resposta.data) : resposta.data;
+    return dados is Map ? dados : const {};
+  }
+
   Future<int> validarCupom({
     required String id,
     required String cliente,
@@ -30,23 +72,18 @@ class ServicoFinalizarPagamento {
     required String codigo,
     required int baseCentavos,
   }) async {
-    final resposta = await dio.cliente.post('cardapio/validar_cupom.php',
-        data: jsonEncode({
-          'empresa': usuarioProvedor.usuario?.empresa,
-          'id_usuario': usuarioProvedor.usuario?.id,
-          'tipo': tipo.nome,
-          'cliente': cliente,
-          'id': id,
-          'cupom': codigo,
-          'base_centavos': baseCentavos,
-        }));
-    final dados =
-        resposta.data is String ? jsonDecode(resposta.data) : resposta.data;
-    if (dados is Map && dados['sucesso'] == true) {
+    final dados = await _consultarCupom(
+      id: id,
+      cliente: cliente,
+      tipo: tipo,
+      baseCentavos: baseCentavos,
+      codigo: codigo,
+    );
+    if (dados['sucesso'] == true) {
       final valor = int.tryParse(dados['desconto_centavos'].toString()) ?? 0;
       if (valor > 0 && valor <= baseCentavos) return valor;
     }
-    throw StateError(dados is Map && dados['mensagem'] is String
+    throw StateError(dados['mensagem'] is String
         ? dados['mensagem'] as String
         : 'Não foi possível validar o cupom.');
   }

@@ -7,12 +7,60 @@ import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_p
 import 'package:app/src/modulos/finalizar_pagamento/uteis/calculo_finalizacao_atendimento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_acrescimos_descontos_atendimento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/campo_cupom.dart';
+import 'package:app/src/modulos/finalizar_pagamento/modelos/promocao_pagamento.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../suporte/captura_tela.dart';
+
 class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
   final chamadas = <Map<String, Object?>>[];
+
+  @override
+  Future<List<PromocaoPagamento>> listarPromocoes({
+    required String id,
+    required String cliente,
+    required TipoCardapio tipo,
+    required int baseCentavos,
+  }) async {
+    expect(id, '138');
+    expect(cliente, '8');
+    expect(baseCentavos, 3600);
+    return PromocaoPagamento.lerResposta({
+      'sucesso': true,
+      'promocoes': [
+        for (final codigo in ['QUINTA16', 'OUTRO'])
+          {
+            'codigo': codigo,
+            'desconto_centavos': 360,
+            'aviso': '',
+            'campanhas': [
+              {
+                'nome': codigo == 'QUINTA16'
+                    ? 'Cupom válido hoje'
+                    : 'Aniversário da loja',
+                'fim': '2026-12-23 23:59:00',
+                'de': '00:00',
+                'ate': '24:00',
+                'tipo': 'percentual',
+                'valor': 10,
+                'base': 'pedido',
+                'minimo': 500,
+                'teto': 1000,
+                'quantidade': 0,
+                'por_cliente': 1,
+                'limite': 5,
+                'restantes': 4,
+                'unidade': 'pedido',
+                'grupo': 'local',
+                'diaria': false,
+              }
+            ]
+          }
+      ]
+    }, 3600);
+  }
 
   @override
   Future<int> validarCupom({
@@ -24,6 +72,12 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
   }) async {
     expect(id, '138');
     expect(cliente, '8');
+    if (codigo == 'OFERTA') throw StateError('Sem promoção automática.');
+    if (codigo == 'OUTRO') throw StateError('Cupom esgotado.');
+    if (codigo == 'QUINTA16') {
+      expect(baseCentavos, 3600);
+      return 360;
+    }
     expect(tipo, TipoCardapio.comanda);
     expect(codigo, 'TESTE12345');
     expect(baseCentavos, 4500);
@@ -114,7 +168,8 @@ Modelowordprodutos _produto() => Modelowordprodutos(
       quantidade: 1,
     );
 
-FluxoFinalizacaoAtendimento _fluxo(ModoRecebimentoAtendimento modo) =>
+FluxoFinalizacaoAtendimento _fluxo(ModoRecebimentoAtendimento modo,
+        {int base = 4500}) =>
     FluxoFinalizacaoAtendimento(
       idAtendimento: '138',
       idComanda: '3',
@@ -127,7 +182,7 @@ FluxoFinalizacaoAtendimento _fluxo(ModoRecebimentoAtendimento modo) =>
       produtosSelecionados: modo == ModoRecebimentoAtendimento.porProduto
           ? [_produto()]
           : const [],
-      valorBaseCentavos: 4500,
+      valorBaseCentavos: base,
       valorPagoCentavos: 0,
       valorDescontoCentavos: 0,
       valorAcrescimoCentavos: 0,
@@ -174,6 +229,102 @@ void main() {
     await tester.tap(botao);
     await tester.pumpAndSettle();
   }
+
+  for (final tipo in [
+    TipoCardapio.mesa,
+    TipoCardapio.comanda,
+    TipoCardapio.balcao,
+    TipoCardapio.delivery
+  ]) {
+    testWidgets('pesquisa, aplica e troca com revalidação em $tipo',
+        (tester) async {
+      tester.view.physicalSize =
+          Size(tipo == TipoCardapio.comanda ? 320 : 390, 820);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      String? cupom;
+      int desconto = 0;
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Padding(
+        padding: const EdgeInsets.all(14),
+        child: CampoCupom(
+            id: '138',
+            cliente: '8',
+            tipo: tipo,
+            baseCentavos: 3600,
+            aoAlterar: (c, v) {
+              cupom = c;
+              desconto = v;
+            }),
+      ))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Buscar promoções'));
+      await tester.pumpAndSettle();
+      expect(find.text('Promoções ativas'), findsOneWidget);
+      expect(find.text('Cupom válido hoje'), findsOneWidget);
+      expect(find.text('Restam 4 de 5 pedidos · Salão'), findsWidgets);
+      await tester.enterText(find.byType(TextField), 'quinta 16');
+      await tester.pumpAndSettle();
+      expect(find.text('Aniversário da loja'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Aplicar'));
+      await tester.pumpAndSettle();
+      expect(cupom, 'QUINTA16');
+      expect(desconto, 360);
+      expect(find.textContaining('3,60'), findsOneWidget);
+      await tester.tap(find.byTooltip('Buscar promoções'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'aniversario');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Trocar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cupom esgotado.'), findsOneWidget);
+      expect(cupom, 'QUINTA16');
+      expect(desconto, 360);
+      await tester.tap(find.text('Remover'));
+      await tester.pumpAndSettle();
+      expect(cupom, isNull);
+      expect(desconto, 0);
+    });
+  }
+
+  setUpAll(carregarFontesDeTeste);
+
+  testWidgets('o cupom pesquisado atualiza os campos e o total da conta',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(
+          fontFamily: 'Roboto',
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple)),
+      debugShowCheckedModeBanner: false,
+      builder: (_, child) =>
+          RepaintBoundary(key: const ValueKey('captura'), child: child!),
+      home: PaginaAcrescimosDescontosAtendimento(
+        fluxo: _fluxo(ModoRecebimentoAtendimento.contaInteira, base: 3600),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Buscar promoções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Buscar promoções'));
+    await tester.pumpAndSettle();
+    await capturarTela(tester, 'promocoes_pagamento');
+    await tester.tap(find.widgetWithText(FilledButton, 'Aplicar').first);
+    await tester.pumpAndSettle();
+    expect(find.text('QUINTA16'), findsOneWidget);
+    expect(find.textContaining('32,40'), findsWidgets);
+    expect(find.textContaining('3,60'), findsWidgets);
+    await capturarTela(tester, 'promocao_aplicada');
+    await tester.tap(find.text('Remover'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('32,40'), findsNothing);
+    expect(find.textContaining('36,00'), findsWidgets);
+  });
 
   testWidgets('cupom integral fecha a comanda sem receber dinheiro',
       (tester) async {

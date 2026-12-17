@@ -1,4 +1,5 @@
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_promocoes_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_pagamento.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
@@ -32,6 +33,7 @@ class CampoCupom extends StatefulWidget {
   final TipoCardapio tipo;
   final int baseCentavos;
   final String? impedimento;
+  final ValueChanged<bool>? aoValidar;
   final void Function(String? codigo, int valor) aoAlterar;
 
   const CampoCupom(
@@ -41,13 +43,18 @@ class CampoCupom extends StatefulWidget {
       required this.tipo,
       required this.baseCentavos,
       required this.aoAlterar,
+      this.aoValidar,
       this.impedimento});
 
   @override
   State<CampoCupom> createState() => _CampoCupomState();
 }
 
-class _CampoCupomState extends State<CampoCupom> {
+class _CampoCupomState extends State<CampoCupom>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   final _texto = TextEditingController();
   bool _validando = false;
   int _valor = 0;
@@ -72,20 +79,65 @@ class _CampoCupomState extends State<CampoCupom> {
     });
   }
 
-  Future<void> _aplicar({bool automatico = false}) async {
+  Future<void> _buscarPromocoes() async {
     if (_validando) return;
-    if (_valor > 0) {
-      _texto.clear();
-      setState(() => _valor = 0);
-      widget.aoAlterar(null, 0);
+    final dados = widget;
+    if (dados.impedimento != null) {
+      setState(() => _erro = dados.impedimento);
       return;
     }
-    final codigo = automatico ? 'OFERTA' : _texto.text.trim().toUpperCase();
+    final servico = Modular.get<ServicoFinalizarPagamento>();
+    FocusScope.of(context).unfocus();
+    final codigo = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+          builder: (_) => PaginaPromocoesPagamento(
+                codigoAplicado: _valor > 0 ? _texto.text : null,
+                consultar: () => servico.listarPromocoes(
+                  id: dados.id,
+                  cliente: dados.cliente,
+                  tipo: dados.tipo,
+                  baseCentavos: dados.baseCentavos,
+                ),
+              )),
+    );
+    if (!mounted || codigo == null) return;
+    if (_mudouConta(dados)) {
+      setState(() => _erro = 'A conta mudou. Confira as promoções novamente.');
+      return;
+    }
+    await _aplicar(selecionado: codigo);
+  }
+
+  bool _mudouConta(CampoCupom dados) =>
+      widget.impedimento != null ||
+      widget.tipo != dados.tipo ||
+      widget.baseCentavos != dados.baseCentavos ||
+      widget.cliente != dados.cliente ||
+      widget.id != dados.id;
+
+  void _remover() {
+    _texto.clear();
+    setState(() {
+      _valor = 0;
+      _erro = null;
+    });
+    widget.aoAlterar(null, 0);
+  }
+
+  Future<void> _aplicar({bool automatico = false, String? selecionado}) async {
+    if (_validando || (_valor > 0 && selecionado == null)) return;
+    final codigo =
+        automatico ? 'OFERTA' : selecionado ?? _texto.text.trim().toUpperCase();
+    if (selecionado != null && _valor == 0) {
+      _texto.text = selecionado;
+      widget.aoAlterar(selecionado, 0);
+    }
     final dados = widget;
     setState(() {
       _erro = null;
       _validando = true;
     });
+    widget.aoValidar?.call(true);
     try {
       if (dados.impedimento != null) throw StateError(dados.impedimento!);
       if (!RegExp(r'^[A-Z0-9]{3,10}$').hasMatch(codigo)) {
@@ -98,10 +150,7 @@ class _CampoCupomState extends State<CampoCupom> {
           codigo: codigo,
           baseCentavos: dados.baseCentavos);
       if (!mounted) return;
-      if (widget.impedimento != null ||
-          widget.baseCentavos != dados.baseCentavos ||
-          widget.cliente != dados.cliente ||
-          widget.id != dados.id) {
+      if (_mudouConta(dados)) {
         throw StateError('A conta mudou. Confira e aplique o cupom novamente.');
       }
       _texto.text = codigo;
@@ -114,45 +163,148 @@ class _CampoCupomState extends State<CampoCupom> {
         _erro = 'Não foi possível consultar o cupom. Tente novamente.';
       }
     } finally {
-      if (mounted) setState(() => _validando = false);
+      if (mounted) {
+        setState(() => _validando = false);
+        widget.aoValidar?.call(false);
+      }
     }
   }
 
+  Widget _botaoBusca() => IconButton(
+        tooltip: 'Buscar promoções',
+        onPressed: _validando ? null : _buscarPromocoes,
+        icon: const Icon(Icons.search_rounded),
+      );
+
+  Widget _entrada() => TextField(
+        controller: _texto,
+        readOnly: _validando,
+        textCapitalization: TextCapitalization.characters,
+        onChanged: (texto) {
+          if (_erro != null) setState(() => _erro = null);
+          widget.aoAlterar(texto.trim().isEmpty ? null : texto.trim(), 0);
+        },
+        onSubmitted: (_) => _aplicar(),
+        decoration: InputDecoration(
+          labelText: 'Cupom de desconto',
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          suffixIcon: _botaoBusca(),
+          border: const OutlineInputBorder(),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    super.build(context);
+    final tema = Theme.of(context);
+    final aplicado = _valor > 0;
+    final botao = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+        minimumSize: const Size(84, 52),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        side: BorderSide(color: tema.colorScheme.outline),
+      ),
+      onPressed: _validando ? null : (aplicado ? _remover : _aplicar),
+      child: _validando
+          ? const SizedBox.square(
+              dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          : Text(aplicado ? 'Remover' : 'Aplicar'),
+    );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Expanded(
-            child: TextField(
-          controller: _texto,
-          readOnly: _validando || _valor > 0,
-          textCapitalization: TextCapitalization.characters,
-          onChanged: (texto) {
-            if (_erro != null) setState(() => _erro = null);
-            widget.aoAlterar(texto.trim().isEmpty ? null : texto.trim(), 0);
-          },
-          onSubmitted: (_) {
-            if (_valor == 0) _aplicar();
-          },
-          decoration: const InputDecoration(
-              labelText: 'Cupom de desconto',
-              prefixIcon: Icon(Icons.local_offer_outlined),
-              border: OutlineInputBorder()),
-        )),
-        const SizedBox(width: 8),
-        OutlinedButton(
-            onPressed: _validando ? null : _aplicar,
-            child: Text(_validando
-                ? 'Aguarde'
-                : _valor > 0
-                    ? 'Remover'
-                    : 'Aplicar')),
-      ]),
-      if (_erro != null) Text(_erro!, style: TextStyle(color: cs.error)),
-      if (_valor > 0)
-        Text('Desconto do cupom: ${(_valor / 100).obterReal()}',
-            style: TextStyle(color: cs.primary)),
+      LayoutBuilder(builder: (context, limites) {
+        final compacto =
+            limites.maxWidth < MediaQuery.textScalerOf(context).scale(310);
+        final campo =
+            aplicado ? CupomAplicado(codigo: _texto.text) : _entrada();
+        final acoes = Row(mainAxisSize: MainAxisSize.min, children: [
+          if (aplicado) _botaoBusca(),
+          const SizedBox(width: 8),
+          botao,
+        ]);
+        if (compacto) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            campo,
+            const SizedBox(height: 8),
+            acoes,
+          ]);
+        }
+        return Row(children: [Expanded(child: campo), acoes]);
+      }),
+      if (aplicado) DescontoAplicado(centavos: _valor),
+      if (_erro != null)
+        Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(_erro!,
+                style: tema.textTheme.bodySmall
+                    ?.copyWith(color: tema.colorScheme.error))),
     ]);
+  }
+}
+
+class CupomAplicado extends StatelessWidget {
+  const CupomAplicado({super.key, required this.codigo});
+  final String codigo;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final verde = tema.brightness == Brightness.dark
+        ? Colors.greenAccent.shade100
+        : Colors.green.shade800;
+    return LayoutBuilder(builder: (context, limites) {
+      final largura =
+          limites.maxWidth * 14 / MediaQuery.textScalerOf(context).scale(14);
+      final borda = OutlineInputBorder(
+          borderSide: BorderSide(color: verde.withValues(alpha: 0.55)));
+      return InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'Cupom de desconto',
+          labelStyle: TextStyle(color: verde),
+          filled: true,
+          fillColor: verde.withValues(alpha: 0.07),
+          border: borda,
+          enabledBorder: borda,
+          contentPadding:
+              const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+        ),
+        child: Row(children: [
+          if (largura >= 260) ...[
+            Icon(Icons.confirmation_number_outlined, size: 18, color: verde),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+              child: Text(codigo,
+                  style: tema.textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700))),
+          const SizedBox(width: 4),
+          Icon(Icons.check_circle_rounded,
+              color: verde,
+              size: 18,
+              semanticLabel: largura < 220 ? 'Aplicado' : null),
+          if (largura >= 220) ...[
+            const SizedBox(width: 4),
+            Text('Aplicado',
+                style: tema.textTheme.labelMedium?.copyWith(color: verde)),
+          ],
+        ]),
+      );
+    });
+  }
+}
+
+class DescontoAplicado extends StatelessWidget {
+  const DescontoAplicado({super.key, required this.centavos});
+  final int centavos;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text('Desconto aplicado de ${(centavos / 100).obterReal()}',
+          style: tema.textTheme.bodySmall
+              ?.copyWith(color: tema.colorScheme.primary)),
+    );
   }
 }

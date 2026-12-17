@@ -31,6 +31,7 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
 
   String? _cupom;
   int _valorCupom = 0;
+  bool _validandoCupom = false;
   double _totalReceber = 0;
   double _desconto = 0;
   double _valorBase = 0;
@@ -185,7 +186,7 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                 color: Colors.transparent,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: _alterandoEntrega
+                  onTap: _alterandoEntrega || _validandoCupom
                       ? null
                       : (_totalReceber > 0 || somenteCupom)
                           ? () {
@@ -567,22 +568,16 @@ class _PaginaFinalizarAcrescimoState extends State<PaginaFinalizarAcrescimo> {
                     if (ehDelivery) ...[
                       const SizedBox(height: 14),
                       if (codigoRegistrado.isNotEmpty) ...[
-                        CampoDescontoDoCupom(
-                          valor: codigoRegistrado,
-                          decoracao: _decoracaoCampo(context,
-                              rotulo: 'Cupom de desconto',
-                              icone: Icons.local_offer_outlined),
-                        ),
+                        CupomAplicado(codigo: codigoRegistrado),
                         if (descontoRegistrado > 0)
-                          Text(
-                              'Desconto do cupom: ${(descontoRegistrado / 100).obterReal()}',
-                              style: TextStyle(color: cs.primary)),
+                          DescontoAplicado(centavos: descontoRegistrado),
                       ] else
                         CampoCupom(
                           id: provedor.idVenda,
                           tipo: TipoCardapio.delivery,
                           cliente: provedor.pedidoDelivery?.cliente ?? '0',
                           baseCentavos: baseCupom,
+                          aoValidar: (valor) => setState(() => _validandoCupom = valor),
                           impedimento: provedor.idVenda
                                   .startsWith('delivery-local:')
                               ? 'Sincronize o pedido para usar o cupom.'

@@ -25,6 +25,7 @@ class _PaginaAcrescimosDescontosAtendimentoState
     extends State<PaginaAcrescimosDescontosAtendimento> {
   String? _cupom;
   int _valorCupom = 0;
+  bool _validandoCupom = false;
   late final TextEditingController _acrescimo;
   late final TextEditingController _descontoPercentual;
   late final TextEditingController _descontoValor;
@@ -202,6 +203,7 @@ class _PaginaAcrescimosDescontosAtendimentoState
               cliente: fluxo.idCliente,
               tipo: fluxo.tipo,
               baseCentavos: _baseCupomCentavos,
+              aoValidar: (valor) => setState(() => _validandoCupom = valor),
               impedimento: fluxo.offline
                   ? 'Conecte-se ao servidor para usar o cupom.'
                   : fluxo.modo != ModoRecebimentoAtendimento.contaInteira
@@ -246,7 +248,7 @@ class _PaginaAcrescimosDescontosAtendimentoState
             const SizedBox(height: 8),
             FilledButton.icon(
               key: const ValueKey('avancar_acrescimos_atendimento'),
-              onPressed: _avancar,
+              onPressed: _validandoCupom ? null : _avancar,
               icon: const Icon(Icons.arrow_forward_rounded),
               label: const Text('Avançar',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
