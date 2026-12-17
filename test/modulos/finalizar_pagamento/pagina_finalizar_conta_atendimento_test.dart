@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:app/src/essencial/api/socket/server.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
+import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_destino_impressao.dart';
@@ -10,7 +11,10 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_nome_lancamento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/cardapio/paginas/pagina_detalhes_pedidos.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
+import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
+import 'package:app/src/modulos/mesas/provedores/provedor_mesas.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/bancos_ativos_pdv_modelo.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_finalizar_conta_atendimento.dart';
@@ -18,6 +22,8 @@ import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_p
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../cardapio/detalhes_atendimento_test.dart' show ConfigDetalhesTeste;
 
 class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
   String? senhaCancelamento;
@@ -185,8 +191,29 @@ class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
   }
 }
 
-class _ServidorFinalizacaoFake extends Fake implements Server {
+class _ComandasFake extends Fake implements ProvedorComanda {
+  String? liberada;
+  @override
+  void marcarAtendimentoFinalizado(String idAtendimento, {String? idRecurso}) {
+    liberada = idRecurso;
+  }
+}
+
+class _MesasFake extends Fake implements ProvedorMesas {
+  String? liberada;
+  @override
+  void marcarAtendimentoFinalizado(String idAtendimento, {String? idRecurso}) {
+    liberada = idRecurso;
+  }
+}
+
+class _ServidorFinalizacaoFake extends Fake
+    with ChangeNotifier
+    implements Server {
   final mensagens = <Map<String, dynamic>>[];
+
+  @override
+  bool write(String message) => true;
 
   @override
   Future<void> enviarImpressoes(List<String> novasMensagens) async {
@@ -283,6 +310,11 @@ class _ModuloFinalizacao extends Module {
 
   @override
   void binds(Injector i) {
+    i.addInstance<ProvedorComanda>(_ComandasFake());
+    i.addInstance<ProvedorMesas>(_MesasFake());
+    i.addInstance<ServicoConfigBigchef>(ConfigDetalhesTeste()
+      ..permitirMesa = 'Sim'
+      ..permitirComanda = 'Sim');
     i.addInstance<ServicoCardapio>(cardapio);
     i.addInstance<ServicoFinalizarPagamento>(pagamento);
     i.addInstance<Server>(servidor);
@@ -301,7 +333,73 @@ void main() {
     servidor = _ServidorFinalizacaoFake();
     Modular.init(_ModuloFinalizacao(pagamento, cardapio, servidor));
   });
-  tearDown(Modular.destroy);
+  tearDown(() {
+    servidor.dispose();
+    Modular.destroy();
+  });
+
+  for (final tipo in [TipoCardapio.comanda, TipoCardapio.mesa]) {
+    testWidgets(
+        '${tipo.nome} quitada libera o atendimento e volta à lista de origem',
+        (tester) async {
+      final lista = tipo == TipoCardapio.comanda ? 'Comandas' : 'Mesas';
+      tester.view.physicalSize = const Size(368, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      bool? retorno;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (context) => TextButton(
+                      onPressed: () async {
+                        retorno = await Navigator.of(context)
+                            .push<bool>(MaterialPageRoute(
+                          builder: (_) => PaginaDetalhesPedido(
+                              idComandaPedido: '138', tipo: tipo),
+                        ));
+                      },
+                      child: Text(lista),
+                    ))),
+      ));
+      await tester.tap(find.text(lista));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+          find.text('Finalizar Conta').hitTestable(), 120);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finalizar Conta'));
+      await tester.pumpAndSettle();
+      for (final chave in [
+        'avancar_finalizacao_atendimento',
+        'avancar_acrescimos_atendimento',
+        'avancar_forma_pagamento_atendimento',
+        'finalizar_pagamento_atendimento',
+      ]) {
+        await tester.tap(find.byKey(ValueKey(chave)));
+        await tester.pumpAndSettle();
+      }
+      expect(pagamento.pagamentos, 0);
+      expect(find.text('${tipo.nome}: 3'), findsOneWidget);
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Conta finalizada'), findsOneWidget);
+      expect(retorno, isNull);
+      if (tipo == TipoCardapio.mesa) {
+        await tester.binding.handlePopRoute();
+      } else {
+        await tester.tap(find.text('Concluir'));
+      }
+      await tester.pumpAndSettle();
+      expect(retorno, isTrue);
+      expect(find.text(lista), findsOneWidget);
+      expect((Modular.get<ProvedorComanda>() as _ComandasFake).liberada,
+          tipo == TipoCardapio.comanda ? '3' : null);
+      expect((Modular.get<ProvedorMesas>() as _MesasFake).liberada,
+          tipo == TipoCardapio.mesa ? '3' : null);
+      expect(pagamento.pagamentos, 1);
+      expect(servidor.mensagens, hasLength(1));
+    });
+  }
 
   testWidgets(
       'Delivery sem pagamento recebe sem repetir o comprovante de consumo',
@@ -463,7 +561,8 @@ void main() {
           of: find.byType(ListView), matching: find.byType(Scrollable));
       final brinde = find.byKey(const ValueKey('produto_finalizacao_99'));
       await tester.scrollUntilVisible(brinde, 150, scrollable: lista.first);
-      Finder noBrinde(Finder texto) => find.descendant(of: brinde, matching: texto);
+      Finder noBrinde(Finder texto) =>
+          find.descendant(of: brinde, matching: texto);
       expect(noBrinde(find.text('Brinde')), findsOneWidget);
       expect(noBrinde(find.text('Batata Frita · 200 g')), findsOneWidget);
       expect(noBrinde(find.textContaining('Observação: Brinde')), findsNothing);
@@ -569,6 +668,41 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: progresso, matching: find.text('3')),
         findsOneWidget);
+  });
+
+  testWidgets('troca Pix por Conta antes de confirmar e confere o vencimento',
+      (tester) async {
+    pagamento.formasRecebimento = [
+      {'id': '443', 'nome': 'Pix', 'ativo': 'Sim', 'ativoDelivery': 'Sim'},
+    ];
+    await abrir(tester);
+    Future<void> tocar(Finder alvo) async {
+      await tester.ensureVisible(alvo);
+      await tester.pumpAndSettle();
+      await tester.tap(alvo);
+      await tester.pumpAndSettle();
+    }
+
+    await tocar(find.byKey(const ValueKey('avancar_finalizacao_atendimento')));
+    await tocar(find.byKey(const ValueKey('avancar_acrescimos_atendimento')));
+    final avancar =
+        find.byKey(const ValueKey('avancar_forma_pagamento_atendimento'));
+    await tocar(find.text('Pix'));
+    await tocar(avancar);
+    await tocar(find.text('Finalizar'));
+    await tocar(find.text('Trocar forma de pagamento'));
+    expect(find.text('Forma de Pagamento'), findsOneWidget);
+    await tocar(find.text('Conta'));
+    await tocar(avancar);
+    final vencimento =
+        tester.widget<ListTile>(find.byType(ListTile)).subtitle! as Text;
+    await tocar(find.text('Finalizar'));
+    expect(find.text('Vencimento'), findsOneWidget);
+    expect(find.text(vencimento.data!), findsOneWidget);
+    expect(find.text('Pix'), findsNothing);
+    expect(pagamento.pagamentos, 0);
+    await tocar(find.text('Confirmar'));
+    expect(pagamento.pagamentos, 1);
   });
 
   testWidgets('segue conferencia, ajustes, forma e metodo de pagamento',

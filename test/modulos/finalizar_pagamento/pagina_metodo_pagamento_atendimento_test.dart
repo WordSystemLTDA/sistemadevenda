@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/banco_pix_modelo.dart';
@@ -16,6 +18,9 @@ import '../../suporte/captura_tela.dart';
 
 class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
   final chamadas = <Map<String, Object?>>[];
+  Completer<void>? aguardando;
+  bool finalizou = false;
+  String? erro;
 
   @override
   Future<List<PromocaoPagamento>> listarPromocoes({
@@ -127,10 +132,11 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
       'modoProdutoParcial': modoProdutoParcial,
       'produtos': produtosParaFinalizar,
     });
+    await aguardando?.future;
     return (
-      sucesso: true,
-      mensagem: 'Pagamento registrado.',
-      finalizou: false,
+      sucesso: erro == null,
+      mensagem: erro ?? 'Pagamento registrado.',
+      finalizou: finalizou,
       idVenda: '138',
       totalPago: valorLancamento - troco,
     );
@@ -290,6 +296,139 @@ void main() {
   }
 
   setUpAll(carregarFontesDeTeste);
+
+  testWidgets('Pix passa por revisão, envio único e resultado na mesma página',
+      (tester) async {
+    pagamento.finalizou = true;
+    final envio = pagamento.aguardando = Completer<void>();
+    tester.view.physicalSize = const Size(368, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(
+          fontFamily: 'Roboto',
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple)),
+      debugShowCheckedModeBanner: false,
+      builder: (_, child) =>
+          RepaintBoundary(key: const ValueKey('captura'), child: child!),
+      home: PaginaMetodoPagamentoAtendimento(
+        fluxo: _fluxo(ModoRecebimentoAtendimento.contaInteira, base: 3240),
+        forma: BancoPixModelo(id: '1000443', nome: 'Pix'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await capturarTela(tester, 'pagamento_valor');
+    final posicao = tester.getCenter(find.text('Finalizar'));
+    await tester.tapAt(posicao);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.tapAt(posicao);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Confirmar recebimento'), findsOneWidget);
+    expect(find.text('Comanda: 3'), findsOneWidget);
+    expect(find.text('Pix'), findsOneWidget);
+    expect(find.textContaining('32,40'), findsOneWidget);
+    expect(pagamento.chamadas, isEmpty);
+    await capturarTela(tester, 'pagamento_revisao');
+
+    final confirmar = find.widgetWithText(FilledButton, 'Confirmar');
+    await tester.tap(confirmar);
+    await tester.tap(confirmar);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Registrando pagamento'), findsOneWidget);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(pagamento.chamadas.single['valorLancamento'], 32.4);
+    expect(pagamento.chamadas.single['forma'], 1000443);
+    await capturarTela(tester, 'pagamento_registro');
+
+    envio.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Conta finalizada'), findsOneWidget);
+    expect(find.text('A comanda foi liberada.'), findsOneWidget);
+    expect(find.text('Concluir'), findsOneWidget);
+    expect(confirmar, findsNothing);
+    expect(pagamento.chamadas, hasLength(1));
+    await capturarTela(tester, 'pagamento_concluido');
+  });
+
+  for (final falhou in [false, true]) {
+    testWidgets(
+        falhou
+            ? 'falha exige atualizar a conta antes de um novo envio'
+            : 'pagamento parcial retorna para conferir o saldo',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      if (falhou) pagamento.erro = 'O saldo mudou.';
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData.dark(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.5)),
+          child: child!,
+        ),
+        home: const Scaffold(body: Text('Conferência')),
+      ));
+      final retorno = Navigator.of(tester.element(find.text('Conferência')))
+          .push<ResultadoFluxoAtendimento>(MaterialPageRoute(
+        builder: (_) => PaginaMetodoPagamentoAtendimento(
+          fluxo: _fluxo(ModoRecebimentoAtendimento.porProduto),
+          forma: BancoPixModelo(id: '1', nome: 'Dinheiro'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await informarValor(tester, '30');
+      await finalizar(tester);
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('Conta finalizada'), findsNothing);
+      expect(find.text('Confirmar'), findsNothing);
+      expect(find.text(falhou ? 'O saldo mudou.' : 'Pagamento registrado'),
+          findsOneWidget);
+      await tester
+          .tap(find.text(falhou ? 'Atualizar conta' : 'Conferir saldo'));
+      await tester.pumpAndSettle();
+      expect(
+          await retorno,
+          falhou
+              ? ResultadoFluxoAtendimento.recarregar
+              : ResultadoFluxoAtendimento.registrado);
+      expect(find.text('Conferência'), findsOneWidget);
+      expect(pagamento.chamadas, hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('voltar da revisão permite corrigir o dinheiro antes de enviar',
+      (tester) async {
+    await abrir(tester, ModoRecebimentoAtendimento.contaInteira);
+    await informarValor(tester, '60');
+    await finalizar(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '60');
+    await informarValor(tester, '50');
+    await finalizar(tester);
+    await tester.tap(find.text('Editar pagamento'));
+    await tester.pumpAndSettle();
+    expect(pagamento.chamadas, isEmpty);
+    await finalizar(tester);
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+    expect(pagamento.chamadas.single['valorLancamento'], 50);
+    expect(pagamento.chamadas.single['troco'], 5);
+  });
 
   testWidgets('o cupom pesquisado atualiza os campos e o total da conta',
       (tester) async {

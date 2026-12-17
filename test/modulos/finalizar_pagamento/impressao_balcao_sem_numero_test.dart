@@ -146,13 +146,19 @@ void main() {
         }));
         app.usuarioProvedor = modulo.usuario;
         Modular.init(modulo);
-        var servidorEncerrado = false;
+        var encerrado = false;
+        void encerrar() {
+          if (encerrado) return;
+          modulo.servidor.dispose();
+          modulo.balcao.dispose();
+          encerrado = true;
+        }
+
         addTearDown(() {
-          if (!servidorEncerrado) modulo.servidor.dispose();
+          encerrar();
           modulo.carrinho.dispose();
           modulo.recorrentes.dispose();
           modulo.cardapio.dispose();
-          modulo.balcao.dispose();
           modulo.usuario.dispose();
           modulo.api.cliente.close();
           Modular.destroy();
@@ -221,8 +227,7 @@ void main() {
         }
         expect(find.text('Pagar venda'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        modulo.servidor.dispose();
-        servidorEncerrado = true;
+        encerrar();
       });
     }
   }
