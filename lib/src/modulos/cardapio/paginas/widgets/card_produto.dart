@@ -2,7 +2,8 @@ import 'package:app/src/modulos/cardapio/modelos/ordenacao_produtos.dart';
 
 import 'package:app/src/essencial/utils/normalizar_busca.dart';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
-import 'package:app/src/essencial/utils/url_imagem.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
+import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/modal_adicionar_valor.dart';
@@ -13,7 +14,6 @@ import 'package:app/src/modulos/cardapio/uteis/produto_vendido_por_peso.dart';
 import 'package:app/src/modulos/produto/paginas/pagina_produto.dart';
 import 'package:app/src/modulos/produto/servicos/servico_produto.dart';
 import 'package:brasil_fields/brasil_fields.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -55,24 +55,6 @@ class _CardProdutoState extends State<CardProduto> {
   late final Listenable _alteracoes = widget.cardapioEdicao != null
       ? provedorCardapio
       : Listenable.merge([provedorCardapio, carrinhoProvedor]);
-  String? _baseHostImagens;
-
-  @override
-  void initState() {
-    super.initState();
-    _carregarBaseHostImagens();
-  }
-
-  Future<void> _carregarBaseHostImagens() async {
-    if (widget.item.foto.isEmpty) return;
-    try {
-      final baseHost = await UrlImagem.obterBaseHostImagens();
-      if (!mounted) return;
-      setState(() => _baseHostImagens = baseHost);
-    } catch (_) {
-      // A imagem nao bloqueia o atendimento.
-    }
-  }
 
   bool _idCardapioValido(String? id) {
     final texto = id?.trim().toLowerCase() ?? '';
@@ -126,7 +108,8 @@ class _CardProdutoState extends State<CardProduto> {
     final item = widget.item;
     final selecionado =
         pizza ? provedorCardapio.tamanhoPizzaDoProduto(item) : null;
-    final (:minimo, :maximo) = precosCardapio(item, tamanhoPizza: selecionado?.id);
+    final (:minimo, :maximo) =
+        precosCardapio(item, tamanhoPizza: selecionado?.id);
     if (selecionado != null) return minimo.obterReal();
     if (pizza) return 'A partir de ${minimo.obterReal()}';
     return minimo == maximo
@@ -346,19 +329,27 @@ class _CardProdutoState extends State<CardProduto> {
           ));
         }
 
-        final precoCor = Theme.of(context).brightness == Brightness.dark
-            ? Colors.green.shade300
-            : Colors.green.shade800;
-        final temFoto = item.foto.trim().isNotEmpty;
+        final superficie = VisualAtendimento.superficie(context);
+        final destaque =
+            Color.alphaBlend(cs.primary.withValues(alpha: 0.09), superficie);
+        final precoCor = item.descontoProduto != null
+            ? VisualAtendimento.verde(context)
+            : cs.onPrimaryContainer;
+        final fonteGrande = MediaQuery.textScalerOf(context).scale(14) > 19;
+        final lado = fonteGrande
+            ? 60.0
+            : (MediaQuery.sizeOf(context).width * 0.15 + 20).clamp(72.0, 84.0);
         return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          elevation: 0,
-          color: marcado
-              ? cs.secondaryContainer.withValues(alpha: 0.25)
-              : cs.surface,
+          margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+          elevation: 1,
+          shadowColor: cs.shadow.withValues(alpha: 0.12),
+          color: marcado ? destaque : superficie,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: BorderSide(color: marcado ? cs.primary : cs.outlineVariant),
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(
+              width: marcado ? 1.2 : 0.65,
+              color: marcado ? cs.primary : cs.outlineVariant,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -366,126 +357,113 @@ class _CardProdutoState extends State<CardProduto> {
             onLongPress:
                 indisponivel || temTamanhosPizza ? null : abrirDetalhes,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+              padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                crossAxisAlignment: fonteGrande
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
                 children: [
-                  if (temFoto) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: SizedBox(
-                        width: 56,
-                        height: 56,
-                        child: _baseHostImagens == null
-                            ? Icon(Icons.restaurant_outlined,
-                                color: cs.onSurfaceVariant)
-                            : CachedNetworkImage(
-                                imageUrl: UrlImagem.montarUrlImagem(
-                                    foto: item.foto,
-                                    baseHost: _baseHostImagens!),
-                                fit: BoxFit.contain,
-                                memCacheWidth: (56 *
-                                        MediaQuery.devicePixelRatioOf(context))
-                                    .round(),
-                                placeholder: (context, url) => Icon(
-                                    Icons.restaurant_outlined,
-                                    color: cs.onSurfaceVariant),
-                                errorWidget: (context, url, erro) => Icon(
-                                    Icons.restaurant_outlined,
-                                    color: cs.onSurfaceVariant),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                  ],
+                  FotoProduto(
+                    foto: item.foto,
+                    lado: lado,
+                    icone: Icons.fastfood_rounded,
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('${item.nome} ${item.tamanho}'.trim(),
-                            style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: indisponivel
-                                    ? cs.onSurfaceVariant
-                                    : cs.onSurface)),
-                        const SizedBox(height: 4),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text('Código: ${item.codigo}',
-                                style: TextStyle(
-                                    fontSize: 12, color: cs.onSurfaceVariant)),
-                            if (temTamanhosPizza || personalizavel)
-                              Text(
-                                  temTamanhosPizza ? 'Pizza' : 'Personalizável',
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('${item.nome} ${item.tamanho}'.trim(),
+                              style: TextStyle(
+                                  fontSize: 15.5,
+                                  height: 1.25,
+                                  fontWeight: FontWeight.w600,
+                                  color: indisponivel
+                                      ? cs.onSurfaceVariant
+                                      : cs.onSurface)),
+                          const SizedBox(height: 3),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text('Código: ${item.codigo}',
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: cs.onSurfaceVariant)),
-                            if (vendidoPorPeso)
-                              Text('Por peso',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: cs.onSurfaceVariant)),
-                            if (item.descontoProduto != null)
-                              Text('Promoção',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: precoCor)),
-                            if (item.opcoesPacotes?.any((o) => o.id == 1) ??
-                                false)
-                              Text('Cortesia',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: cs.onSurfaceVariant)),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        if (!indisponivel &&
-                            !temTamanhosPizza &&
-                            item.descontoProduto != null)
-                          Text(
-                              ((double.tryParse(item.valorVenda) ?? 0) +
-                                      (double.tryParse(item.descontoProduto!
-                                              .valorretirado) ??
-                                          0))
-                                  .obterReal(),
-                              style: TextStyle(
-                                  color: cs.onSurfaceVariant,
-                                  fontSize: 12,
-                                  decoration: TextDecoration.lineThrough)),
-                        if (indisponivel)
-                          Text('Indisponível',
-                              style: TextStyle(
-                                  color: cs.error,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600))
-                        else
-                          Text(
-                              vendidoPorPeso
-                                  ? '${_preco(temTamanhosPizza)} / kg'
-                                  : _preco(temTamanhosPizza),
-                              style: TextStyle(
-                                  color: precoCor,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700)),
-                        if (quantidadeNoCarrinho > 0)
-                          DefaultTextStyle.merge(
-                            key: ValueKey('quantidade_carrinho_${item.id}'),
-                            style: TextStyle(
-                                color: cs.primary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600),
-                            child: Wrap(spacing: 4, children: [
-                              Text(quantidadeTexto),
-                              const Text('no carrinho')
-                            ]),
+                              if (temTamanhosPizza || personalizavel)
+                                Text(
+                                    temTamanhosPizza
+                                        ? 'Pizza'
+                                        : 'Personalizável',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: cs.onSurfaceVariant)),
+                              if (vendidoPorPeso)
+                                Text('Por peso',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: cs.onSurfaceVariant)),
+                              if (item.descontoProduto != null)
+                                Text('Promoção',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: precoCor)),
+                              if (item.opcoesPacotes?.any((o) => o.id == 1) ??
+                                  false)
+                                Text('Cortesia',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: cs.onSurfaceVariant)),
+                            ],
                           ),
-                      ],
+                          SizedBox(height: quantidadeNoCarrinho > 0 ? 5 : 12),
+                          if (!indisponivel &&
+                              !temTamanhosPizza &&
+                              item.descontoProduto != null)
+                            Text(
+                                ((double.tryParse(item.valorVenda) ?? 0) +
+                                        (double.tryParse(item.descontoProduto!
+                                                .valorretirado) ??
+                                            0))
+                                    .obterReal(),
+                                style: TextStyle(
+                                    color: cs.onSurfaceVariant,
+                                    fontSize: 12,
+                                    decoration: TextDecoration.lineThrough)),
+                          if (indisponivel)
+                            Text('Indisponível',
+                                style: TextStyle(
+                                    color: cs.error,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600))
+                          else
+                            Text(
+                                vendidoPorPeso
+                                    ? '${_preco(temTamanhosPizza)} / kg'
+                                    : _preco(temTamanhosPizza),
+                                style: TextStyle(
+                                    color: precoCor,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700)),
+                          if (quantidadeNoCarrinho > 0)
+                            DefaultTextStyle.merge(
+                              key: ValueKey('quantidade_carrinho_${item.id}'),
+                              style: TextStyle(
+                                  color: cs.primary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600),
+                              child: Wrap(spacing: 4, children: [
+                                Text(quantidadeTexto),
+                                const Text('no carrinho')
+                              ]),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -501,9 +479,7 @@ class _CardProdutoState extends State<CardProduto> {
                           isSelected: widget.favorito,
                           selectedIcon: const Icon(Icons.star_rounded),
                           icon: const Icon(Icons.star_outline_rounded),
-                          color: widget.favorito
-                              ? cs.primary
-                              : cs.onSurfaceVariant,
+                          color: cs.primary,
                           constraints: const BoxConstraints.tightFor(
                               width: 48, height: 48),
                           onPressed: widget.aoAlternarFavorito,
@@ -523,19 +499,38 @@ class _CardProdutoState extends State<CardProduto> {
                                         : 'Adicionar ao carrinho',
                         constraints: const BoxConstraints.tightFor(
                             width: 48, height: 48),
-                        color: selecionado ? precoCor : cs.primary,
                         onPressed: indisponivel ? null : selecionar,
-                        icon: Icon(
+                        iconSize: 32,
+                        icon: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: selecionado
+                                ? cs.primary
+                                : marcado
+                                    ? superficie
+                                    : destaque,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(
                             temTamanhosPizza
                                 ? (selecionado
-                                    ? Icons.check_circle
-                                    : Icons.add_circle_outline)
+                                    ? Icons.check
+                                    : Icons.add_rounded)
                                 : personalizavel
                                     ? Icons.tune_rounded
                                     : vendidoPorPeso
                                         ? Icons.scale_outlined
-                                        : Icons.add_circle_outline,
-                            semanticLabel: selecionado ? 'Selecionado' : null),
+                                        : Icons.add_rounded,
+                            size: 20,
+                            color: indisponivel
+                                ? cs.outline
+                                : selecionado
+                                    ? cs.onPrimary
+                                    : cs.primary,
+                            semanticLabel: selecionado ? 'Selecionado' : null,
+                          ),
+                        ),
                       ),
                     ],
                   ),

@@ -1,4 +1,4 @@
-import 'package:app/src/essencial/utils/url_imagem.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
 import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
@@ -10,7 +10,6 @@ import 'package:app/src/modulos/produto/paginas/widgets/botao_acao_pedido.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_ingredientes_cardapio.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_kit.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart';
-import 'package:app/src/modulos/produto/paginas/widgets/foto_componente.dart';
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:app/src/modulos/produto/uteis/composicao_venda.dart';
 import 'package:brasil_fields/brasil_fields.dart';
@@ -59,30 +58,11 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
   List<int> _sequenciaGuiada = const [];
   int? _componente;
   int? _etapa;
-  String _baseHostImagens = 'https://bigchef.com.br';
 
   ProvedorProduto get provedor => widget.provedor;
   List<Modelowordprodutos> get itens => widget.catalogo.produtos ?? [];
   List<Modelowordprodutos> get escolhas => provedor.composicao?.produtos ?? [];
   String get tipo => widget.catalogo.fluxoKit ? 'kit' : 'combo';
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.baseHostImagens == null &&
-        itens.any((item) => FotoComponente.temFoto(item.foto))) {
-      _carregarHostImagens();
-    }
-  }
-
-  Future<void> _carregarHostImagens() async {
-    try {
-      final host = await UrlImagem.obterBaseHostImagens();
-      if (mounted) setState(() => _baseHostImagens = host);
-    } catch (_) {
-      // O host público continua disponível se não houver configuração local.
-    }
-  }
 
   @override
   void dispose() {
@@ -250,7 +230,7 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
                 if (componente != null) ...[
                   _CabecalhoEtapaComposicao(
                     produto: itens[componente],
-                    baseHostImagens: widget.baseHostImagens ?? _baseHostImagens,
+                    baseHostImagens: widget.baseHostImagens,
                     progressoItem: 'Item ${componente + 1} de ${itens.length}',
                     progressoEtapa: 'Etapa ${indice + 1} de ${etapas.length}',
                     etapa: etapa,
@@ -282,7 +262,7 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
                     key: ValueKey(item.chaveComponente),
                     item: item,
                     escolhas: escolhas[indice],
-                    baseHostImagens: widget.baseHostImagens ?? _baseHostImagens,
+                    baseHostImagens: widget.baseHostImagens,
                     tipo: tipo,
                     pendente: _exigeEscolha(indice),
                     conferido: widget.catalogo.fluxoCombo &&
@@ -481,7 +461,7 @@ class _CabecalhoEtapaComposicao extends StatelessWidget {
   });
 
   final Modelowordprodutos produto;
-  final String baseHostImagens;
+  final String? baseHostImagens;
   final String progressoItem;
   final String progressoEtapa;
   final ModeloOpcoesPacotes etapa;
@@ -521,8 +501,7 @@ class _CabecalhoEtapaComposicao extends StatelessWidget {
           child: Row(
             spacing: 12,
             children: [
-              FotoComponente(
-                  foto: produto.foto, baseHostImagens: baseHostImagens),
+              FotoProduto(foto: produto.foto, baseHostImagens: baseHostImagens),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
 import 'package:app/src/essencial/widgets/linha_valor.dart';
-import 'dart:math' as math;
 
 import 'package:app/src/essencial/config_sistema.dart';
-import 'package:app/src/essencial/constantes/assets_constantes.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
+import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_categoria.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
@@ -15,7 +15,6 @@ import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/itens_recorrentes/provedores/provedor_itens_recorrentes.dart';
 import 'package:app/src/modulos/produto/paginas/pagina_produto.dart';
 import 'package:brasil_fields/brasil_fields.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -435,7 +434,7 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
         return LayoutBuilder(builder: (context, constraints) {
           final compacto = constraints.maxWidth < 360 ||
               MediaQuery.textScalerOf(context).scale(14) > 19;
-          final larguraImagem = compacto ? 64.0 : 100.0;
+          final larguraImagem = compacto ? 72.0 : 96.0;
           final chaveItemRecorrente =
               provedorItensRecorrentes.chaveDoItemRecorrente(item);
           final quantidadeNoCarrinho =
@@ -463,13 +462,14 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
           return Card(
             clipBehavior: Clip.hardEdge,
             color: marcado
-                ? cs.secondaryContainer.withValues(alpha: 0.25)
-                : cs.surface,
+                ? Color.alphaBlend(cs.primary.withValues(alpha: 0.09),
+                    VisualAtendimento.superficie(context))
+                : VisualAtendimento.superficie(context),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
               side: BorderSide(
                 color: marcado ? cs.primary : cs.outlineVariant,
-                width: marcado ? 1.4 : 1,
+                width: marcado ? 1.2 : 0.65,
               ),
             ),
             child: InkWell(
@@ -637,170 +637,96 @@ class _CardItensRecorrentesState extends State<CardItensRecorrentes>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Stack(
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      if (item.descontoProduto != null) ...[
-                        Positioned(
-                          top: 17,
-                          left: -37,
-                          child: SizedBox(
-                            width: 120,
-                            child: Transform.rotate(
-                              angle: -math.pi / 4,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.deepOrange,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.grey.withValues(alpha: 0.5),
-                                      spreadRadius: 0,
-                                      blurRadius: 7,
-                                      offset: const Offset(
-                                          0, 3), // changes position of shadow
-                                    ),
-                                  ],
-                                ),
-                                child: const Text('Promoção',
-                                    style: TextStyle(
-                                        fontSize: 10, color: Colors.white),
-                                    textAlign: TextAlign.center),
-                              ),
-                            ),
-                          ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                        child: FotoProduto(
+                          foto: item.foto,
+                          lado: larguraImagem,
+                          icone: Icons.fastfood_rounded,
                         ),
-                      ],
-                      if (item.opcoesPacotes != null &&
-                          item.opcoesPacotes!
-                              .where((element) => element.id == 1)
-                              .isNotEmpty) ...[
-                        Positioned(
-                          top: 17,
-                          left: -37,
-                          child: SizedBox(
-                            width: 120,
-                            child: Transform.rotate(
-                              angle: -math.pi / 4,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: Colors.blue,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.grey.withValues(alpha: .5),
-                                      spreadRadius: 0,
-                                      blurRadius: 7,
-                                      offset: const Offset(
-                                          0, 3), // changes position of shadow
-                                    ),
-                                  ],
-                                ),
-                                child: const Text('Cortesia',
-                                    style: TextStyle(
-                                        fontSize: 10, color: Colors.white),
-                                    textAlign: TextAlign.center),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          item.foto.isEmpty
-                              ? Image.asset(Assets.produtoAsset,
-                                  width: larguraImagem, height: larguraImagem)
-                              : ClipRRect(
-                                  borderRadius: BorderRadius.circular(8.0),
-                                  child: CachedNetworkImage(
-                                    width: larguraImagem,
-                                    height: larguraImagem,
-                                    fit: BoxFit.contain,
-                                    fadeOutDuration:
-                                        const Duration(milliseconds: 100),
-                                    placeholder: (context, url) =>
-                                        const SizedBox(
-                                      height: 50.0,
-                                      width: 50.0,
-                                      child: Center(
-                                          child: CircularProgressIndicator()),
-                                    ),
-                                    errorWidget: (context, url, error) =>
-                                        const Icon(Icons.error),
-                                    imageUrl: item.foto,
-                                  ),
-                                ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.start,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    nomeItem,
-                                    style: const TextStyle(fontSize: 17),
-                                  ),
-                                  Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 5),
-                                    child: Text(
-                                      'Código: ${item.codigo}',
-                                      style: const TextStyle(
-                                        color:
-                                            Color.fromARGB(255, 111, 111, 111),
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 3),
-                                    child: Text(
-                                      'Quant. ${item.quantidade?.toStringAsFixed(0)}',
-                                      style: const TextStyle(
-                                        color:
-                                            Color.fromARGB(255, 111, 111, 111),
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                  StreamBuilder<String>(
-                                    stream: tempoLancadoController.stream,
-                                    initialData: 'Carregando',
-                                    builder: (context, snapshot) {
-                                      return Text(
-                                          "Item lançado há: ${snapshot.data ?? 'agora'}",
-                                          style: const TextStyle(fontSize: 13));
-                                    },
-                                  ),
-                                  if (marcado) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '$quantidadeTexto no carrinho',
-                                      key: ValueKey(
-                                          'quantidade_carrinho_recorrente_$chaveItemRecorrente'),
-                                      style: TextStyle(
-                                        color: cs.primary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                  if (compacto)
-                                    Align(
-                                        alignment: Alignment.centerRight,
-                                        child: resumo),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (!compacto)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: resumo,
-                            ),
-                        ],
                       ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                nomeItem,
+                                style: const TextStyle(
+                                    fontSize: 16, fontWeight: FontWeight.w600),
+                              ),
+                              if (item.descontoProduto != null)
+                                Text('Promoção',
+                                    style: TextStyle(
+                                        color: VisualAtendimento.verde(context),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600)),
+                              if (item.opcoesPacotes?.any((o) => o.id == 1) ??
+                                  false)
+                                Text('Cortesia',
+                                    style: TextStyle(
+                                        color: cs.primary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600)),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 5),
+                                child: Text(
+                                  'Código: ${item.codigo}',
+                                  style: TextStyle(
+                                      color: cs.onSurfaceVariant, fontSize: 12),
+                                ),
+                              ),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 3),
+                                child: Text(
+                                  'Quant. ${item.quantidade?.toStringAsFixed(0)}',
+                                  style: TextStyle(
+                                      color: cs.onSurfaceVariant, fontSize: 12),
+                                ),
+                              ),
+                              StreamBuilder<String>(
+                                stream: tempoLancadoController.stream,
+                                initialData: 'Carregando',
+                                builder: (context, snapshot) {
+                                  return Text(
+                                      "Item lançado há: ${snapshot.data ?? 'agora'}",
+                                      style: const TextStyle(fontSize: 13));
+                                },
+                              ),
+                              if (marcado) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  '$quantidadeTexto no carrinho',
+                                  key: ValueKey(
+                                      'quantidade_carrinho_recorrente_$chaveItemRecorrente'),
+                                  style: TextStyle(
+                                    color: cs.primary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                              if (compacto)
+                                Align(
+                                    alignment: Alignment.centerRight,
+                                    child: resumo),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (!compacto)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: resumo,
+                        ),
                     ],
                   ),
                   // if (provedorCardapio.saboresPizzaSelecionados.where((element) => element.id == item.id).isNotEmpty) ...[

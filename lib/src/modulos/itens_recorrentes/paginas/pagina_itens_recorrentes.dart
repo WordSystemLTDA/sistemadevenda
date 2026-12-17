@@ -104,7 +104,7 @@ class _PaginaItensRecorrentesState extends State<PaginaItensRecorrentes>
     } catch (erro, stack) {
       log('Falha ao abrir itens recorrentes', error: erro, stackTrace: stack);
       if (!mounted) return;
-      if (!EstadoServidor.indisponivel(erro)) {
+      if (dados == null || !EstadoServidor.indisponivel(erro)) {
         setState(() {
           dados = null;
           _erroConsulta =

@@ -1,5 +1,6 @@
 // ignore_for_file: public_member_api_docs, sort_constructors_first
 import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart';
+import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'package:app/src/essencial/api/socket/monitor_atualizacao_tela.dart';
@@ -604,7 +605,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
         final subtituloCabecalho = _subtituloCabecalho;
         return Scaffold(
           extendBody: true,
-          backgroundColor: cs.surface,
+          backgroundColor: VisualAtendimento.fundo(context),
           appBar: AppBar(
             backgroundColor: cs.inversePrimary,
             elevation: 0,
@@ -671,71 +672,101 @@ class _PaginaCardapioState extends State<PaginaCardapio>
                   provedor.saboresPizzaSelecionados.isNotEmpty;
               final quantidadeSabores =
                   provedor.saboresPizzaSelecionados.length;
+              final mostrarTotal = _brindes.isNotEmpty ||
+                  carrinhoProvedor.itensCarrinho.quantidadeTotal > 0;
+              final fundo = mostrarTotal && !temPizza
+                  ? BoxDecoration(
+                      color: VisualAtendimento.superficie(context),
+                      border: Border.all(color: cs.outlineVariant, width: 0.65),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: cs.shadow.withValues(alpha: 0.09),
+                          blurRadius: 14,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    )
+                  : null;
               return SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-                  child: Row(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  child: Stack(
                     children: [
-                      if (temPizza) ...[
-                        Expanded(
-                          child: BotaoAcaoPedido(
-                            rotulo: 'Avançar ($quantidadeSabores)',
-                            total: provedor.calcularPrecoPizza().obterReal(),
-                            carregando: _abrindoPizza,
-                            onPressed: _avancarPizza,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ] else if (_brindes.isNotEmpty ||
-                          carrinhoProvedor.itensCarrinho.quantidadeTotal > 0) ...[
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(_brindes.isEmpty
-                                      ? 'Novos itens'
-                                      : _brindes.map((b) => b.nome).join(', '),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: cs.onSurfaceVariant)),
-                              Text(
-                                  carrinhoProvedor.itensCarrinho.precoTotal
-                                      .obterReal(),
-                                  style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w700)),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ] else
-                        const Spacer(),
-                      BotaoCarrinho(
-                        key: const ValueKey('carrinho_cardapio'),
-                        quantidade: carrinhoProvedor.quantidadeExibidaCarrinho +
-                            _brindes.length,
-                        numeroAdicoes: carrinhoProvedor.numeroAdicoes,
-                        expandido: !temPizza,
-                        onPressed: () async {
-                          if (_carregandoDados) return;
-                          final retorno = await Navigator.of(context)
-                              .push<RetornoCarrinhoVoz>(MaterialPageRoute(
-                            builder: (context) => PaginaCarrinho(
-                              retornarParaFinalizacao:
-                                  widget.retornarParaFinalizacao,
-                              modeloRecorrente: widget.modeloRecorrente,
-                              deliveryDireto: widget.deliveryDireto,
+                      if (fundo != null)
+                        Positioned.fill(child: DecoratedBox(decoration: fundo)),
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Row(
+                          children: [
+                            if (temPizza) ...[
+                              Expanded(
+                                child: BotaoAcaoPedido(
+                                  rotulo: 'Avançar ($quantidadeSabores)',
+                                  total:
+                                      provedor.calcularPrecoPizza().obterReal(),
+                                  carregando: _abrindoPizza,
+                                  onPressed: _avancarPizza,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                            ] else if (mostrarTotal) ...[
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                        _brindes.isEmpty
+                                            ? 'Novos itens'
+                                            : _brindes
+                                                .map((b) => b.nome)
+                                                .join(', '),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: cs.onSurfaceVariant)),
+                                    Text(
+                                        carrinhoProvedor
+                                            .itensCarrinho.precoTotal
+                                            .obterReal(),
+                                        style: const TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700)),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                            ] else
+                              const Spacer(),
+                            BotaoCarrinho(
+                              key: const ValueKey('carrinho_cardapio'),
+                              quantidade:
+                                  carrinhoProvedor.quantidadeExibidaCarrinho +
+                                      _brindes.length,
+                              numeroAdicoes: carrinhoProvedor.numeroAdicoes,
+                              expandido: !temPizza,
+                              onPressed: () async {
+                                if (_carregandoDados) return;
+                                final retorno = await Navigator.of(context)
+                                    .push<RetornoCarrinhoVoz>(MaterialPageRoute(
+                                  builder: (context) => PaginaCarrinho(
+                                    retornarParaFinalizacao:
+                                        widget.retornarParaFinalizacao,
+                                    modeloRecorrente: widget.modeloRecorrente,
+                                    deliveryDireto: widget.deliveryDireto,
+                                  ),
+                                ));
+                                if (retorno == RetornoCarrinhoVoz.iniciar &&
+                                    mounted) {
+                                  await _pedidoVoz();
+                                }
+                              },
                             ),
-                          ));
-                          if (retorno == RetornoCarrinhoVoz.iniciar &&
-                              mounted) {
-                            await _pedidoVoz();
-                          }
-                        },
+                          ],
+                        ),
                       ),
                     ],
                   ),

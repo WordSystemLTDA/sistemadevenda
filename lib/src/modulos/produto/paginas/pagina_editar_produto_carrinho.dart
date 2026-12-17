@@ -2,6 +2,7 @@ import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart' as 
 
 import 'package:app/src/essencial/servicos/modelos/modelo_config_bigchef.dart';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
+import 'package:app/src/essencial/widgets/foto_produto.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/modelos/montagem_ingrediente_cardapio.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
@@ -438,11 +439,13 @@ class _PaginaEditarProdutoCarrinhoState
           children: [
             Row(
               children: [
-                _iconeSecao(
-                    edicao.pizza
-                        ? Icons.local_pizza_outlined
-                        : Icons.fastfood_outlined,
-                    cs.primary),
+                FotoProduto(
+                  foto: edicao.original.foto,
+                  lado: 64,
+                  icone: edicao.pizza
+                      ? Icons.local_pizza_outlined
+                      : Icons.fastfood_rounded,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
