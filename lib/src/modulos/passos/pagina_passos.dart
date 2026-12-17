@@ -21,8 +21,11 @@ class CartaoPassos extends StatelessWidget {
           final cores = tema.colorScheme;
           final escuro = tema.brightness == Brightness.dark;
           final destaque = escuro ? const Color(0xFFA9E6D2) : _verdeEscuro;
-          final total = servico.totais[servico.hoje];
           final emAtendimento = servico.emAtendimento;
+          final total = servico.totais[servico.hoje] ??
+              (emAtendimento && servico.estado == EstadoPassos.pronto
+                  ? 0
+                  : null);
 
           Widget botaoAcao({
             required String rotulo,
@@ -74,8 +77,9 @@ class CartaoPassos extends StatelessWidget {
               'Ative ou atualize os Serviços do Google Play.',
             EstadoPassos.indisponivel =>
               'Pedômetro temporariamente indisponível.',
-            EstadoPassos.pronto =>
-              emAtendimento ? 'Em atendimento' : 'Fora de atendimento',
+            EstadoPassos.pronto => emAtendimento
+                ? 'Em atendimento · Atualização automática'
+                : 'Fora de atendimento',
           };
 
           return Material(

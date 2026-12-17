@@ -47,6 +47,8 @@ import UIKit
   }
 
   private func registrarCanalPassos(_ messenger: FlutterBinaryMessenger) {
+    FlutterEventChannel(name: "bigchef/passos/ao_vivo", binaryMessenger: messenger)
+      .setStreamHandler(PassosAoVivo())
     let canal = FlutterMethodChannel(name: "bigchef/passos", binaryMessenger: messenger)
     canalPassos = canal
     canal.setMethodCallHandler { [weak self] chamada, resultado in
@@ -109,4 +111,47 @@ import UIKit
     guard let tarefa = envios.removeValue(forKey: id) else { return }
     UIApplication.shared.endBackgroundTask(tarefa)
   }
+}
+
+// A consulta de histórico usa outro CMPedometer e pode ocorrer durante a caminhada.
+private final class PassosAoVivo: NSObject, FlutterStreamHandler {
+  private var pedometro: CMPedometer?
+
+  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    parar()
+    guard CMPedometer.isStepCountingAvailable(),
+          CMPedometer.authorizationStatus() == .authorized,
+          let dados = arguments as? [String: NSNumber],
+          let inicio = dados["inicio"] else {
+      events(FlutterEndOfEventStream)
+      return nil
+    }
+    let sensor = CMPedometer()
+    pedometro = sensor
+    let desde = Date(timeIntervalSince1970: inicio.doubleValue / 1000)
+    sensor.startUpdates(from: desde) { [weak self, weak sensor] leitura, erro in
+      DispatchQueue.main.async {
+        guard let self = self, let sensor = sensor, self.pedometro === sensor else { return }
+        if let passos = leitura?.numberOfSteps {
+          events(passos)
+        } else if erro != nil {
+          self.parar()
+          events(FlutterEndOfEventStream)
+        }
+      }
+    }
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    parar()
+    return nil
+  }
+
+  private func parar() {
+    pedometro?.stopUpdates()
+    pedometro = nil
+  }
+
+  deinit { parar() }
 }

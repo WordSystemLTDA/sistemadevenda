@@ -50,6 +50,11 @@ class MainActivity : FlutterActivity() {
         super.onPause()
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        passos.pararLeitura()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     private fun iniciarLeitura(resultado: MethodChannel.Result) {
         val leitor = adaptador
         if (leitor == null || !leitor.isEnabled || !emPrimeiroPlano || leitura != null) {

@@ -4,9 +4,12 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
@@ -16,18 +19,22 @@ import com.google.android.gms.fitness.data.LocalDataType
 import com.google.android.gms.fitness.data.LocalField
 import com.google.android.gms.fitness.request.LocalDataReadRequest
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.TimeUnit
 
-internal class CanalPassos(private val activity: MainActivity) {
+internal class CanalPassos(private val activity: MainActivity) : EventChannel.StreamHandler {
     private val contador = LocalDataType.TYPE_STEP_COUNT_DELTA
     private val cliente by lazy { FitnessLocal.getLocalRecordingClient(activity) }
     private val preferencias by lazy { activity.getPreferences(0) }
     private var solicitacao: MethodChannel.Result? = null
     private val codigoPermissao = 21041
     private val permissao = Manifest.permission.ACTIVITY_RECOGNITION
+    private val sensores by lazy { activity.getSystemService(SensorManager::class.java) }
+    private var observador: SensorEventListener? = null
 
     fun registrar(messenger: BinaryMessenger) {
+        EventChannel(messenger, "bigchef/passos/ao_vivo").setStreamHandler(this)
         MethodChannel(messenger, "bigchef/passos").setMethodCallHandler { chamada, resultado ->
             when (chamada.method) {
                 "diretorio" -> resultado.success(activity.noBackupFilesDir.absolutePath)
@@ -54,8 +61,67 @@ internal class CanalPassos(private val activity: MainActivity) {
         }
     }
 
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+        pararLeitura()
+        val base = ((arguments as? Map<*, *>)?.get("total") as? Number)?.toInt()
+        val manager = sensores
+        if (base == null || manager == null || estado() != "pronto") {
+            events.endOfStream()
+            return
+        }
+        // A base do atendimento vem do histórico local. Nunca lançar o total
+        // do contador desde a inicialização do aparelho como passos do turno.
+        val inicio = SystemClock.elapsedRealtimeNanos()
+        val listener = object : SensorEventListener {
+            var referencia: Int? = null
+            var ultimo = inicio
+            var passos = 0
+
+            override fun onSensorChanged(event: SensorEvent) {
+                if (observador !== this || event.values.isEmpty()) return
+                if (event.sensor.type == Sensor.TYPE_STEP_COUNTER) {
+                    val atual = event.values[0].toInt()
+                    val anterior = referencia
+                    if (anterior != null && event.timestamp <= ultimo) return
+                    referencia = atual
+                    if (anterior == null || atual <= anterior) return
+                    passos += atual - anterior
+                } else {
+                    if (event.timestamp <= ultimo || event.values[0] <= 0f) return
+                    passos++
+                }
+                ultimo = event.timestamp
+                events.success(base + passos)
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        // Apenas uma fonte ao vivo. O histórico do Google continua disponível
+        // se o fabricante não oferecer leitura direta ou a permissão mudar.
+        for (tipo in listOf(Sensor.TYPE_STEP_DETECTOR, Sensor.TYPE_STEP_COUNTER)) {
+            val sensor = manager.getDefaultSensor(tipo) ?: continue
+            val registrado = try {
+                manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+            } catch (_: SecurityException) {
+                false
+            }
+            if (registrado) {
+                observador = listener
+                return
+            }
+        }
+        events.endOfStream()
+    }
+
+    override fun onCancel(arguments: Any?) = pararLeitura()
+
+    fun pararLeitura() {
+        val anterior = observador ?: return
+        observador = null
+        sensores?.unregisterListener(anterior)
+    }
+
     private fun estado(): String {
-        val sensores = activity.getSystemService(SensorManager::class.java)
         if (sensores?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) == null &&
             sensores?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) == null) return "semSuporte"
 
