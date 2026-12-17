@@ -7,6 +7,7 @@ import 'package:app/src/modulos/produto/paginas/widgets/card_kit.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/composicao_produto.dart';
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:app/src/modulos/produto/uteis/composicao_venda.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,6 +16,50 @@ import 'montagem_pizza_test.dart' show CategoriasTeste;
 
 void main() {
   setUpAll(carregarFontesDeTeste);
+
+  Future<void> montarCombo(
+    WidgetTester tester,
+    ModeloOpcoesPacotes catalogo, {
+    required VoidCallback aoConcluir,
+    double escala = 1,
+  }) async {
+    final usuario = UsuarioProvedor();
+    final cardapio = ProvedorCardapio(CategoriasTeste(), usuario);
+    final provedor = ProvedorProduto(cardapio, usuario);
+    final observacao = TextEditingController();
+    addTearDown(() {
+      observacao.dispose();
+      provedor.dispose();
+      cardapio.dispose();
+      usuario.dispose();
+    });
+    final selecao = ModeloOpcoesPacotes.fromMap(catalogo.toMap());
+    ComposicaoVenda.iniciar(selecao, null);
+    provedor.opcoesPacotesListaFinal = [selecao];
+    provedor.calcularValorVenda(false, '0');
+
+    await tester.pumpWidget(RepaintBoundary(
+      key: const ValueKey('captura'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: escala == 1 ? lightTheme : darkTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(escala)),
+          child: child!,
+        ),
+        home: ComposicaoProduto(
+          produto: Modelowordprodutos.fromMap({'nome': 'Combo Econômico'}),
+          catalogo: catalogo,
+          provedor: provedor,
+          observacao: observacao,
+          baseHostImagens: 'http://cozinha',
+          aoConcluir: aoConcluir,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('mostra os componentes em ordem e abre os detalhes no celular',
       (tester) async {
@@ -57,23 +102,127 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('mantém a foto do item na personalização e resume as escolhas',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(368, 800);
+    addTearDown(tester.view.reset);
+
+    // Simula a miniatura já disponível no aparelho, sem consultar a rede.
+    const url =
+        'http://cozinha/sistema/apis_restaurantes/imagens/produtos/dog.jpg';
+    final imagem = (await tester.runAsync(
+        () => createTestImage(width: 140, height: 90, cache: false)))!;
+    final foto = ResizeImage.resizeIfNeeded(
+        114, null, const CachedNetworkImageProvider(url));
+    final chave = await foto.obtainKey(ImageConfiguration.empty);
+    final cache = PaintingBinding.instance.imageCache;
+    cache.putIfAbsent(
+        chave,
+        () => OneFrameImageStreamCompleter(
+            Future.value(ImageInfo(image: imagem))));
+    addTearDown(() => cache.evict(chave));
+
+    final catalogo = ModeloOpcoesPacotes.fromMap({
+      'id': 2,
+      'fluxoCombo': true,
+      'produtos': [
+        {
+          'id': '1',
+          'nome': 'Dog Burguer Bacon',
+          'foto': 'produtos/dog.jpg',
+          'valorVenda': '32',
+          'opcoesPacotes': [
+            {
+              'id': 5,
+              'tipo': 2,
+              'titulo': 'Selecione os Acompanhamentos',
+              'dados': [
+                {'id': '1', 'nome': 'Alface', 'estaSelecionado': true},
+                {'id': '2', 'nome': 'Tomate', 'estaSelecionado': true},
+              ],
+            },
+          ],
+        },
+        {
+          'id': '2',
+          'nome': 'Batata Frita',
+          'foto': 'produtos/sem-foto.png?v=2',
+          'valorVenda': '15',
+          'opcoesPacotes': [
+            {
+              'id': 4,
+              'titulo': 'Selecione um Tamanho',
+              'fixoNoCombo': true,
+              'dadosFixosCombo': [
+                {'id': '1', 'nome': '200 g'},
+              ],
+            },
+            {
+              'id': 5,
+              'tipo': 2,
+              'titulo': 'Molhos',
+              'dados': [
+                {'id': '3', 'nome': 'Ketchup'},
+              ],
+            },
+          ],
+        },
+        {'id': '3', 'nome': 'Refrigerante', 'valorVenda': '8'},
+      ],
+    });
+    await montarCombo(tester, catalogo, aoConcluir: () {});
+    void conferirFoto() {
+      final miniatura = find.byType(CachedNetworkImage);
+      expect(tester.widget<CachedNetworkImage>(miniatura).imageUrl, url);
+      final pixels =
+          find.descendant(of: miniatura, matching: find.byType(RawImage));
+      expect(tester.widget<RawImage>(pixels).image, isNotNull);
+    }
+
+    conferirFoto();
+    expect(find.byIcon(Icons.restaurant_outlined), findsNWidgets(2));
+    expect(find.text('Detalhes'), findsNWidgets(2));
+    expect(find.text('200 g'), findsOneWidget);
+    await tester.tap(find.text('Detalhes').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Tamanho'), findsOneWidget);
+    expect(find.text('200 g'), findsOneWidget);
+    expect(find.text('Selecione um Tamanho'), findsNothing);
+
+    await tester.tap(find.text('Personalizar').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Item 1 de 3'), findsOneWidget);
+    conferirFoto();
+    await tester.tap(find.text('Tomate'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar escolhas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Detalhes').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Acompanhamentos'), findsOneWidget);
+    expect(find.text('Alface'), findsOneWidget);
+    expect(find.text('Tomate'), findsNothing);
+    expect(find.textContaining('55,00'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Personalizar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Personalizar').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Item 2 de 3'), findsOneWidget);
+    expect(find.text('Batata Frita'), findsOneWidget);
+    expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
+    expect(find.byType(CachedNetworkImage), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final (largura, escala) in [(393.0, 1.0), (320.0, 2.0)]) {
     testWidgets(
         'acompanhamentos e ações são legíveis em ${largura}px, ${escala}x',
         (tester) async {
       await tester.binding.setSurfaceSize(Size(largura, 852));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final usuario = UsuarioProvedor();
-      final cardapio = ProvedorCardapio(CategoriasTeste(), usuario);
-      final provedor = ProvedorProduto(cardapio, usuario);
-      final observacao = TextEditingController();
       var conclusoes = 0;
-      addTearDown(() {
-        observacao.dispose();
-        provedor.dispose();
-        cardapio.dispose();
-        usuario.dispose();
-      });
       final nomes = [
         'Pão',
         'Salsicha',
@@ -144,31 +293,8 @@ void main() {
             },
         ],
       });
-      final selecao = ModeloOpcoesPacotes.fromMap(catalogo.toMap());
-      ComposicaoVenda.iniciar(selecao, null);
-      provedor.opcoesPacotesListaFinal = [selecao];
-      provedor.calcularValorVenda(false, '0');
-
-      await tester.pumpWidget(RepaintBoundary(
-        key: const ValueKey('captura'),
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: escala == 1 ? lightTheme : darkTheme,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(escala)),
-            child: child!,
-          ),
-          home: ComposicaoProduto(
-            produto: Modelowordprodutos.fromMap({'nome': 'Combo Econômico'}),
-            catalogo: catalogo,
-            provedor: provedor,
-            observacao: observacao,
-            aoConcluir: () => conclusoes++,
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
+      await montarCombo(tester, catalogo,
+          escala: escala, aoConcluir: () => conclusoes++);
       final dog = find.byType(CardKit).first;
       Finder noDog(String nome) =>
           find.descendant(of: dog, matching: find.text(nome));
@@ -185,7 +311,9 @@ void main() {
       await tester.tap(detalhes);
       await tester.pumpAndSettle();
       expect(noDog('Acompanhamentos'), findsOneWidget);
+      expect(noDog(nomes.first), findsOneWidget);
       expect(find.byTooltip('Ocultar detalhes'), findsOneWidget);
+      await capturarTela(tester, 'combo_detalhes_${largura.toInt()}');
       await tester.ensureVisible(noDog('Personalizar'));
       await tester.pumpAndSettle();
       await tester.tap(noDog('Personalizar'));

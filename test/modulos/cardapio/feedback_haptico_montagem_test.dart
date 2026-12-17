@@ -6,6 +6,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/card_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/widgets/lista_bordas.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
+import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart';
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +48,8 @@ void main() {
   });
 
   testWidgets('selecionar sabor de pizza vibra', (tester) async {
+    await Modular.get<ProvedorCarrinho>().selecionarAtendimento(
+        tipo: 'comanda', idAtendimento: '104', idRecurso: '4');
     final chamadasHapticas = _capturarFeedbackHaptico();
     final categoria = ModeloCategoria(
       id: 'Queijos',

@@ -1358,6 +1358,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
                                       itemBuilder: (context, index) {
                                         if (opcoesPacote.id == 2) {
                                           return CardKit(
+                                              baseHostImagens: _baseHostImagens,
                                               item: opcoesPacote
                                                   .produtos![index]);
                                         }

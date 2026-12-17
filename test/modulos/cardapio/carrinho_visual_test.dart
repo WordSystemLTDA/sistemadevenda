@@ -73,7 +73,8 @@ void main() {
     expect(find.byType(PaginaProduto), findsOneWidget);
     expect(modulo.servicoCombo.consultas, ['1010']);
     expect(find.text('Sem sal'), findsNothing);
-    await tester.tap(find.text('Adicionar ao carrinho'));
+    expect(find.textContaining('Batata frita'), findsOneWidget);
+    await tester.tap(find.text('Concluir'));
     await tester.pumpAndSettle();
     expect(find.byType(PaginaCarrinho), findsOneWidget);
     final itens = modulo.carrinho.itensCarrinho.listaComandosPedidos;

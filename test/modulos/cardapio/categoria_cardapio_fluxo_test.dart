@@ -134,7 +134,7 @@ void main() {
   late ProdutosCategoriaCardapioTeste produtos;
   late ConfigBigchefTarifaTeste configBigchef;
 
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
     usuario = UsuarioProvedor()
       ..setUsuario(UsuarioModelo(
@@ -150,6 +150,11 @@ void main() {
       produtos,
       configBigchef: configBigchef,
     ));
+    // O card só abre a personalização quando há um atendimento ativo.
+    cardapio.tipo = TipoCardapio.comanda;
+    cardapio.idComanda = '4';
+    await Modular.get<ProvedorCarrinho>().selecionarAtendimento(
+        tipo: 'comanda', idAtendimento: '104', idRecurso: '4');
   });
 
   tearDown(() {
@@ -165,10 +170,6 @@ void main() {
       produtos.precoMais = caso.$2;
       produtos.produtoCardapio.valorVenda = caso.$1.toStringAsFixed(2);
       final total = caso.$1 + double.parse(caso.$2);
-      cardapio.tipo = TipoCardapio.comanda;
-      cardapio.idComanda = '4';
-      await Modular.get<ProvedorCarrinho>().selecionarAtendimento(
-          tipo: 'comanda', idAtendimento: '104', idRecurso: '4');
       await tester.pumpWidget(
           MaterialApp(home: PaginaProduto(produto: produtos.produtoCardapio)));
       await tester.pumpAndSettle();
@@ -350,8 +351,6 @@ void main() {
       configuracoes: fixture.ConfiguracoesTeste('media'),
     ));
     produtos.servicoReal = ServicoProduto(api, usuario);
-    cardapio.tipo = TipoCardapio.comanda;
-    cardapio.idComanda = '4';
     await Modular.get<ProvedorCarrinho>().selecionarAtendimento(
         tipo: 'comanda', idAtendimento: '104', idRecurso: '4');
     await tester.pumpWidget(MaterialApp(
@@ -524,13 +523,6 @@ void main() {
     // APIs antigas podem omitir o vinculo no produto, mas os ingredientes do
     // grupo de Cardapio continuam identificando a categoria corretamente.
     produtos.omitirCategoriaNoDetalhe = true;
-    cardapio.tipo = TipoCardapio.comanda;
-    cardapio.idComanda = '4';
-    await Modular.get<ProvedorCarrinho>().selecionarAtendimento(
-      tipo: 'comanda',
-      idAtendimento: '104',
-      idRecurso: '4',
-    );
     cardapio.configBigchef = ModeloConfigBigchef.fromMap({
       'valor_embalagem_separada': '0.00',
     });
@@ -665,10 +657,6 @@ void main() {
         },
       ));
       produtos.servicoReal = ServicoProduto(api, usuario);
-      cardapio.tipo = TipoCardapio.comanda;
-      cardapio.idComanda = '4';
-      await Modular.get<ProvedorCarrinho>().selecionarAtendimento(
-          tipo: 'comanda', idAtendimento: '104', idRecurso: '4');
       final catalogo = Modelowordprodutos.fromMap({
         ...resposta as Map<String, dynamic>,
         'habilTipo': 'Não',

@@ -10,6 +10,7 @@ import 'package:app/src/modulos/produto/paginas/widgets/botao_acao_pedido.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_ingredientes_cardapio.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_kit.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart';
+import 'package:app/src/modulos/produto/paginas/widgets/foto_componente.dart';
 import 'package:app/src/modulos/produto/provedores/provedor_produto.dart';
 import 'package:app/src/modulos/produto/uteis/composicao_venda.dart';
 import 'package:brasil_fields/brasil_fields.dart';
@@ -69,8 +70,7 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
   void initState() {
     super.initState();
     if (widget.baseHostImagens == null &&
-        itens.any((item) =>
-            item.foto.isNotEmpty && !item.foto.endsWith('sem-foto.png'))) {
+        itens.any((item) => FotoComponente.temFoto(item.foto))) {
       _carregarHostImagens();
     }
   }
@@ -249,7 +249,8 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
               if (etapa != null) ...[
                 if (componente != null) ...[
                   _CabecalhoEtapaComposicao(
-                    produto: itens[componente].nome,
+                    produto: itens[componente],
+                    baseHostImagens: widget.baseHostImagens ?? _baseHostImagens,
                     progressoItem: 'Item ${componente + 1} de ${itens.length}',
                     progressoEtapa: 'Etapa ${indice + 1} de ${etapas.length}',
                     etapa: etapa,
@@ -473,12 +474,14 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
 class _CabecalhoEtapaComposicao extends StatelessWidget {
   const _CabecalhoEtapaComposicao({
     required this.produto,
+    required this.baseHostImagens,
     required this.progressoItem,
     required this.progressoEtapa,
     required this.etapa,
   });
 
-  final String produto;
+  final Modelowordprodutos produto;
+  final String baseHostImagens;
   final String progressoItem;
   final String progressoEtapa;
   final ModeloOpcoesPacotes etapa;
@@ -507,43 +510,48 @@ class _CabecalhoEtapaComposicao extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DecoratedBox(
+        Container(
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: cores.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
+            color: VisualAtendimento.superficie(context),
+            borderRadius: BorderRadius.circular(18),
+            border:
+                Border.all(color: cores.outlineVariant.withValues(alpha: 0.65)),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 4,
-              children: [
-                Text(
-                  progressoItem,
-                  style: tema.textTheme.labelLarge?.copyWith(
-                    color: cores.onPrimaryContainer,
-                  ),
-                ),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    produto,
-                    style: tema.textTheme.headlineSmall?.copyWith(
-                      color: cores.onPrimaryContainer,
-                      fontWeight: FontWeight.w700,
+          child: Row(
+            spacing: 12,
+            children: [
+              FotoComponente(
+                  foto: produto.foto, baseHostImagens: baseHostImagens),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(progressoItem,
+                        style: tema.textTheme.labelLarge?.copyWith(
+                            color: cores.primary, fontWeight: FontWeight.w600)),
+                    Semantics(
+                      header: true,
+                      child: Text(produto.nome,
+                          style: tema.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            height: 1.18,
+                          )),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 18),
         Semantics(
           header: true,
           child: Text(
             titulo,
-            style: tema.textTheme.titleLarge?.copyWith(
+            style: tema.textTheme.titleMedium?.copyWith(
+              fontSize: 18,
               color: cores.onSurface,
               fontWeight: FontWeight.w600,
             ),

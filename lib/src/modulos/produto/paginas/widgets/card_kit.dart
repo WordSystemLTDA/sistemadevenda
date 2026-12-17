@@ -1,10 +1,10 @@
-import 'package:app/src/essencial/utils/url_imagem.dart';
 import 'package:app/src/essencial/widgets/descricao_etapa.dart';
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
+import 'package:app/src/modulos/cardapio/modelos/modelo_opcoes_pacotes.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/produto/paginas/widgets/card_opcoes_pacotes.dart';
+import 'package:app/src/modulos/produto/paginas/widgets/foto_componente.dart';
 import 'package:brasil_fields/brasil_fields.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -37,246 +37,316 @@ class CardKit extends StatefulWidget {
 class _CardKitState extends State<CardKit> {
   bool _expandido = false;
 
+  void _alternarDetalhes() => setState(() => _expandido = !_expandido);
+
   @override
   Widget build(BuildContext context) {
     final cores = Theme.of(context).colorScheme;
+    final item = widget.item;
+    final escolhas = widget.escolhas;
+    final descricao = item.descricao.trim();
+    final ingredientes = item.ingredientes
+        .map((ingrediente) => ingrediente.nome.trim())
+        .where((nome) => nome.isNotEmpty)
+        .join(', ');
+    final grupos = escolhas == null
+        ? item.opcoesPacotes ?? const <ModeloOpcoesPacotes>[]
+        : (escolhas.opcoesPacotes ?? const <ModeloOpcoesPacotes>[])
+            .where((grupo) => grupo.dados?.isNotEmpty == true)
+            .toList();
+    // No cadastro antigo, as opções são editadas dentro dos detalhes.
+    final temDetalhes = escolhas == null ||
+        descricao.isNotEmpty ||
+        ingredientes.isNotEmpty ||
+        grupos.isNotEmpty;
+    final aberto = temDetalhes && _expandido;
+    final fixo = grupos.where((grupo) => grupo.fixoNoCombo).singleOrNull;
+    final tamanho =
+        escolhas != null && !aberto && (fixo?.id == 4 || fixo?.id == 9)
+            ? fixo?.dados?.singleOrNull?.nome.trim()
+            : null;
+    final personalizar = widget.aoPersonalizar;
+    final rotulo = aberto ? 'Ocultar detalhes' : 'Ver detalhes';
+    final cabecalho = _cabecalho(context, tamanho);
+
     return Card(
-      color: cores.surfaceContainerLowest,
+      color: VisualAtendimento.superficie(context),
       elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: cores.outlineVariant.withValues(alpha: 0.65)),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: aberto
+              ? cores.primary.withValues(alpha: 0.55)
+              : cores.outlineVariant.withValues(alpha: 0.65),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _cabecalho(context),
-            _resumoEAcoes(context),
-            if (_expandido) ...[
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 10),
-                child: Divider(height: 1),
-              ),
-              _detalhes(context),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _resumoEAcoes(BuildContext context) {
-    final escolhas = widget.escolhas;
-    final resumo = escolhas == null
-        ? const SizedBox.shrink()
-        : ItensFixosComposicao(escolhas: escolhas, tipo: widget.tipo);
-    final personalizar = widget.aoPersonalizar;
-    if (personalizar == null) return resumo;
-
-    final cores = Theme.of(context).colorScheme;
-    final botao = Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: FilledButton.tonalIcon(
-        onPressed: personalizar,
-        icon: const Icon(Icons.tune_rounded, size: 18),
-        label: const Text('Personalizar'),
-        style: FilledButton.styleFrom(
-          backgroundColor: cores.primaryContainer,
-          foregroundColor: cores.onPrimaryContainer,
-          minimumSize: const Size(0, 42),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-    );
-    return LayoutBuilder(builder: (context, limites) {
-      if (limites.maxWidth >= 300 &&
-          MediaQuery.textScalerOf(context).scale(14) <= 18) {
-        return Row(
-          spacing: 10,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(child: resumo),
-            botao,
-          ],
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          SizedBox(width: double.infinity, child: resumo),
-          botao,
-        ],
-      );
-    });
-  }
-
-  Widget _cabecalho(BuildContext context) {
-    final item = widget.item;
-    final baseHost = widget.baseHostImagens;
-    final foto = baseHost == null
-        ? item.foto
-        : UrlImagem.montarUrlImagem(foto: item.foto, baseHost: baseHost);
-    final tema = Theme.of(context);
-    final cores = tema.colorScheme;
-    const tamanhoFoto = 50.0;
-    final placeholder = ColoredBox(
-      color: cores.secondaryContainer,
-      child: Center(
-        child: Icon(
-          Icons.restaurant_menu_rounded,
-          color: cores.onSecondaryContainer,
-        ),
-      ),
-    );
-
-    return Semantics(
-      button: true,
-      expanded: _expandido,
-      child: Tooltip(
-        message: _expandido ? 'Ocultar detalhes' : 'Ver detalhes',
-        child: InkWell(
-          onTap: () => setState(() => _expandido = !_expandido),
-          borderRadius: BorderRadius.circular(8),
-          child: Row(
-            spacing: 10,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox.square(
-                  dimension: tamanhoFoto,
-                  child: foto.trim().isEmpty || foto.endsWith('sem-foto.png')
-                      ? placeholder
-                      : CachedNetworkImage(
-                          imageUrl: foto,
-                          fit: BoxFit.cover,
-                          memCacheWidth: (tamanhoFoto *
-                                  MediaQuery.devicePixelRatioOf(context))
-                              .ceil(),
-                          placeholder: (_, __) => placeholder,
-                          errorWidget: (_, __, ___) => placeholder,
-                        ),
-                ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 3,
-                  children: [
-                    Text(
-                      '${NumberFormat('0.###', 'pt_BR').format(item.quantidade ?? 0)}× ${item.nome}',
-                      style: tema.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    Text(
-                      (widget.valor ?? double.tryParse(item.valorVenda) ?? 0)
-                          .obterReal(),
-                      style: tema.textTheme.labelLarge?.copyWith(
-                        color: VisualAtendimento.verde(context),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (widget.pendente)
-                      StatusAtendimento(
-                        texto: 'Escolha obrigatória',
-                        icone: Icons.info_outline_rounded,
-                        cor: cores.tertiary,
-                      )
-                    else if (widget.conferido)
-                      StatusAtendimento(
-                        texto: 'Conferido',
-                        icone: Icons.check_rounded,
-                        cor: cores.primary,
-                      ),
-                    if (item.erroPersonalizacaoCombo case final erro?)
-                      Text(
-                        erro,
-                        style: tema.textTheme.bodySmall
-                            ?.copyWith(color: cores.error),
-                      ),
-                  ],
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: cores.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    _expandido ? Icons.expand_less : Icons.expand_more,
-                    size: 20,
-                    color: cores.onSurfaceVariant,
+            if (temDetalhes)
+              Semantics(
+                button: true,
+                expanded: aberto,
+                child: Tooltip(
+                  message: rotulo,
+                  child: InkWell(
+                    onTap: _alternarDetalhes,
+                    borderRadius: BorderRadius.circular(14),
+                    child: cabecalho,
                   ),
                 ),
+              )
+            else
+              cabecalho,
+            if (temDetalhes || personalizar != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: temDetalhes
+                    ? WrapAlignment.spaceBetween
+                    : WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                children: [
+                  if (temDetalhes)
+                    TextButton.icon(
+                      onPressed: _alternarDetalhes,
+                      icon: Icon(aberto
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded),
+                      label: Text(aberto ? 'Ocultar' : 'Detalhes'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: cores.primary,
+                      ),
+                    ),
+                  if (personalizar != null)
+                    FilledButton.tonalIcon(
+                      onPressed: personalizar,
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: const Text('Personalizar'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: cores.primaryContainer,
+                        foregroundColor: cores.onPrimaryContainer,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                ],
               ),
             ],
-          ),
+            if (!aberto && tamanho == null && escolhas != null)
+              ItensFixosComposicao(escolhas: escolhas, tipo: widget.tipo),
+            if (aberto) ...[
+              const Divider(height: 20),
+              if (descricao.isNotEmpty)
+                Text(descricao,
+                    style:
+                        TextStyle(color: cores.onSurfaceVariant, height: 1.4)),
+              if (ingredientes.isNotEmpty) ...[
+                if (descricao.isNotEmpty) const SizedBox(height: 6),
+                Text(ingredientes,
+                    style: TextStyle(color: cores.onSurfaceVariant)),
+              ],
+              for (final grupo in grupos)
+                if (escolhas != null)
+                  _GrupoSelecionado(grupo: grupo)
+                else
+                  _opcoesDoKit(context, grupo),
+              if (descricao.isEmpty && ingredientes.isEmpty && grupos.isEmpty)
+                Text('Sem detalhes cadastrados.',
+                    style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ],
         ),
       ),
     );
   }
 
-  Widget _detalhes(BuildContext context) {
-    final item = widget.item;
-    final escolhas = widget.escolhas;
+  Widget _cabecalho(BuildContext context, String? tamanho) {
     final tema = Theme.of(context);
-    final grupos = escolhas == null
-        ? item.opcoesPacotes ?? []
-        : (escolhas.opcoesPacotes ?? []).where(
-            (grupo) => grupo.dados?.isNotEmpty == true,
-          );
-    final descricao = item.descricao.trim();
-    final ingredientes = item.ingredientes
-        .map((ingrediente) => ingrediente.nome.trim())
-        .where((nome) => nome.isNotEmpty)
-        .join(', ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
+    final cores = tema.colorScheme;
+    final item = widget.item;
+    final quantidade =
+        NumberFormat('0.###', 'pt_BR').format(item.quantidade ?? 1);
+    return Row(
+      spacing: 12,
       children: [
-        if (descricao.isNotEmpty)
-          Text(descricao, style: tema.textTheme.bodyMedium),
-        if (ingredientes.isNotEmpty)
-          Text(ingredientes, style: tema.textTheme.bodySmall),
-        for (final grupo in grupos)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 4,
+        FotoComponente(
+            foto: item.foto, baseHostImagens: widget.baseHostImagens),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 6,
             children: [
-              Text(grupo.tituloNaVenda, style: tema.textTheme.titleSmall),
-              if (escolhas != null)
-                Text(
-                  grupo.dados!.map((dado) => dado.nome).join(', '),
-                  style: tema.textTheme.bodySmall,
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: '$quantidade× ',
+                      style: TextStyle(color: cores.primary)),
+                  TextSpan(text: item.nome),
+                ]),
+                style: tema.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                ),
+              ),
+              Wrap(
+                spacing: 10,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                      (widget.valor ?? double.tryParse(item.valorVenda) ?? 0)
+                          .obterReal(),
+                      style: tema.textTheme.titleMedium?.copyWith(
+                          color: VisualAtendimento.verde(context),
+                          fontWeight: FontWeight.w700)),
+                  if (tamanho != null && tamanho.isNotEmpty)
+                    _OpcaoComponente(nome: tamanho),
+                ],
+              ),
+              if (widget.pendente)
+                StatusAtendimento(
+                  texto: 'Escolha obrigatória',
+                  icone: Icons.info_outline_rounded,
+                  cor: cores.tertiary,
                 )
-              else ...[
-                if (grupo.descricaoEtapa case final texto?)
-                  DescricaoEtapa(texto: texto),
-                if (grupo.id == 2)
-                  for (final produto in grupo.produtos ?? [])
-                    CardKit(
-                      item: produto,
-                      baseHostImagens: widget.baseHostImagens,
-                    )
-                else
-                  for (final opcao in grupo.dados ?? [])
-                    CardOpcoesPacotes(
-                      opcoesPacote: grupo,
-                      kit: true,
-                      item: opcao,
-                      idProduto: item.id,
-                    ),
-              ],
+              else if (widget.conferido)
+                StatusAtendimento(
+                  texto: 'Conferido',
+                  icone: Icons.check_rounded,
+                  cor: VisualAtendimento.verde(context),
+                ),
+              if (item.erroPersonalizacaoCombo case final erro?)
+                Text(erro,
+                    style:
+                        tema.textTheme.bodySmall?.copyWith(color: cores.error)),
             ],
           ),
-        if (descricao.isEmpty && ingredientes.isEmpty && grupos.isEmpty)
-          Text('Sem detalhes cadastrados.', style: tema.textTheme.bodySmall),
+        ),
       ],
+    );
+  }
+
+  Widget _opcoesDoKit(BuildContext context, ModeloOpcoesPacotes grupo) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Text(grupo.tituloNaVenda,
+            style: Theme.of(context).textTheme.titleSmall),
+        if (grupo.descricaoEtapa case final texto?)
+          DescricaoEtapa(texto: texto),
+        if (grupo.id == 2)
+          for (final produto in grupo.produtos ?? [])
+            CardKit(item: produto, baseHostImagens: widget.baseHostImagens)
+        else
+          for (final opcao in grupo.dados ?? [])
+            CardOpcoesPacotes(
+              opcoesPacote: grupo,
+              kit: true,
+              item: opcao,
+              idProduto: widget.item.id,
+            ),
+      ],
+    );
+  }
+}
+
+class _GrupoSelecionado extends StatelessWidget {
+  const _GrupoSelecionado({required this.grupo});
+  final ModeloOpcoesPacotes grupo;
+
+  static final _instrucao = RegExp(r'^selecione\s+(?:(?:um|uma|o|a|os|as)\s+)?',
+      caseSensitive: false);
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final titulo = grupo.tituloNaVenda.trim().replaceFirst(_instrucao, '');
+    final nomes = _nomesDasEscolhas(grupo).toList();
+    if (nomes.isEmpty) return const SizedBox.shrink();
+    final cabecalho = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Icon(Icons.check_circle_outline_rounded,
+            size: 18, color: VisualAtendimento.verde(context)),
+        Flexible(
+          child: Text(titulo.isEmpty ? 'Opções' : titulo,
+              style: tema.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 7,
+        children: [
+          cabecalho,
+          _opcoesSelecionadas(nomes),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _opcoesSelecionadas(List<String> nomes) {
+  if (nomes.length == 1) return _OpcaoComponente(nome: nomes.single);
+  return SizedBox(
+    width: double.infinity,
+    child: Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [for (final nome in nomes) _OpcaoComponente(nome: nome)],
+    ),
+  );
+}
+
+Iterable<String> _nomesDasEscolhas(ModeloOpcoesPacotes grupo) sync* {
+  final dados = grupo.dados;
+  if (dados == null) return;
+  for (final dado in dados) {
+    final nome = dado.nome.trim();
+    if (nome.isEmpty) continue;
+    if (grupo.id == 7 && (dado.quantidade ?? 1) > 1) {
+      yield '${dado.quantidade}× $nome';
+    } else if (grupo.id == 6 && dado.somenteMetadeBorda) {
+      yield '½ $nome';
+    } else {
+      yield nome;
+    }
+  }
+}
+
+class _OpcaoComponente extends StatelessWidget {
+  const _OpcaoComponente({required this.nome});
+  final String nome;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tema.colorScheme.primary.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Text(nome,
+            style: tema.textTheme.labelLarge?.copyWith(
+                color: tema.colorScheme.onSurface,
+                fontWeight: FontWeight.w500)),
+      ),
     );
   }
 }
@@ -295,51 +365,22 @@ class ItensFixosComposicao extends StatelessWidget {
   Widget build(BuildContext context) {
     final nomes = (escolhas.opcoesPacotes ?? [])
         .where((grupo) => grupo.fixoNoCombo)
-        .expand((grupo) => grupo.dados ?? [])
-        .map((dado) => dado.nome.trim())
-        .where((nome) => nome.isNotEmpty)
+        .expand(_nomesDasEscolhas)
         .toList();
     if (nomes.isEmpty) return const SizedBox.shrink();
-
     final tema = Theme.of(context);
-    final cores = tema.colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 6,
         children: [
-          Text(
-            'Definido no $tipo',
-            style: tema.textTheme.labelMedium?.copyWith(
-              color: cores.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final nome in nomes)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: cores.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    child: Text(
-                      nome,
-                      style: tema.textTheme.bodySmall
-                          ?.copyWith(color: cores.onSurface),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          Text('Definido no $tipo',
+              style: tema.textTheme.labelMedium?.copyWith(
+                color: tema.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              )),
+          _opcoesSelecionadas(nomes),
         ],
       ),
     );

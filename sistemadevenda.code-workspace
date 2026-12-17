@@ -11,6 +11,10 @@
 		},
 		{
 			"path": "../restaurantes_entregadores"
+		},
+		{
+			"name": "deliveryReact",
+			"path": "../deliveryReact"
 		}
 	],
 	"settings": {
