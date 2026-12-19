@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../modelos/banco_pix_modelo.dart';
 import '../../servicos/servico_c6.dart';
 import 'envio_pix_whatsapp.dart';
+import 'parcelas_c6.dart';
 
 /// Uma referência por tentativa. Reabrir ou repetir após falha de rede
 /// consulta a mesma cobrança até o banco confirmar a troca.
@@ -101,6 +102,8 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       _imprimindo = false,
       _encerrada = false;
   bool _sandbox = false, _estimado = false, _parou = false;
+  bool _recusado = false;
+  int _parcelas = 0, _maximo = 0, _minimo = 0;
   String _codigo = '', _mensagem = '', _aviso = '';
   int? _vencimento;
   DateTime? _limite;
@@ -149,6 +152,16 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
     Navigator.of(context).pop(aprovado);
   }
 
+  void _escolherParcelas(int quantidade) {
+    if (_consultando || _encerrada || quantidade > _maximo) return;
+    setState(() {
+      _parcelas = quantidade;
+      _maximo = 0;
+      _parou = false;
+    });
+    _acompanhar();
+  }
+
   Future<void> _acompanhar() async {
     if (_consultando || _encerrada) return;
     _consulta?.cancel();
@@ -156,9 +169,22 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
     final trocar = _trocando;
     var segundos = 5;
     try {
-      final dados = await _c.acompanhar(trocar: trocar);
+      final dados = await _c.acompanhar(trocar: trocar, parcelas: _parcelas);
       if (!mounted || _encerrada) return;
       final status = dados['status'];
+      _sandbox = dados['ambiente'] == 'sandbox';
+      if (!_c.pix && dados['parcelas'] is int) _parcelas = dados['parcelas'];
+      if (!_c.pix && status == 'parcelas') {
+        _maximo = (dados['max_parcelas'] as int).clamp(1, 12);
+        _minimo = dados['parcela_minima_centavos'] as int;
+        _parou = true;
+        _mensagem = '';
+        return;
+      }
+      if (status == 'rejected' && !trocar && dados['mensagem'] is String) {
+        _recusado = true;
+        throw StateError(dados['mensagem']);
+      }
       if (status == 'approved' || status == 'rejected') {
         _concluir(status == 'approved');
         return;
@@ -167,7 +193,6 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
         throw StateError(
             'Confira a cobrança no C6 antes de receber novamente.');
       }
-      _sandbox = dados['ambiente'] == 'sandbox';
       _codigo = status == 'pending' ? dados['codigo']?.toString() ?? '' : '';
       if (dados['vence_em'] is int && dados['agora'] is int) {
         _estimado = dados['prazo_estimado'] == true;
@@ -213,7 +238,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
   void _trocar() {
     if (_imprimindo || _trocando) return;
     if (_parou || _codigo.isEmpty) {
-      _concluir(null);
+      _concluir(_recusado ? false : null);
       return;
     }
     setState(() => _trocando = true);
@@ -331,7 +356,18 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
                             style: tema.textTheme.headlineMedium
                                 ?.copyWith(fontWeight: FontWeight.bold),
                             textAlign: TextAlign.center),
+                        if (_parcelas > 0)
+                          Text(planoCreditoC6(_c.centavos, _parcelas),
+                              style: tema.textTheme.titleSmall,
+                              textAlign: TextAlign.center),
                         const SizedBox(height: 12),
+                        if (_maximo > 0)
+                          ParcelasC6(
+                            centavos: _c.centavos,
+                            maximo: _maximo,
+                            minimo: _minimo,
+                            confirmar: _escolherParcelas,
+                          ),
                         if (_ativa)
                           Center(
                               child: QrImageView(

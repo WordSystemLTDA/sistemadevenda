@@ -26,7 +26,7 @@ class _Sessao extends Fake implements UsuarioProvedor {
 
 class _Banco extends Fake implements ServicoC6 {
   @override
-  final forma =
+  var forma =
       BancoPixModelo(id: '1000438', nome: 'Pix C6 Bank', tipoBancoPix: 7);
   @override
   int get centavos => 3000;
@@ -41,9 +41,25 @@ class _Banco extends Fake implements ServicoC6 {
   bool perderRespostaTroca = false;
   int consultas = 0;
   int trocas = 0;
+  final planos = <int>[];
   @override
-  Future<Map<String, dynamic>> acompanhar({bool trocar = false}) async {
+  Future<Map<String, dynamic>> acompanhar(
+      {bool trocar = false, int parcelas = 0}) async {
     consultas++;
+    if (!pix) {
+      planos.add(parcelas);
+      return parcelas == 0
+          ? {
+              'status': 'parcelas',
+              'max_parcelas': 2,
+              'parcela_minima_centavos': 1250
+            }
+          : {
+              'status': 'rejected',
+              'parcelas': parcelas,
+              'mensagem': 'C6 Pay (HTTP 401)'
+            };
+    }
     if (trocar) {
       trocas++;
       if (perderRespostaTroca) throw TimeoutException('Sem resposta');
@@ -90,10 +106,32 @@ Future<void> _abrir(
                   child: const Text('Pagar'))))));
   await tester.tap(find.text('Pagar'));
   await tester.pumpAndSettle();
-  expect(find.byType(QrImageView), findsOneWidget);
+  expect(find.byType(QrImageView), banco.pix ? findsOneWidget : findsNothing);
 }
 
 void main() {
+  testWidgets('Cartão seleciona parcelas e informa a recusa sem repetir o POST',
+      (t) async {
+    final banco = _Banco()
+      ..forma = BancoPixModelo(id: '1000439', nome: 'Crédito', tipoBancoPix: 8);
+    bool? resultado;
+    await _abrir(t, banco, (valor) => resultado = valor);
+    await t.pump(const Duration(seconds: 12));
+    expect(banco.planos, [0]);
+    await t.tap(find.text('1x · Crédito à vista').last);
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('2x de').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Gerar link C6 Pay'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('HTTP 401'), findsOneWidget);
+    await t.pump(const Duration(seconds: 12));
+    expect(banco.planos, [0, 2]);
+    await t.tap(find.text('Voltar'));
+    await t.pumpAndSettle();
+    expect(resultado, false);
+  });
+
   test(
       'C6 só por ID, sem confundir com o código posicional 7, recorrência ou venda local',
       () {

@@ -85,8 +85,12 @@ class ServicoC6 {
     return Map<String, dynamic>.from(dados);
   }
 
-  Future<Map<String, dynamic>> acompanhar({bool trocar = false}) async {
-    final dados = await _chamar({if (trocar) 'trocar': true});
+  Future<Map<String, dynamic>> acompanhar(
+      {bool trocar = false, int parcelas = 0}) async {
+    final dados = await _chamar({
+      if (trocar) 'trocar': true,
+      if (!pix) 'parcelas': parcelas,
+    });
     if (dados['referencia'] != referencia ||
         dados['centavos'] != centavos ||
         dados['tipo'] != forma.tipoBancoPix ||
