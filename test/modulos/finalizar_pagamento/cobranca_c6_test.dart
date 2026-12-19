@@ -38,10 +38,16 @@ class _Banco extends Fake implements ServicoC6 {
   final enviados = <String>[];
   bool confirmarEnvio = true;
   bool aprovado = false;
+  bool perderRespostaTroca = false;
   int consultas = 0;
+  int trocas = 0;
   @override
   Future<Map<String, dynamic>> acompanhar({bool trocar = false}) async {
     consultas++;
+    if (trocar) {
+      trocas++;
+      if (perderRespostaTroca) throw TimeoutException('Sem resposta');
+    }
     return {
       'status': aprovado
           ? 'approved'
@@ -71,7 +77,7 @@ class _Banco extends Fake implements ServicoC6 {
   }
 }
 
-Future<void> abrir(
+Future<void> _abrir(
     WidgetTester tester, _Banco banco, ValueChanged<bool?> retorno) async {
   await tester.pumpWidget(MaterialApp(
       home: Builder(
@@ -132,7 +138,7 @@ void main() {
       'WhatsApp funciona durante impressão, aplica máscara e só registra o envio confirmado',
       (tester) async {
     final banco = _Banco()..confirmarEnvio = false;
-    await abrir(tester, banco, (_) {});
+    await _abrir(tester, banco, (_) {});
     await tester.tap(find.text('Imprimir QR Code'));
     await tester.pump();
     expect(find.text('Imprimindo…'), findsOneWidget);
@@ -166,7 +172,7 @@ void main() {
     addTearDown(tester.view.reset);
     final banco = _Banco();
     final retornos = <bool?>[];
-    await abrir(tester, banco, retornos.add);
+    await _abrir(tester, banco, retornos.add);
     await tester.ensureVisible(find.text('Enviar Pix pelo WhatsApp'));
     await tester.tap(find.text('Enviar Pix pelo WhatsApp'));
     await tester.pumpAndSettle();
@@ -179,18 +185,94 @@ void main() {
     expect(banco.consultas, 2);
   });
 
+  testWidgets('troca sem resposta oculta o Pix e consulta sem repetir a troca',
+      (tester) async {
+    final banco = _Banco()..perderRespostaTroca = true;
+    final retornos = <bool?>[];
+    await _abrir(tester, banco, retornos.add);
+    await tester.ensureVisible(find.text('Trocar pagamento'));
+    await tester.tap(find.text('Trocar pagamento'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(QrImageView), findsNothing);
+    expect(find.textContaining('Sem confirmação do C6'), findsOneWidget);
+    expect(retornos, isEmpty);
+    banco.aprovado = true;
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(retornos, [true]);
+    expect(banco.trocas, 1);
+    expect(banco.consultas, 3);
+  });
+
   for (final pago in [true, false]) {
     testWidgets('consulta o banco antes da troca, pagamento aprovado = $pago',
         (tester) async {
       final banco = _Banco();
       final retornos = <bool?>[];
-      await abrir(tester, banco, retornos.add);
+      await _abrir(tester, banco, retornos.add);
       banco.aprovado = pago;
       await tester.ensureVisible(find.text('Trocar pagamento'));
       await tester.tap(find.text('Trocar pagamento'));
       await tester.pumpAndSettle();
       expect(retornos, [pago]);
       expect(banco.consultas, 2);
+    });
+  }
+
+  for (final tipo in [7, 8]) {
+    testWidgets('só libera o comprovante do tipo $tipo após a confirmação',
+        (tester) async {
+      final api = _Api();
+      final sessao = _Sessao();
+      final cobranca = RecebimentoC6();
+      final forma =
+          BancoPixModelo(id: '1000438', nome: 'C6', tipoBancoPix: tipo);
+      Map<String, String>? comprovantes;
+      final refs = <String>[];
+      api.cliente.interceptors
+          .add(InterceptorsWrapper(onRequest: (op, handler) {
+        final dados = op.data as Map;
+        refs.add(dados['referencia']);
+        handler.resolve(Response(requestOptions: op, data: {
+          'sucesso': true,
+          'status': refs.length == 1 ? 'pending' : 'approved',
+          'codigo':
+              tipo == 7 ? '000201010212BR.TESTE6304' : 'https://example.org/',
+          'ambiente': 'sandbox',
+          'tipo': tipo,
+          'referencia': dados['referencia'],
+          'centavos': 3012,
+        }));
+      }));
+      await tester.pumpWidget(MaterialApp(
+          home: Builder(
+              builder: (context) => Scaffold(
+                  body: TextButton(
+                      onPressed: () async {
+                        comprovantes = await cobranca.receber(context,
+                            dio: api,
+                            sessao: sessao,
+                            forma: forma,
+                            titulo: 'Mesa 1',
+                            origem: 'mesas',
+                            pedido: '32',
+                            centavos: 3012);
+                      },
+                      child: const Text('Pagar'))))));
+      await tester.tap(find.text('Pagar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(QrImageView), findsOneWidget);
+      expect(find.text('Enviar Pix pelo WhatsApp'),
+          tipo == 7 ? findsOneWidget : findsNothing);
+      expect(
+          find.text(tipo == 7 ? 'Copiar Pix' : 'Abrir C6 Pay'), findsOneWidget);
+      expect(comprovantes, isNull);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(refs.length, 2);
+      expect(refs.first, refs.last);
+      expect(comprovantes, {'438': refs.last});
     });
   }
 

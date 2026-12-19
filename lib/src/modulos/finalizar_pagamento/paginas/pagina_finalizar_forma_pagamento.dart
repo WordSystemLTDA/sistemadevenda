@@ -576,9 +576,11 @@ class _PaginaFinalizarFormaPagamentoState
                             if (context.mounted) {
                               ScaffoldMessenger.of(context)
                                   .showSnackBar(SnackBar(
-                                content: Text(e is StateError
-                                    ? e.message.toString()
-                                    : 'Não foi possível finalizar o Delivery. Confira o pedido antes de tentar novamente.'),
+                                content: Text(comprovantes != null
+                                    ? RecebimentoC6.avisoBaixa
+                                    : e is StateError
+                                        ? e.message.toString()
+                                        : 'Não foi possível finalizar o Delivery. Confira o pedido antes de tentar novamente.'),
                                 backgroundColor: Colors.red,
                                 behavior: SnackBarBehavior.floating,
                               ));
@@ -628,7 +630,9 @@ class _PaginaFinalizarFormaPagamentoState
                           return;
                         }
                         final sucesso = resultadoPagamento.sucesso;
-                        final mensagem = resultadoPagamento.mensagem;
+                        final mensagem = comprovantes != null
+                            ? RecebimentoC6.avisoBaixa
+                            : resultadoPagamento.mensagem;
                         final idvenda = resultadoPagamento.idVenda;
 
                         if (sucesso) {

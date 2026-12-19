@@ -558,15 +558,16 @@ class ServicoFinalizarPagamento {
   Future<BancosAtivosPdvModelo> listarBancosSalvos() async {
     final sync = Sincronizador.instancia;
     if (sync == null) throw StateError('A fila local não está disponível.');
-    final registro = await sync.banco.consulta(
-        sync.escopo,
-        CacheConsultas.chave(RequestOptions(
+    String chave({bool c6 = false}) => CacheConsultas.chave(RequestOptions(
           path: 'tela_nfe_saida/listar_bancos.php',
           queryParameters: {
             'id_empresa': usuarioProvedor.usuario?.empresa,
             'id_usuario': usuarioProvedor.usuario?.id,
+            if (c6) 'c6': '1',
           },
-        )));
+        ));
+    final registro = await sync.banco.consulta(sync.escopo, chave(c6: true)) ??
+        await sync.banco.consulta(sync.escopo, chave());
     if (registro == null) throw StateError('Formas adicionais não preparadas.');
     return BancosAtivosPdvModelo.fromMap(
         jsonDecode(registro['valor'] as String));

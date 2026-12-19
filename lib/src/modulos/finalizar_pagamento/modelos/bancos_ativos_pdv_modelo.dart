@@ -150,8 +150,9 @@ class BancosAtivosPdvModelo {
     }
     final opcoes = <int, String>{};
     for (final forma in cadastradas) {
-      if (!incluirC6 && const {'7', '8'}.contains('${forma['tipoBancoPix']}'))
+      if (!incluirC6 && const {'7', '8'}.contains('${forma['tipoBancoPix']}')) {
         continue;
+      }
       final id = int.tryParse(forma['id'].toString()) ?? 0;
       final nome = forma['nome']?.toString().trim() ?? '';
       if (id > 0 && nome.isNotEmpty && forma['ativo'] == 'Sim') {

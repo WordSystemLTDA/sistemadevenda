@@ -141,6 +141,7 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
       _salvando = true;
       _erro = null;
     });
+    Map<String, String>? comprovantes;
     try {
       final atual = await widget.servico.pedido(widget.id);
       if (atual.pagamentoOnlineObrigatorio) {
@@ -160,12 +161,12 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
               .isAfter(DateUtils.dateOnly(DateTime.now()))) {
         throw StateError('Selecione um vencimento posterior a hoje.');
       }
-      Map<String, String>? comprovantes;
       final adicional = _adicionais[_forma];
       if (adicional != null && adicional.exigeC6) {
         if (!mounted) return;
-        if (valor > atual.restante + .001)
+        if (valor > atual.restante + .001) {
           throw StateError('O C6 não permite troco.');
+        }
         comprovantes = await _c6.receber(context,
             dio: widget.servico.dio,
             sessao: widget.servico.usuario,
@@ -213,9 +214,11 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        setState(() => _erro = e is StateError
-            ? e.message.toString()
-            : 'Pagamento sem confirmação. Confira os lançamentos antes de tentar novamente.');
+        setState(() => _erro = comprovantes != null
+            ? RecebimentoC6.avisoBaixa
+            : e is StateError
+                ? e.message.toString()
+                : 'Pagamento sem confirmação. Confira os lançamentos antes de tentar novamente.');
       }
     } finally {
       if (mounted) setState(() => _salvando = false);

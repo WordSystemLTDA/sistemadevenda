@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:app/src/app_widget.dart';
 import 'package:app/src/essencial/api/conexao.dart';
@@ -907,7 +908,9 @@ class Server extends ChangeNotifier {
 
   // A solicitação expira junto com a cobrança e não pode entrar na fila offline.
   bool solicitarImpressaoC6(Map<String, dynamic> dados) {
-    if (!connected || _escopoOnline != null) return false;
+    if (!connected || _escopoOnline == '') return false;
+    final referencia = dados['id']?.toString() ?? '';
+    if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(referencia)) return false;
     final pc = dados['nomedopc']?.toString().trim() ?? '';
     if (pc.isEmpty && _nomeServidorImpressao.isEmpty) return false;
     return _enviarMensagemNoCanal(jsonEncode({
@@ -915,6 +918,8 @@ class Server extends ChangeNotifier {
       'nomedopc': pc.isEmpty ? _nomeServidorImpressao : pc,
       'tipo': 'CobrancaC6',
       'tipoImpressao': 'qr_c6',
+      'idRequisicao':
+          'qr-c6-${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}',
       'enviarDeVolta': false,
     }));
   }

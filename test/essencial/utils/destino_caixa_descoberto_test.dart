@@ -141,6 +141,42 @@ void main() {
         (jsonDecode(_comprovante('comprovante-sem-pc')) as Map)['produtos']);
   });
 
+  test('Pix e reimpressão seguem para a central da empresa por referência',
+      () async {
+    final central = await _Central.abrir();
+    addTearDown(central.fechar);
+    final descoberta = _Descoberta()..servidor = central.descoberta('CAIXA');
+    final server = Server(
+        descobertaOnline: descoberta, obterEscopoOnline: () async => _escopo);
+    addTearDown(server.dispose);
+    final pedido = {
+      'id': '0123456789abcdef0123456789abcdef',
+      'idEmpresa': '2',
+      'idUsuario': '311',
+      'nomeDaImpressora': 'Consumo',
+    };
+    expect(server.solicitarImpressaoC6(pedido), isFalse);
+    await _conectar(server, central);
+    expect(server.solicitarImpressaoC6({...pedido, 'idEmpresa': '3'}), isFalse);
+    expect(server.solicitarImpressaoC6({...pedido, 'id': 'invalido'}), isFalse);
+    final recebido = central._mensagens.stream
+        .where((dados) => dados['tipoImpressao'] == 'qr_c6')
+        .take(2)
+        .toList()
+        .timeout(const Duration(seconds: 3));
+    expect(server.solicitarImpressaoC6(pedido), isTrue);
+    expect(server.solicitarImpressaoC6(pedido), isTrue);
+    final impressoes = await recebido;
+    for (final dados in impressoes) {
+      expect(dados['nomedopc'], 'CAIXA');
+      expect(dados['tipo'], 'CobrancaC6');
+      expect(dados['id'], pedido['id']);
+      expect(dados.containsKey('codigo'), isFalse);
+    }
+    expect(impressoes.first['idRequisicao'],
+        isNot(impressoes.last['idRequisicao']));
+  });
+
   test('computador explicitamente configurado permanece no comprovante',
       () async {
     final central = await _Central.abrir();

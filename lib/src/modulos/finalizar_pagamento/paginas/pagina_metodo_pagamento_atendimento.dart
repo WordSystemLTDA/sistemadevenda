@@ -162,8 +162,8 @@ class _PaginaMetodoPagamentoAtendimentoState
   Future<void> _confirmar() async {
     if (!_revisaoAtiva) return;
     setState(() => _etapa = _EtapaPagamento.processando);
+    Map<String, String>? comprovantes;
     try {
-      Map<String, String>? comprovantes;
       if (widget.forma.exigeC6) {
         comprovantes = await _c6.receber(context,
             dio: _servico.dio,
@@ -217,7 +217,9 @@ class _PaginaMetodoPagamentoAtendimentoState
       );
       if (!mounted) return;
       setState(() {
-        _mensagemResultado = resultado.mensagem;
+        _mensagemResultado = comprovantes != null && !resultado.sucesso
+            ? RecebimentoC6.avisoBaixa
+            : resultado.mensagem;
         _etapa = !resultado.sucesso
             ? _EtapaPagamento.falha
             : resultado.finalizou
@@ -227,8 +229,9 @@ class _PaginaMetodoPagamentoAtendimentoState
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _mensagemResultado =
-            'Não foi possível confirmar o recebimento. Confira o saldo antes de tentar novamente.';
+        _mensagemResultado = comprovantes != null
+            ? RecebimentoC6.avisoBaixa
+            : 'Não foi possível confirmar o recebimento. Confira o saldo antes de tentar novamente.';
         _etapa = _EtapaPagamento.falha;
       });
     }

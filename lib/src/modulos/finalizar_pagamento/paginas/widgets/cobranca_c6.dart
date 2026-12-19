@@ -15,6 +15,8 @@ import 'envio_pix_whatsapp.dart';
 /// Uma referência por tentativa. Reabrir ou repetir após falha de rede
 /// consulta a mesma cobrança até o banco confirmar a troca.
 class RecebimentoC6 {
+  static const avisoBaixa =
+      'O banco aprovou o pagamento. Confira o lançamento no caixa antes de cobrar novamente.';
   ServicoC6? _atual;
   DateTime? _impressao, _envio;
   bool _aberto = false;
@@ -134,8 +136,9 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
 
   void _fecharEnvio() {
     final dialogo = _dialogo;
-    if (dialogo != null && dialogo.isActive)
+    if (dialogo != null && dialogo.isActive) {
       dialogo.navigator?.removeRoute(dialogo);
+    }
     _dialogo = null;
   }
 
@@ -160,9 +163,10 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
         _concluir(status == 'approved');
         return;
       }
-      if (status == 'incerta')
+      if (status == 'incerta') {
         throw StateError(
             'Confira a cobrança no C6 antes de receber novamente.');
+      }
       _sandbox = dados['ambiente'] == 'sandbox';
       _codigo = status == 'pending' ? dados['codigo']?.toString() ?? '' : '';
       if (dados['vence_em'] is int && dados['agora'] is int) {
@@ -178,11 +182,17 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
     } on StateError catch (erro) {
       if (!mounted || _encerrada) return;
       _mensagem = erro.message;
-      _parou = _codigo.isEmpty;
+      _codigo = '';
+      _parou = true;
       _trocando = false;
-      if (!_parou) segundos = 10;
     } catch (_) {
       if (!mounted || _encerrada) return;
+      // Uma troca pode ter sido efetivada mesmo se a resposta se perder.
+      // Consulte a mesma referência antes de voltar a oferecer o QR.
+      if (trocar) {
+        _trocando = false;
+        _codigo = '';
+      }
       _mensagem =
           'Sem confirmação do C6. Nova consulta automática em instantes.';
       segundos = 10;
@@ -235,10 +245,11 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       await _c.imprimir(_vencimento, () => _ativa);
       if (_ativa) widget.historico._impressao = DateTime.now();
     } catch (erro) {
-      if (_ativa)
+      if (_ativa) {
         _aviso = erro is StateError
             ? erro.message
             : 'Confira a impressora antes de repetir.';
+      }
     } finally {
       if (mounted) setState(() => _imprimindo = false);
     }
@@ -255,11 +266,14 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       final url = Uri.tryParse(_codigo);
       if (url != null &&
           url.scheme == 'https' &&
-          await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+          await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        return;
+      }
     } catch (_) {}
-    if (mounted)
+    if (mounted) {
       setState(() => _aviso =
           'Não foi possível ${_c.pix ? "copiar o Pix" : "abrir o C6 Pay"}.');
+    }
   }
 
   String get _tempo {

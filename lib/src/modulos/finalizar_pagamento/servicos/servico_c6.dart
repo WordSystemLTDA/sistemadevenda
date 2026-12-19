@@ -51,8 +51,9 @@ class ServicoC6 {
       sessao.usuario?.empresa == _empresa;
 
   Future<Map<String, dynamic>> _chamar(Map<String, dynamic> acao) async {
-    if (!sessaoAtiva)
+    if (!sessaoAtiva) {
       throw StateError('Entre novamente no aplicativo para receber pelo C6.');
+    }
     final resposta = await dio.cliente.post(
       'integracoes/c6_cobrar.php',
       data: {
@@ -129,7 +130,8 @@ class ServicoC6 {
       ])
         chave: destino[chave]?.toString(),
     });
-    if (!enviada)
+    if (!enviada) {
       throw StateError('Confira a conexão com o computador da impressora.');
+    }
   }
 }
