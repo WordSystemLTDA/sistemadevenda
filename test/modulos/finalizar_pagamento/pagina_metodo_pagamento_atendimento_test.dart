@@ -121,6 +121,7 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
     bool salvarOffline = false,
     String nomeForma = '',
     int? pagoConferidoCentavos,
+    Map<String, String>? cobrancasC6,
   }) async {
     chamadas.add({
       'cupom': cupom,

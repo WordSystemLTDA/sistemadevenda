@@ -905,6 +905,20 @@ class Server extends ChangeNotifier {
     return ultimoTrecho;
   }
 
+  // A solicitação expira junto com a cobrança e não pode entrar na fila offline.
+  bool solicitarImpressaoC6(Map<String, dynamic> dados) {
+    if (!connected || _escopoOnline != null) return false;
+    final pc = dados['nomedopc']?.toString().trim() ?? '';
+    if (pc.isEmpty && _nomeServidorImpressao.isEmpty) return false;
+    return _enviarMensagemNoCanal(jsonEncode({
+      ...dados,
+      'nomedopc': pc.isEmpty ? _nomeServidorImpressao : pc,
+      'tipo': 'CobrancaC6',
+      'tipoImpressao': 'qr_c6',
+      'enviarDeVolta': false,
+    }));
+  }
+
   bool _enviarMensagemNoCanal(String mensagem) {
     if (channel == null || !connected) {
       return false;

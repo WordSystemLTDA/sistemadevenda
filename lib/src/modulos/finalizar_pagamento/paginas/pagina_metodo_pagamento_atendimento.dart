@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'widgets/cobranca_c6.dart';
 
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
@@ -42,6 +43,7 @@ enum _EtapaPagamento {
 class _PaginaMetodoPagamentoAtendimentoState
     extends State<PaginaMetodoPagamentoAtendimento> {
   final _servico = Modular.get<ServicoFinalizarPagamento>();
+  final _c6 = RecebimentoC6();
   late final TextEditingController _valorRecebido;
   late DateTime _vencimento;
   _EtapaPagamento _etapa = _EtapaPagamento.metodo;
@@ -161,7 +163,25 @@ class _PaginaMetodoPagamentoAtendimentoState
     if (!_revisaoAtiva) return;
     setState(() => _etapa = _EtapaPagamento.processando);
     try {
+      Map<String, String>? comprovantes;
+      if (widget.forma.exigeC6) {
+        comprovantes = await _c6.receber(context,
+            dio: _servico.dio,
+            sessao: _servico.usuarioProvedor,
+            forma: widget.forma,
+            titulo: widget.fluxo.titulo,
+            origem: widget.fluxo.tipo.nomeSimplificado,
+            pedido: widget.fluxo.idAtendimento,
+            centavos: _valorRegistradoCentavos,
+            offline: widget.fluxo.offline);
+        if (!mounted) return;
+        if (comprovantes == null) {
+          Navigator.pop(context);
+          return;
+        }
+      }
       final resultado = await _servico.pagarContaAtendimento(
+        cobrancasC6: comprovantes,
         id: widget.fluxo.idAtendimento,
         salvarOffline: widget.fluxo.offline,
         nomeForma: widget.forma.nome,

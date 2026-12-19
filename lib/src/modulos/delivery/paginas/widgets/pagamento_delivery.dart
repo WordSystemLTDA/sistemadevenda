@@ -1,4 +1,7 @@
 import 'package:app/src/modulos/finalizar_pagamento/modelos/bancos_ativos_pdv_modelo.dart';
+import 'package:app/src/modulos/finalizar_pagamento/modelos/banco_pix_modelo.dart';
+import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/cobranca_c6.dart';
+import 'package:app/src/modulos/delivery/servicos/fila_delivery_offline.dart';
 import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:brasil_fields/brasil_fields.dart';
@@ -36,6 +39,8 @@ class _PagamentoDelivery extends StatefulWidget {
 
 class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
   final _valor = TextEditingController();
+  final _c6 = RecebimentoC6();
+  final _adicionais = <int, BancoPixModelo>{};
   PedidoDelivery? _pedido;
   PagamentoRecorrente? _recorrencia;
   final _chavePagamento = ServicosRecorrentes.novaChave();
@@ -68,27 +73,33 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
     try {
       final pedido = await widget.servico.pedido(widget.id);
       if (pedido.pagamentoOnlineObrigatorio) {
-        throw StateError(
-            'O pagamento deste pedido é confirmado pelo Mercado Pago.');
+        throw StateError('O pagamento deste pedido é confirmado pelo site.');
       }
       final recorrencia = await widget.servico.pagamentoRecorrente(widget.id);
+      final offline = FilaDeliveryOffline.local(pedido.id);
       final bancos =
           await widget.servico.consultar('tela_nfe_saida/listar_bancos.php', {
         'id_empresa': widget.servico.usuario.usuario?.empresa,
+        if (recorrencia == null && !offline) 'c6': '1',
       });
       if (!mounted) return;
       setState(() {
         _pedido = pedido;
         _recorrencia = recorrencia;
+        final formas = BancosAtivosPdvModelo.fromMap(
+                Map<String, dynamic>.from(bancos as Map))
+            .paraFinalizar(offline: offline, recorrente: recorrencia != null);
+        _adicionais
+          ..clear()
+          ..addEntries(formas.map((f) => MapEntry(int.parse(f.id), f)));
         _valor.text = pedido.restante.toStringAsFixed(2).replaceAll('.', ',');
         _formas = {
           1: 'Dinheiro',
           2: 'Conta',
           3: 'Cartão de débito',
           4: 'Cartão de crédito',
-          ...BancosAtivosPdvModelo.fromMap(
-                  Map<String, dynamic>.from(bancos as Map))
-              .opcoesAdicionais(usarSequencia: recorrencia != null),
+          for (final entrada in _adicionais.entries)
+            entrada.key: entrada.value.nome,
         };
         if (recorrencia?.mensal == true) {
           _forma = 2;
@@ -111,7 +122,8 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
     final amanha = DateTime(hoje.year, hoje.month, hoje.day + 1);
     final data = await showDatePicker(
       context: context,
-      initialDate: _vencimentoConta.isBefore(amanha) ? amanha : _vencimentoConta,
+      initialDate:
+          _vencimentoConta.isBefore(amanha) ? amanha : _vencimentoConta,
       firstDate: amanha,
       lastDate: DateTime(hoje.year + 5, 12, 31),
     );
@@ -132,8 +144,7 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
     try {
       final atual = await widget.servico.pedido(widget.id);
       if (atual.pagamentoOnlineObrigatorio) {
-        throw StateError(
-            'O pagamento deste pedido é confirmado pelo Mercado Pago.');
+        throw StateError('O pagamento deste pedido é confirmado pelo site.');
       }
       if ((atual.restante - _pedido!.restante).abs() > .009 ||
           atual.encerradoOperacional ||
@@ -149,7 +160,25 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
               .isAfter(DateUtils.dateOnly(DateTime.now()))) {
         throw StateError('Selecione um vencimento posterior a hoje.');
       }
+      Map<String, String>? comprovantes;
+      final adicional = _adicionais[_forma];
+      if (adicional != null && adicional.exigeC6) {
+        if (!mounted) return;
+        if (valor > atual.restante + .001)
+          throw StateError('O C6 não permite troco.');
+        comprovantes = await _c6.receber(context,
+            dio: widget.servico.dio,
+            sessao: widget.servico.usuario,
+            forma: adicional,
+            titulo: 'Delivery #${atual.numero}',
+            origem: 'delivery',
+            pedido: atual.id,
+            centavos: (valor * 100).round(),
+            offline: FilaDeliveryOffline.local(atual.id));
+        if (!mounted || comprovantes == null) return;
+      }
       final resposta = await widget.servico.pagar(atual, _forma, valor,
+          cobrancasC6: comprovantes,
           chavePagamento: _chavePagamento,
           nomePagamento: _formas[_forma],
           confirmarRecorrente: widget.confirmarRecorrente,
