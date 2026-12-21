@@ -1885,6 +1885,18 @@ void main() {
     final fila = await banco.operacoes(sync.escopo);
     expect(fila, hasLength(2));
     expect(fila.map((e) => e['estado']), everyElement('conflito'));
+    await banco.db.execute('CREATE TEMP TABLE conflitos_repetidos (id TEXT)');
+    await banco.db.execute('''
+      CREATE TEMP TRIGGER contar_repeticao_conflito
+      AFTER UPDATE OF estado ON operacoes
+      WHEN OLD.estado = 'conflito' AND NEW.estado = 'conflito'
+      BEGIN
+        INSERT INTO conflitos_repetidos VALUES (NEW.id);
+      END
+    ''');
+    await sync.tentarNovamente();
+    expect(await banco.db.query('conflitos_repetidos'), isEmpty);
+    expect(await banco.operacoes(sync.escopo), fila);
     await sync.arquivarConflito(id.substring(6));
     conflitoAbertura = false;
     await sync.tentarNovamente();

@@ -1617,6 +1617,10 @@ class Sincronizador extends ChangeNotifier {
           CancelamentosDeliveryOffline.afetaOperacao(op, cancelados)) {
         continue;
       }
+      if (op['estado'] == 'conflito') {
+        bloqueados.add(atendimento);
+        continue;
+      }
       final dadosOriginais = AtendimentosLocais.dados(op);
       if (op['acao'] == 'recebimento' && op['estado'] != 'registrado') {
         final dependencias = <String>{
@@ -1689,7 +1693,7 @@ class Sincronizador extends ChangeNotifier {
         }
         if (abertura['estado'] != 'concluido') continue;
       }
-      if (op['estado'] == 'conflito' || bloqueados.contains(atendimento)) {
+      if (bloqueados.contains(atendimento)) {
         bloqueados.add(atendimento);
         continue;
       }
