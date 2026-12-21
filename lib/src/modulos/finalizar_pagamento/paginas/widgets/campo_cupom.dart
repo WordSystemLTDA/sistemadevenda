@@ -186,12 +186,6 @@ class _CampoCupomState extends State<CampoCupom>
     }
   }
 
-  Widget _botaoBusca() => FilledButton.tonalIcon(
-        style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
-        onPressed: _validando ? null : _buscarPromocoes,
-        icon: const Icon(Icons.search_rounded, size: 18),
-        label: const Text('Buscar cupons'),
-      );
 
   Widget _entrada() => TextField(
         controller: _texto,
@@ -216,13 +210,21 @@ class _CampoCupomState extends State<CampoCupom>
     final aplicado = _valor > 0;
     final minimo = _cupomValidado?.valorMinimo ?? 0;
     final maximo = _cupomValidado?.descontoMaximo ?? 0;
+    final escala = MediaQuery.textScalerOf(context);
+    final estiloAcao = OutlinedButton.styleFrom(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      minimumSize: const Size(84, 52),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      side: BorderSide(color: tema.colorScheme.outline),
+    );
+    final buscar = OutlinedButton.icon(
+      style: estiloAcao,
+      onPressed: _validando ? null : _buscarPromocoes,
+      icon: const Icon(Icons.search_rounded, size: 16),
+      label: const Text('Buscar Cupons'),
+    );
     final botao = OutlinedButton(
-      style: OutlinedButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-        minimumSize: const Size(84, 52),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        side: BorderSide(color: tema.colorScheme.outline),
-      ),
+      style: estiloAcao,
       onPressed: _validando ? null : (aplicado ? _remover : _aplicar),
       child: _validando
           ? const SizedBox.square(
@@ -231,16 +233,17 @@ class _CampoCupomState extends State<CampoCupom>
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       LayoutBuilder(builder: (context, limites) {
-        final campo =
-            aplicado ? CupomAplicado(codigo: _texto.text) : _entrada();
+        final campo = SizedBox(
+          height: 32 + escala.scale(24),
+          child: aplicado ? CupomAplicado(codigo: _texto.text) : _entrada(),
+        );
         final acoes = Wrap(
           alignment: WrapAlignment.end,
           spacing: 8,
           runSpacing: 8,
-          children: [botao, _botaoBusca()],
+          children: [buscar, SizedBox(width: escala.scale(84), child: botao)],
         );
-        final larguraMinima = aplicado ? 460.0 : 380.0;
-        if (limites.maxWidth >= MediaQuery.textScalerOf(context).scale(larguraMinima)) {
+        if (limites.maxWidth >= escala.scale(380)) {
           return Row(children: [
             Expanded(child: campo),
             const SizedBox(width: 8),

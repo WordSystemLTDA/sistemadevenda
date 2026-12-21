@@ -273,8 +273,15 @@ void main() {
             }),
       ))));
       await tester.pumpAndSettle();
-      final buscar = find.widgetWithText(FilledButton, 'Buscar cupons');
+      final buscar = find.widgetWithText(OutlinedButton, 'Buscar Cupons');
+      final aplicar = find.widgetWithText(OutlinedButton, 'Aplicar');
       expect(buscar.hitTestable(), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(buscar).style,
+          tester.widget<OutlinedButton>(aplicar).style);
+      final areaBusca = tester.getRect(buscar);
+      final areaAplicar = tester.getRect(aplicar);
+      expect(areaAplicar.left > areaBusca.right ||
+          areaAplicar.top > areaBusca.bottom, isTrue);
       expect(tester.getRect(buscar).top,
           greaterThan(tester.getRect(find.byType(TextField)).bottom));
       await tester.tap(buscar);
@@ -290,7 +297,10 @@ void main() {
       expect(cupom, 'QUINTA16');
       expect(desconto, 360);
       expect(find.textContaining('3,60'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Buscar cupons'));
+      final remover = find.widgetWithText(OutlinedButton, 'Remover');
+      expect(tester.getRect(buscar), areaBusca);
+      expect(tester.getRect(remover), areaAplicar);
+      await tester.tap(buscar);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'aniversario');
       await tester.pumpAndSettle();
@@ -518,7 +528,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    final buscar = find.widgetWithText(FilledButton, 'Buscar cupons');
+    final buscar = find.widgetWithText(OutlinedButton, 'Buscar Cupons');
     await tester.ensureVisible(buscar);
     await tester.pumpAndSettle();
     await capturarTela(tester, 'buscar_cupons_ajustes');
