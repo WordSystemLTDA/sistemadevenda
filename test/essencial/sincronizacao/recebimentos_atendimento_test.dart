@@ -152,9 +152,10 @@ void main() {
   });
 
   tearDown(() async {
-    await sync.enviarPendentes();
-    sync.dispose();
-    Sincronizador.instancia = null;
+    if (identical(Sincronizador.instancia, sync)) {
+      await sync.enviarPendentes();
+      sync.dispose();
+    }
     BancoLocal.instancia = null;
     await banco.db.close();
     await pasta.delete(recursive: true);
@@ -326,37 +327,48 @@ void main() {
               idMesa: tipo == TipoCardapio.mesa ? '5' : '0',
               tipo: tipo,
               offline: true)));
-      Future<void> estabilizar() async {
-        for (var i = 0; i < 8; i++) {
+      Future<void> aguardar(Finder alvo) async {
+        // O SQLite roda fora do relogio simulado do teste.
+        final tempo = Stopwatch()..start();
+        while ((alvo.evaluate().isEmpty || sync.sincronizando) &&
+            tempo.elapsed < const Duration(seconds: 5)) {
           await tester.runAsync(
               () => Future<void>.delayed(const Duration(milliseconds: 15)));
-          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 16));
         }
+        expect(alvo, findsOneWidget);
+        expect(sync.sincronizando, isFalse);
         await tester.pumpAndSettle();
       }
 
-      await estabilizar();
-      expect(find.text('Por produtos'), findsNothing);
-      for (final chave in [
-        'avancar_finalizacao_atendimento',
-        'avancar_acrescimos_atendimento',
-        'avancar_forma_pagamento_atendimento',
-        'finalizar_pagamento_atendimento'
-      ]) {
-        await tester.tap(find.byKey(ValueKey(chave)));
-        await estabilizar();
+      try {
+        final avancar =
+            find.byKey(const ValueKey('avancar_finalizacao_atendimento'));
+        await aguardar(avancar);
+        expect(find.text('Por produtos'), findsNothing);
+        await tester.tap(avancar);
+        for (final botao in [
+          find.byKey(const ValueKey('avancar_acrescimos_atendimento')),
+          find.byKey(const ValueKey('avancar_forma_pagamento_atendimento')),
+          find.byKey(const ValueKey('finalizar_pagamento_atendimento')),
+          find.widgetWithText(FilledButton, 'Confirmar'),
+        ]) {
+          await aguardar(botao);
+          await tester.tap(botao);
+        }
+        await aguardar(find.text('Conta finalizada'));
+        expect(find.textContaining('sincronizado quando a conexão voltar'),
+            findsOneWidget);
+        final salvo =
+            await tester.runAsync(() => recebimentos.detalhePendente(id));
+        expect(salvo?.status, 'Finalizada');
+        expect(salvo?.somaValorHistorico, '50.00');
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      } finally {
+        // Cancela a retentativa offline antes de sair do relogio do widget.
+        sync.dispose();
       }
-      await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
-      await estabilizar();
-      expect(find.text('Conta finalizada'), findsOneWidget);
-      expect(find.textContaining('sincronizado quando a conexão voltar'),
-          findsOneWidget);
-      final salvo =
-          await tester.runAsync(() => recebimentos.detalhePendente(id));
-      expect(salvo?.status, 'Finalizada');
-      expect(salvo?.somaValorHistorico, '50.00');
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
     });
 
     test(
