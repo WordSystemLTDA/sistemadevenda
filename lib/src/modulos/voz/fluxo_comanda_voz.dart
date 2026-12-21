@@ -85,7 +85,7 @@ Future<String?> abrirComandaVoz(
           gravando = false;
           aoEncerrarGravacao?.call();
         }
-        caminho = await gravador!.concluir();
+        caminho = await gravador.concluir();
         status('Entendendo o comando...');
       }(),
       servico.verificar(),
