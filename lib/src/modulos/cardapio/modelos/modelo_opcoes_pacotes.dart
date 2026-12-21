@@ -109,7 +109,7 @@ class ModeloOpcoesPacotes {
   int get minimoSabores => minimoSelecao ?? 1;
   int get maximoSabores => limiteSelecao ?? 1;
   String get regraSabores => minimoSabores == maximoSabores
-      ? 'Escolha $minimoSabores sabores'
+      ? 'Escolha $minimoSabores ${minimoSabores == 1 ? 'sabor' : 'sabores'}'
       : 'Escolha de $minimoSabores a $maximoSabores sabores';
   bool get fluxoComposicao => id == 2 && (fluxoCombo || fluxoKit);
   String get tituloNaVenda => tituloExibido();

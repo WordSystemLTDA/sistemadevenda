@@ -1325,7 +1325,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
                             child: _SecaoProduto(
                               icon: _iconePorTipo(opcoesPacote.id),
                               titulo: opcoesPacote.tituloNaVenda,
-                              regra: opcoesPacote.ehSabores && opcoesPacote.maximoSabores > 1
+                              regra: opcoesPacote.ehSabores
                                   ? opcoesPacote.regraSabores
                                   : opcoesPacote.ehCategoriaOpcoes
                                   ? (opcoesPacote.limiteOpcoes == 0 ? 'Seleção livre' : 'Escolha até ${opcoesPacote.limiteOpcoes}')

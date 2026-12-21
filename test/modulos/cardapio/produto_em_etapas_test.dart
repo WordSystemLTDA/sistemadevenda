@@ -139,6 +139,24 @@ void main() {
   Future<void> avancar(WidgetTester tester) =>
       tocar(tester, find.byKey(const Key('avancar_etapa_produto')));
 
+  testWidgets('mostra a regra de um sabor e avança ao selecionar', (tester) async {
+    produtos.acai.opcoesPacotes = [
+      ModeloOpcoesPacotes(
+        id: 11,
+        tipo: 1,
+        titulo: 'Sabores do milkshake',
+        obrigatorio: true,
+        dados: [ModeloDadosOpcoesPacotes(id: 'morango', nome: 'Morango', valor: '0')],
+      ),
+      produtos.acai.opcoesPacotes!.first,
+    ];
+    await abrir(tester, tamanho: const Size(320, 620), escala: 1.3);
+    expect(find.text('Escolha 1 sabor'), findsOneWidget);
+    expect(find.text('Creme'), findsNothing);
+    await tocar(tester, find.text('Morango'));
+    expect(find.text('Creme'), findsOneWidget);
+  });
+
   testWidgets('escolhe de dois a três sabores e grava as escolhas', (tester) async {
     produtos.acai.opcoesPacotes = [
       ModeloOpcoesPacotes(

@@ -596,7 +596,7 @@ class _PaginaEditarOpcoesCarrinhoState
                 Text(
                     '${opcao.tituloNaVenda} (${opcao.dados?.length ?? opcao.produtos?.length ?? 0})',
                     style: const TextStyle(fontSize: 16)),
-                if (opcao.ehSabores && opcao.maximoSabores > 1)
+                if (opcao.ehSabores)
                   Text(opcao.regraSabores, style: Theme.of(context).textTheme.bodySmall),
                 if (opcao.descricaoEtapa case final descricao?)
                   Padding(

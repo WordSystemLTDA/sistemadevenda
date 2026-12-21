@@ -304,7 +304,7 @@ void main() {
 
   setUpAll(carregarFontesDeTeste);
 
-  for (final resposta in ['Enter', 'Não', 'Sim', 'Sem pergunta']) {
+  for (final resposta in ['Enter', 'Enter em Sim', 'Não', 'Sim', 'Sem pergunta']) {
     testWidgets('Delivery adiado no garçom: $resposta', (tester) async {
       pagamento.finalizou = true;
       tester.view.physicalSize = const Size(360, 720);
@@ -334,15 +334,26 @@ void main() {
       } else {
         expect(dialogo, findsOneWidget);
         expect(pagamento.chamadas, isEmpty);
-        if (resposta == 'Enter') {
-          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        } else {
-          await tester.tap(find.text(resposta));
+        final naoSelecionado = find.widgetWithText(FilledButton, 'Não [Enter]');
+        expect(tester.widget<FilledButton>(naoSelecionado).focusNode!.hasFocus, isTrue);
+        expect(tester.widget<FilledButton>(naoSelecionado).style, isNull);
+        expect(find.text('Sim [Enter]'), findsNothing);
+        switch (resposta) {
+          case 'Enter':
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          case 'Enter em Sim':
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+            await tester.pump();
+            expect(find.text('Sim [Enter]'), findsOneWidget);
+            expect(naoSelecionado, findsNothing);
+            await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+          default:
+            await tester.tap(find.text(resposta == 'Não' ? 'Não [Enter]' : resposta));
         }
       }
       await tester.pumpAndSettle();
       expect(dialogo, findsNothing);
-      expect(pagamento.chamadas.single['enviarChavePix'], resposta == 'Sim');
+      expect(pagamento.chamadas.single['enviarChavePix'], resposta == 'Sim' || resposta == 'Enter em Sim');
       if (resposta == 'Sem pergunta') {
         expect(find.text('Conta finalizada'), findsOneWidget);
       } else {

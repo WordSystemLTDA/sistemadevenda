@@ -359,7 +359,7 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
             provedor.definirBordaSomenteMetade(valor, true, chave),
       );
     }
-    if (etapa.ehSabores && etapa.maximoSabores > 1) {
+    if (etapa.ehSabores) {
       yield Text(etapa.regraSabores, style: Theme.of(context).textTheme.bodySmall);
     }
     for (final dado in etapa.dados ?? <ModeloDadosOpcoesPacotes>[]) {
