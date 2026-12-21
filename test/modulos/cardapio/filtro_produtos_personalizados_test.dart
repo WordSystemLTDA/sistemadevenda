@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:app/src/essencial/api/conexao.dart';
 import 'package:app/src/essencial/api/dio_cliente.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
@@ -14,7 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('online api47 envia empresa 2 para categorias e produtos', () async {
+  test('API online envia empresa 2 para categorias e produtos', () async {
     SharedPreferences.setMockInitialValues({
       'conexao': jsonEncode({
         'tipoConexao': 'online',
@@ -43,7 +44,7 @@ void main() {
       expect(
           chamada.uri.path,
           startsWith(
-              '/sistema/apis_restaurantes/api_restaurantes_venda/api47/'));
+              '/sistema/apis_restaurantes/api_restaurantes_venda/api${Apis.versaoApiVenda}/'));
       expect(chamada.uri.queryParameters['empresa'], '2');
     }
     expect(adapter.chamadas.last.uri.queryParameters['id_usuario'], '123');
