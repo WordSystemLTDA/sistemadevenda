@@ -275,7 +275,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Buscar promoções'));
       await tester.pumpAndSettle();
-      expect(find.text('Promoções ativas'), findsOneWidget);
+      expect(find.text('Cupons e promoções'), findsOneWidget);
       expect(find.text('Cupom válido hoje'), findsOneWidget);
       expect(find.text('Restam 4 de 5 pedidos · Salão'), findsWidgets);
       await tester.enterText(find.byType(TextField), 'quinta 16');
