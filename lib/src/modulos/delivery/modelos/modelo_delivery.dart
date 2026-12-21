@@ -135,6 +135,8 @@ class PedidoDelivery {
   String get etapa => texto('idopcoescarrossel');
   String get origemPedido =>
       texto('origemPedido', texto('origem_pedido')).trim().toLowerCase();
+  bool get confirmarEnvioChavePixNaEntrega =>
+      dados['confirmarEnvioChavePixNaEntrega'] == true;
   String get nomeOrigemPedido => switch (origemPedido) {
         'painel' => 'Painel',
         'garcom' || 'garçom' => 'Garçom',

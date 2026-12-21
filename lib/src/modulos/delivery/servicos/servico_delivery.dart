@@ -1289,6 +1289,7 @@ class ServicoDelivery {
       bool confirmarRecorrente = false,
       String? nomePagamento,
       Map<String,String>? cobrancasC6,
+      bool enviarChavePix = false,
       String? dataLancamento,
       List<ParcelasModelo> parcelasLista = const []}) async {
     if (pedido.pagamentoOnlineObrigatorio) {
@@ -1336,6 +1337,8 @@ class ServicoDelivery {
         forma == 1 && recebido > totalAPagar ? recebido - totalAPagar : 0.0;
     final dados = <String, dynamic>{
       'id': pedido.id,
+      if (enviarChavePix && !FilaDeliveryOffline.local(pedido.id))
+        'enviarChavePix': true,
       if (cobrancasC6 != null) 'cobrancas_c6': cobrancasC6,
       if (chavePagamento != null) 'chavePagamento': chavePagamento,
       if (confirmarRecorrente) 'confirmarRecorrente': true,

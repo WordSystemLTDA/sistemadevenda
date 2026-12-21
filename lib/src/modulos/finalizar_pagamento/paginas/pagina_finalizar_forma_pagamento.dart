@@ -22,6 +22,7 @@ import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_parcelamento.
 import 'package:app/src/modulos/finalizar_pagamento/provedores/provedor_finalizar_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_pagamento.dart';
 import 'widgets/cobranca_c6.dart';
+import 'widgets/dialogo_enviar_chave_pix.dart';
 import 'package:app/src/modulos/delivery/servicos/preferencia_confirmacao_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:brasil_fields/brasil_fields.dart';
@@ -274,6 +275,15 @@ class _PaginaFinalizarFormaPagamentoState
         ? widget.desconto.abs()
         : (double.tryParse(widget.acrescimo) ?? 0);
     final pedido = await servico.pedido(provedor.idVenda);
+    if (!mounted) return;
+    final enviarChavePix = provedor.recebimentoObrigatorioDelivery &&
+        provedor.confirmarEnvioChavePixNaEntrega &&
+        pedido.confirmarEnvioChavePixNaEntrega &&
+        widget.forma?.permiteEnviarChavePix == true &&
+        valorRecebido > 0 &&
+        valorRecebido + 0.009 >= widget.totalReceber &&
+        await confirmarEnvioChavePix(context);
+    if (!mounted) return;
 
     await servico.pagar(
       pedido,
@@ -290,6 +300,7 @@ class _PaginaFinalizarFormaPagamentoState
       chavePagamento: _chavePagamento,
       nomePagamento: widget.nomePagamentoSelecionado,
       cobrancasC6: comprovantes,
+      enviarChavePix: enviarChavePix,
       dataLancamento: widget.recorrencia?.vencimento == null
           ? null
           : DateFormat('yyyy-MM-dd').format(widget.recorrencia!.vencimento!),

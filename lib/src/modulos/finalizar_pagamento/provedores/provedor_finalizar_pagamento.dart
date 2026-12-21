@@ -30,6 +30,8 @@ class ProvedorFinalizarPagamento extends ChangeNotifier {
 
   bool _recebimentoObrigatorioDelivery = false;
   bool get recebimentoObrigatorioDelivery => _recebimentoObrigatorioDelivery;
+  bool _confirmarEnvioChavePixNaEntrega = false;
+  bool get confirmarEnvioChavePixNaEntrega => _confirmarEnvioChavePixNaEntrega;
   String get rotaInicioFluxoDelivery => _recebimentoObrigatorioDelivery
       ? rotaRecebimentoObrigatorioDelivery
       : 'PaginaFinalizarAcrescimo';
@@ -44,11 +46,13 @@ class ProvedorFinalizarPagamento extends ChangeNotifier {
     bool pagamentoParcial = false,
     PedidoDelivery? pedido,
     bool recebimentoObrigatorio = false,
+    bool confirmarEnvioChavePixNaEntrega = false,
   }) {
     _deliveryRecorrenteVinculado = recorrenteVinculado;
     _deliveryComPagamentoParcial = pagamentoParcial;
     _pedidoDelivery = pedido;
     _recebimentoObrigatorioDelivery = recebimentoObrigatorio;
+    _confirmarEnvioChavePixNaEntrega = confirmarEnvioChavePixNaEntrega;
     _ultimoEnderecoDelivery =
         pedido?.tipoEntrega == '1' ? pedido?.texto('idendereco').trim() : null;
     notifyListeners();
@@ -57,6 +61,7 @@ class ProvedorFinalizarPagamento extends ChangeNotifier {
   void encerrarRecebimentoObrigatorioDelivery() {
     if (!_recebimentoObrigatorioDelivery) return;
     _recebimentoObrigatorioDelivery = false;
+    _confirmarEnvioChavePixNaEntrega = false;
     notifyListeners();
   }
 

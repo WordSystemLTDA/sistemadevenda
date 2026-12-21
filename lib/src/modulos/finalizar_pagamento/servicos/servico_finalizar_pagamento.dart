@@ -126,6 +126,7 @@ class ServicoFinalizarPagamento {
     String nomeForma = '',
     int? pagoConferidoCentavos,
     Map<String,String>? cobrancasC6,
+    bool enviarChavePixDelivery = false,
   }) async {
     if (salvarOffline && cobrancasC6 != null) {
       throw StateError('Recebimentos pelo C6 exigem conexão.');
@@ -178,6 +179,8 @@ class ServicoFinalizarPagamento {
 
     final campos = <String, dynamic>{
       'id_operacao': BancoLocal.novoId(),
+      if (enviarChavePixDelivery && tipo == TipoCardapio.delivery && !salvarOffline)
+        'enviarChavePix': true,
       if (cobrancasC6 != null) 'cobrancas_c6': cobrancasC6,
       if (salvarOffline) 'pago_conferido_centavos': pagoConferidoCentavos,
       'id': id,

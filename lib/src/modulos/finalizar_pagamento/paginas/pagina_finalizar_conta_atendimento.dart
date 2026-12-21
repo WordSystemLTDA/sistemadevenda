@@ -27,6 +27,7 @@ class PaginaFinalizarContaAtendimento extends StatefulWidget {
   final String idMesa;
   final TipoCardapio tipo;
   final bool offline;
+  final bool confirmarEnvioChavePixNaEntrega;
 
   const PaginaFinalizarContaAtendimento({
     super.key,
@@ -35,6 +36,7 @@ class PaginaFinalizarContaAtendimento extends StatefulWidget {
     required this.idMesa,
     required this.tipo,
     this.offline = false,
+    this.confirmarEnvioChavePixNaEntrega = false,
   });
 
   @override
@@ -314,6 +316,7 @@ class _PaginaFinalizarContaAtendimentoState
       pessoasPagasDivisao: _pessoasPagasDivisao,
       divisaoLegada: _divisaoLegada,
       offline: widget.offline,
+      confirmarEnvioChavePixNaEntrega: widget.confirmarEnvioChavePixNaEntrega,
     );
 
     setState(() => _avancando = true);

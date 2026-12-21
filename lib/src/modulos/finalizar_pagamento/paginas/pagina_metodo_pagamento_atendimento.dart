@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'widgets/cobranca_c6.dart';
+import 'widgets/dialogo_enviar_chave_pix.dart';
 
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
@@ -180,8 +181,16 @@ class _PaginaMetodoPagamentoAtendimentoState
           return;
         }
       }
+      final perguntarEnvioChavePix = widget.fluxo.confirmarEnvioChavePixNaEntrega &&
+          !widget.fluxo.offline &&
+          widget.forma.permiteEnviarChavePix &&
+          _valorRegistradoCentavos == widget.fluxo.saldoCentavos;
+      final enviarChavePix =
+          perguntarEnvioChavePix && await confirmarEnvioChavePix(context);
+      if (!mounted) return;
       final resultado = await _servico.pagarContaAtendimento(
         cobrancasC6: comprovantes,
+        enviarChavePixDelivery: enviarChavePix,
         id: widget.fluxo.idAtendimento,
         salvarOffline: widget.fluxo.offline,
         nomeForma: widget.forma.nome,
@@ -216,6 +225,10 @@ class _PaginaMetodoPagamentoAtendimentoState
             .toStringAsFixed(2),
       );
       if (!mounted) return;
+      if (perguntarEnvioChavePix && resultado.sucesso && resultado.finalizou) {
+        Navigator.pop(context, ResultadoFluxoAtendimento.finalizou);
+        return;
+      }
       setState(() {
         _mensagemResultado = comprovantes != null && !resultado.sucesso
             ? RecebimentoC6.avisoBaixa

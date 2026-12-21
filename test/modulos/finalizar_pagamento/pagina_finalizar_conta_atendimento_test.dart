@@ -288,6 +288,7 @@ class _PagamentoFinalizacaoFake extends Fake
     String nomeForma = '',
     int? pagoConferidoCentavos,
     Map<String, String>? cobrancasC6,
+    bool enviarChavePixDelivery = false,
   }) async {
     pagamentos++;
     ultimoValorAPagar = valorAPagar;
