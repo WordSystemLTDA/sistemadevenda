@@ -273,7 +273,11 @@ void main() {
             }),
       ))));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Buscar promoções'));
+      final buscar = find.widgetWithText(FilledButton, 'Buscar cupons');
+      expect(buscar.hitTestable(), findsOneWidget);
+      expect(tester.getRect(buscar).top,
+          greaterThan(tester.getRect(find.byType(TextField)).bottom));
+      await tester.tap(buscar);
       await tester.pumpAndSettle();
       expect(find.text('Cupons e promoções'), findsOneWidget);
       expect(find.text('Cupom válido hoje'), findsOneWidget);
@@ -286,7 +290,7 @@ void main() {
       expect(cupom, 'QUINTA16');
       expect(desconto, 360);
       expect(find.textContaining('3,60'), findsOneWidget);
-      await tester.tap(find.byTooltip('Buscar promoções'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Buscar cupons'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'aniversario');
       await tester.pumpAndSettle();
@@ -514,9 +518,11 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byTooltip('Buscar promoções'));
+    final buscar = find.widgetWithText(FilledButton, 'Buscar cupons');
+    await tester.ensureVisible(buscar);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Buscar promoções'));
+    await capturarTela(tester, 'buscar_cupons_ajustes');
+    await tester.tap(buscar);
     await tester.pumpAndSettle();
     await capturarTela(tester, 'promocoes_pagamento');
     await tester.tap(find.widgetWithText(FilledButton, 'Aplicar').first);
