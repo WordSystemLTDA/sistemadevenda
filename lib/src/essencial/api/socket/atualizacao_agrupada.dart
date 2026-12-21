@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+
 /// Executa a primeira leitura imediatamente e agrupa os eventos recebidos
 /// durante a consulta em uma nova leitura com os parametros mais recentes.
 /// Nao armazena respostas: toda execucao consulta novamente o servidor.
@@ -11,6 +13,7 @@ class AtualizacaoAgrupada {
   }
 
   final Duration intervaloMinimo;
+  DateTime? _ultimoInicio;
   Timer? _intervalo;
   Completer<void>? _liberarIntervalo;
   Future<void>? _execucao;
@@ -34,16 +37,26 @@ class AtualizacaoAgrupada {
     Object? falha;
     StackTrace? pilha;
     while (!_descartada && _pendente != null) {
-      // Mantem a ultima atualizacao mesmo durante uma rajada prolongada.
-      final espera = _liberarIntervalo;
-      if (espera != null && !espera.isCompleted) await espera.future;
-      if (_descartada) break;
+      // So agenda a espera quando existe outra leitura para executar.
+      final inicio = _ultimoInicio;
+      if (inicio != null) {
+        final decorrido = clock.now().difference(inicio);
+        final restante = decorrido.isNegative
+            ? intervaloMinimo
+            : intervaloMinimo - decorrido;
+        if (restante > Duration.zero) {
+          final liberar = _liberarIntervalo = Completer<void>();
+          _intervalo = Timer(restante, liberar.complete);
+          await liberar.future;
+          _intervalo = null;
+          _liberarIntervalo = null;
+          if (_descartada) break;
+        }
+      }
+      // Durante a espera, novos eventos podem ter substituido a consulta.
       final atualizar = _pendente!;
       _pendente = null;
-      if (intervaloMinimo > Duration.zero) {
-        final liberar = _liberarIntervalo = Completer<void>();
-        _intervalo = Timer(intervaloMinimo, () => liberar.complete());
-      }
+      if (intervaloMinimo > Duration.zero) _ultimoInicio = clock.now();
       try {
         await atualizar();
         falha = null;
