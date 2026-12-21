@@ -58,7 +58,21 @@ class _CampoCupomState extends State<CampoCupom>
   final _texto = TextEditingController();
   bool _validando = false;
   int _valor = 0;
+  CupomValidado? _cupomValidado;
   String? _erro;
+
+  @override
+  void didUpdateWidget(covariant CampoCupom oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_valor == 0 || !_mudouConta(oldWidget)) return;
+    _valor = 0;
+    _cupomValidado = null;
+    final codigo = _texto.text;
+    _erro = 'A conta mudou. Confira e aplique o cupom novamente.';
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _valor == 0 && _texto.text == codigo) widget.aoAlterar(codigo, 0);
+    });
+  }
 
   @override
   void dispose() {
@@ -119,6 +133,7 @@ class _CampoCupomState extends State<CampoCupom>
     _texto.clear();
     setState(() {
       _valor = 0;
+      _cupomValidado = null;
       _erro = null;
     });
     widget.aoAlterar(null, 0);
@@ -143,7 +158,7 @@ class _CampoCupomState extends State<CampoCupom>
       if (!RegExp(r'^[A-Z0-9]{3,10}$').hasMatch(codigo)) {
         throw StateError('Use de 3 a 10 letras ou números.');
       }
-      final valor = await Modular.get<ServicoFinalizarPagamento>().validarCupom(
+      final resultado = await Modular.get<ServicoFinalizarPagamento>().validarCupom(
           id: dados.id,
           cliente: dados.cliente,
           tipo: dados.tipo,
@@ -154,8 +169,9 @@ class _CampoCupomState extends State<CampoCupom>
         throw StateError('A conta mudou. Confira e aplique o cupom novamente.');
       }
       _texto.text = codigo;
-      _valor = valor;
-      widget.aoAlterar(codigo, valor);
+      _valor = resultado.desconto;
+      _cupomValidado = resultado;
+      widget.aoAlterar(codigo, resultado.desconto);
     } on StateError catch (e) {
       if (!automatico) _erro = e.message;
     } catch (_) {
@@ -198,6 +214,8 @@ class _CampoCupomState extends State<CampoCupom>
     super.build(context);
     final tema = Theme.of(context);
     final aplicado = _valor > 0;
+    final minimo = _cupomValidado?.valorMinimo ?? 0;
+    final maximo = _cupomValidado?.descontoMaximo ?? 0;
     final botao = OutlinedButton(
       style: OutlinedButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
@@ -232,6 +250,14 @@ class _CampoCupomState extends State<CampoCupom>
         return Row(children: [Expanded(child: campo), acoes]);
       }),
       if (aplicado) DescontoAplicado(centavos: _valor),
+      if (minimo > 0 || maximo > 0)
+        Text(
+          [
+            if (minimo > 0) 'Compra mínima de ${(minimo / 100).obterReal()}',
+            if (maximo > 0) 'Desconto de até ${(maximo / 100).obterReal()}',
+          ].join(' · '),
+          style: tema.textTheme.bodySmall,
+        ),
       if (_erro != null)
         Padding(
             padding: const EdgeInsets.only(top: 6),

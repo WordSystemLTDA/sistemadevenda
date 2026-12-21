@@ -18,6 +18,8 @@ import 'package:app/src/essencial/sincronizacao/cache_consultas.dart';
 import 'package:app/src/essencial/utils/impressao.dart';
 import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
 
+typedef CupomValidado = ({int desconto, int valorMinimo, int descontoMaximo});
+
 class ServicoFinalizarPagamento {
   final DioCliente dio;
   UsuarioProvedor usuarioProvedor;
@@ -65,7 +67,7 @@ class ServicoFinalizarPagamento {
     return dados is Map ? dados : const {};
   }
 
-  Future<int> validarCupom({
+  Future<CupomValidado> validarCupom({
     required String id,
     required String cliente,
     required TipoCardapio tipo,
@@ -81,7 +83,11 @@ class ServicoFinalizarPagamento {
     );
     if (dados['sucesso'] == true) {
       final valor = int.tryParse(dados['desconto_centavos'].toString()) ?? 0;
-      if (valor > 0 && valor <= baseCentavos) return valor;
+      final minimo = int.tryParse(dados['valor_minimo_centavos'].toString()) ?? 0;
+      final maximo = int.tryParse(dados['desconto_maximo_centavos'].toString()) ?? 0;
+      if (valor > 0 && valor <= baseCentavos && baseCentavos >= minimo && (maximo == 0 || valor <= maximo)) {
+        return (desconto: valor, valorMinimo: minimo, descontoMaximo: maximo);
+      }
     }
     throw StateError(dados['mensagem'] is String
         ? dados['mensagem'] as String

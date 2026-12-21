@@ -68,7 +68,7 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
   }
 
   @override
-  Future<int> validarCupom({
+  Future<CupomValidado> validarCupom({
     required String id,
     required String cliente,
     required TipoCardapio tipo,
@@ -81,12 +81,12 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
     if (codigo == 'OUTRO') throw StateError('Cupom esgotado.');
     if (codigo == 'QUINTA16') {
       expect(baseCentavos, 3600);
-      return 360;
+      return (desconto: 360, valorMinimo: 0, descontoMaximo: 0);
     }
     expect(tipo, TipoCardapio.comanda);
     expect(codigo, 'TESTE12345');
     expect(baseCentavos, 4500);
-    return baseCentavos;
+    return (desconto: baseCentavos, valorMinimo: 4500, descontoMaximo: 4500);
   }
 
   @override
