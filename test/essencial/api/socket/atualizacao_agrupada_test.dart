@@ -225,6 +225,23 @@ void main() {
     fila.dispose();
   });
 
+  testWidgets('espera apenas o tempo restante e nao deixa timer sem consulta',
+      (tester) async {
+    final fila =
+        AtualizacaoAgrupada(intervaloMinimo: const Duration(milliseconds: 750));
+    addTearDown(fila.dispose);
+    var leituras = 0;
+    await fila.executar(() async => leituras++);
+    await tester.pump(const Duration(milliseconds: 500));
+    final segunda = fila.executar(() async => leituras++);
+    await tester.pump(const Duration(milliseconds: 249));
+    expect(leituras, 1);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(leituras, 2);
+    await segunda;
+    expect(fila.emAndamento, isFalse);
+  });
+
   testWidgets('dispose libera quem aguarda o intervalo', (tester) async {
     final fila =
         AtualizacaoAgrupada(intervaloMinimo: const Duration(seconds: 1));
