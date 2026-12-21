@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:app/src/essencial/sincronizacao/banco_local.dart';
@@ -57,6 +58,7 @@ class _HttpCatalogo implements HttpClientAdapter {
   final List<String> eventos;
   Object resposta = const [];
   bool offline = false;
+  HttpException? falhaHttp;
   int chamadas = 0;
   Completer<void>? liberar;
 
@@ -68,6 +70,8 @@ class _HttpCatalogo implements HttpClientAdapter {
     chamadas++;
     eventos.add('http');
     await liberar?.future;
+    final falha = falhaHttp;
+    if (falha != null) throw falha;
     if (offline) {
       throw DioException(
           requestOptions: options, type: DioExceptionType.connectionError);
@@ -114,6 +118,25 @@ void main() {
 
   String chave(String rota) => CacheConsultas.chave(RequestOptions(
       path: rota, baseUrl: servidor, queryParameters: parametros));
+
+  test('socket inválido em GET recupera catálogo local sem confirmar a rede',
+      () async {
+    const rota = 'produtos/listar.php';
+    final salvo = [
+      {'id': '1', 'nome': 'Produto salvo'},
+    ];
+    await banco.guardarConsulta(escopo, chave(rota), salvo);
+    banco.zerarContagem();
+    http.falhaHttp = const HttpException('Bad file descriptor');
+
+    final resposta = await dio.get(rota, queryParameters: parametros);
+
+    expect(eventos, ['http', 'consulta-local']);
+    expect(resposta.data, salvo);
+    expect(resposta.extra['cacheLocal'], isTrue);
+    expect(cache.servidorDisponivel, isFalse);
+    expect(banco.gravacoes, 0);
+  });
 
   for (final rota in [
     'produtos/listar.php',

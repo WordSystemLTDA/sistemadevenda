@@ -98,11 +98,17 @@ class CacheConsultas extends Interceptor {
 
   static bool falhaDeConexao(DioException erro) {
     final status = erro.response?.statusCode;
+    final causa = erro.error;
     return erro.type == DioExceptionType.connectionError ||
         erro.type == DioExceptionType.connectionTimeout ||
         erro.type == DioExceptionType.receiveTimeout ||
         erro.type == DioExceptionType.sendTimeout ||
-        erro.error is SocketException ||
+        causa is SocketException ||
+        (erro.type == DioExceptionType.unknown &&
+            erro.response == null &&
+            erro.requestOptions.method == 'GET' &&
+            causa is HttpException &&
+            causa.message.trim().toLowerCase() == 'bad file descriptor') ||
         const {408, 502, 503, 504, 521, 522, 523, 524}.contains(status);
   }
 

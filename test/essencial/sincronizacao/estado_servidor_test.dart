@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:app/src/essencial/sincronizacao/estado_servidor.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 import 'package:dio/dio.dart';
@@ -29,6 +31,21 @@ void main() {
       )),
       isTrue,
     );
+  });
+
+  test('reconhece socket descartado nas leituras', () {
+    bool indisponivel(String rota, String metodo, String mensagem) =>
+        EstadoServidor.indisponivel(DioException(
+          requestOptions: RequestOptions(path: rota, method: metodo),
+          error: HttpException(mensagem),
+        ));
+
+    expect(indisponivel('sincronizacao/estado.php', 'GET', 'Bad file descriptor'),
+        isTrue);
+    expect(indisponivel('produtos/listar.php', 'GET', 'Invalid response'),
+        isFalse);
+    expect(indisponivel('sincronizacao/operacoes.php', 'POST',
+        'Bad file descriptor'), isFalse);
   });
 
   test('nao oculta falha funcional', () {
