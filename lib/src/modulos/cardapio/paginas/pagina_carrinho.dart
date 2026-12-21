@@ -58,6 +58,7 @@ PedidoDelivery montarConfirmacaoPedidoCarrinho({
     'produtos': produtos.map((produto) => produto.toMap()).toList(),
     'quantidadeprodutos': produtos.length.toString(),
     'valorVenda': total.toStringAsFixed(2),
+    if (!pedidoRegistrado && novosItens.isNotEmpty) 'previaItens': true,
   });
 }
 

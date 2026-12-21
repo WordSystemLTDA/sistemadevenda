@@ -886,6 +886,7 @@ class ServicoDelivery {
       'valorEntrega': pedido.taxaEntrega.toStringAsFixed(2),
       'valorTotalPedido': pedido.total.toStringAsFixed(2),
       'formaPagamento': pagamentoConfirmacao,
+      if (pedido.dados['previaItens'] == true) 'previaItens': true,
     });
   }
 

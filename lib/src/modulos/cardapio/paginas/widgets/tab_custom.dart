@@ -69,6 +69,7 @@ class _TabCustomState extends State<TabCustom>
   bool _iniciouConsulta = false;
   final _scrollController = ScrollController();
   final _pesquisaController = TextEditingController();
+  final _pesquisaFocusNode = FocusNode();
   Timer? _debounce;
   bool _somenteFavoritos = false;
   final _sincronizador = Sincronizador.instancia;
@@ -270,6 +271,7 @@ class _TabCustomState extends State<TabCustom>
     _debounce?.cancel();
     _scrollController.dispose();
     _pesquisaController.dispose();
+    _pesquisaFocusNode.dispose();
     provedor.removeListener(_atualizarSelecao);
     if (widget.provedorInicial == null) provedor.dispose();
     super.dispose();
@@ -314,6 +316,7 @@ class _TabCustomState extends State<TabCustom>
                   Expanded(
                     child: CampoBusca(
                       controller: _pesquisaController,
+                      focusNode: _pesquisaFocusNode,
                       hintText: _somenteFavoritos
                           ? 'Buscar nos favoritos'
                           : 'Nome ou código',

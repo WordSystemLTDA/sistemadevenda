@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class CampoBusca extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final String hintText;
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -12,6 +14,7 @@ class CampoBusca extends StatelessWidget {
     required this.hintText,
     required this.onChanged,
     this.onSubmitted,
+    this.focusNode,
   });
 
   @override
@@ -24,6 +27,7 @@ class CampoBusca extends StatelessWidget {
 
         return TextField(
           controller: controller,
+          focusNode: focusNode,
           onChanged: onChanged,
           onSubmitted: onSubmitted,
           textInputAction: TextInputAction.search,
@@ -52,6 +56,15 @@ class CampoBusca extends StatelessWidget {
                             onPressed: () {
                               controller.clear();
                               onChanged('');
+                              final foco = focusNode;
+                              if (foco?.hasPrimaryFocus == true) {
+                                // O teclado do celular pode ter sido recolhido
+                                // enquanto o campo continuou com foco.
+                                SystemChannels.textInput
+                                    .invokeMethod<void>('TextInput.show');
+                              } else {
+                                foco?.requestFocus();
+                              }
                             },
                             style: TextButton.styleFrom(
                               minimumSize: const Size(62, 34),

@@ -39,4 +39,40 @@ void main() {
     expect(find.text('Limpar'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('limpar retoma a busca e abre o teclado', (tester) async {
+    final controller = TextEditingController(text: 'batata');
+    final foco = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(foco.dispose);
+    final pesquisas = <String>[];
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CampoBusca(
+          controller: controller,
+          focusNode: foco,
+          hintText: 'Nome ou código',
+          onChanged: pesquisas.add,
+        ),
+      ),
+    ));
+
+    expect(foco.hasFocus, isFalse);
+    await tester.tap(find.text('Limpar'));
+    await tester.pump();
+    expect(foco.hasPrimaryFocus, isTrue);
+    expect(controller.selection, const TextSelection.collapsed(offset: 0));
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    tester.testTextInput.enterText('suco');
+    await tester.pump();
+    expect(controller.text, 'suco');
+    tester.testTextInput.hide();
+    await tester.tap(find.text('Limpar'));
+    await tester.pump();
+    expect(foco.hasPrimaryFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(pesquisas, ['', 'suco', '']);
+  });
 }
