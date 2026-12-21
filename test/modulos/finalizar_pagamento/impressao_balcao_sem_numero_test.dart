@@ -27,6 +27,14 @@ class _InformacoesTeste extends Fake implements InformacoesRetornoModelo {
   @override
   String get subtotal => '10.00';
   @override
+  String get valordodesconto => '2.50';
+  @override
+  String get acrescimo => '0';
+  @override
+  String get codigoCupom => 'QUINTA16';
+  @override
+  String get descontoCupom => '2.50';
+  @override
   String get docempresa => '12.345.678/0001-90';
   @override
   String get celularempresa => '(44) 90000-0001';
@@ -219,6 +227,9 @@ void main() {
         expect(consumos, hasLength(1));
         expect(consumos.single['celularEmpresa'], '(44) 90000-0001');
         expect(consumos.single['cnpjEmpresa'], '12.345.678/0001-90');
+        expect(consumos.single['codigo_cupom'], 'QUINTA16');
+        expect(consumos.single['desconto_cupom'], '2.50');
+        expect(consumos.single['valordesconto'], '2.50');
         for (final mensagem in [...preparos, ...consumos]) {
           expect(mensagem['numeroPedido'], '');
           expect(mensagem['comanda'], 'Balcão 138');

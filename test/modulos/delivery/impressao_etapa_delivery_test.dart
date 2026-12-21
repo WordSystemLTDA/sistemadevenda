@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:app/src/essencial/api/socket/modelos/modelo_retorno_socket.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/pagina_delivery.dart';
@@ -21,10 +22,15 @@ class _ServicoFalha extends ServicoDeliveryTeste {
 class _ServicoComEmpresa extends ServicoDeliveryTeste {
   @override
   Future<Modeloworddadoscardapio> dadosCardapio(String id) async =>
-      (await super.dadosCardapio(id))
-        ..celularEmpresa = '(44) 90000-0001'
-        ..cnpjEmpresa = '12.345.678/0001-90'
-        ..enderecoEmpresa = 'Rua da Empresa, 100';
+      Modeloworddadoscardapio.fromMap({
+        ...(await super.dadosCardapio(id)).toMap(),
+        'celularEmpresa': '(44) 90000-0001',
+        'cnpjEmpresa': '12.345.678/0001-90',
+        'enderecoEmpresa': 'Rua da Empresa, 100',
+        'codigo_cupom': 'QUINTA16',
+        'desconto_cupom': '7.00',
+        'valordesconto': '7.00',
+      });
 }
 
 class _ServicoPix extends ServicoDeliveryTeste {
@@ -60,6 +66,10 @@ void main() {
       expect(comprovante['cnpjEmpresa'], '12.345.678/0001-90');
       expect(comprovante['enderecoEmpresa'], 'Rua da Empresa, 100');
       expect(comprovante['celularCliente'], '(44) 90000-0002');
+      final mensagem = ModeloRetornoSocket.fromMap(Map<String, dynamic>.from(comprovante)).toMap();
+      expect(mensagem['codigo_cupom'], 'QUINTA16');
+      expect(mensagem['desconto_cupom'], '7.00');
+      expect(mensagem['valordesconto'], '7.00');
     });
   }
 

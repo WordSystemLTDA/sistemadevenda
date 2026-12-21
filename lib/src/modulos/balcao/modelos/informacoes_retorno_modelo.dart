@@ -45,6 +45,8 @@ class InformacoesRetornoModelo {
   final String valorvaletroca;
   final String descontopercentual;
   final String desconto;
+  final String? codigoCupom;
+  final String? descontoCupom;
   final String valordodesconto;
   final String subtotal;
   final String valortotalmodal;
@@ -120,6 +122,8 @@ class InformacoesRetornoModelo {
     required this.valorvaletroca,
     required this.descontopercentual,
     required this.desconto,
+    this.codigoCupom,
+    this.descontoCupom,
     required this.valordodesconto,
     required this.subtotal,
     required this.valortotalmodal,
@@ -197,6 +201,8 @@ class InformacoesRetornoModelo {
       'valorvaletroca': valorvaletroca,
       'descontopercentual': descontopercentual,
       'desconto': desconto,
+      if (codigoCupom != null) 'codigo_cupom': codigoCupom,
+      if (descontoCupom != null) 'desconto_cupom': descontoCupom,
       'valordodesconto': valordodesconto,
       'subtotal': subtotal,
       'valortotalmodal': valortotalmodal,
@@ -275,6 +281,8 @@ class InformacoesRetornoModelo {
       valorvaletroca: map['valorvaletroca'] as String,
       descontopercentual: map['descontopercentual'] as String,
       desconto: map['desconto'] as String,
+      codigoCupom: map['codigo_cupom']?.toString(),
+      descontoCupom: map['desconto_cupom']?.toString(),
       valordodesconto: map['valordodesconto'] as String,
       subtotal: map['subtotal'] as String,
       valortotalmodal: map['valortotalmodal'] as String,

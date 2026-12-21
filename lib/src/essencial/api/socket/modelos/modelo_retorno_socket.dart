@@ -35,6 +35,8 @@ class ModeloRetornoSocket {
   final String? valortaxadeservico;
   final String? valorentrega;
   final String? valordesconto;
+  final String? codigoCupom;
+  final String? descontoCupom;
   final String? valoracrescimo;
   final String? tipodeentrega;
   final String? aumentarfontenumeropedidoentregador;
@@ -92,6 +94,8 @@ class ModeloRetornoSocket {
     this.valortaxadeservico,
     this.valorentrega,
     this.valordesconto,
+    this.codigoCupom,
+    this.descontoCupom,
     this.valoracrescimo,
     this.tipodeentrega,
     this.aumentarfontenumeropedidoentregador,
@@ -150,6 +154,8 @@ class ModeloRetornoSocket {
       'valortaxadeservico': valortaxadeservico,
       'valorentrega': valorentrega,
       'valordesconto': valordesconto,
+      if (codigoCupom != null) 'codigo_cupom': codigoCupom,
+      if (descontoCupom != null) 'desconto_cupom': descontoCupom,
       'valoracrescimo': valoracrescimo,
       'tipodeentrega': tipodeentrega,
       if (aumentarfontenumeropedidoentregador != null)
@@ -239,6 +245,8 @@ class ModeloRetornoSocket {
       valorentrega:
           map['valorentrega'] != null ? map['valorentrega'] as String : null,
       valordesconto: map['valordesconto']?.toString(),
+      codigoCupom: map['codigo_cupom']?.toString(),
+      descontoCupom: map['desconto_cupom']?.toString(),
       valoracrescimo: map['valoracrescimo']?.toString(),
       tipodeentrega:
           map['tipodeentrega'] != null ? map['tipodeentrega'] as String : null,

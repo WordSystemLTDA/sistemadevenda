@@ -589,6 +589,10 @@ class ImpressaoDelivery {
     final somenteResumo = pedido.tipoEntrega == '1' &&
         config != null &&
         !config.imprimirPreparoNoComprovanteConsumacao;
+    final codigoDetalhe = dadosCardapio?.codigoCupom?.trim() ?? '';
+    final (codigoCupom, descontoCupom) = codigoDetalhe.isNotEmpty
+        ? (codigoDetalhe, dadosCardapio?.descontoCupom)
+        : (pedido.texto('codigo_cupom').trim(), pedido.texto('desconto_cupom'));
     final pagamentos = pedido.pagamentos.isEmpty
         ? [
             {
@@ -634,7 +638,13 @@ class ImpressaoDelivery {
         'nomeCliente': pedido.nome.trim(),
         'valortroco': pedido.texto('valortroco', '0'),
         'observacaoDoPedido': pedido.observacao,
-        'valordesconto': pedido.texto('valorDesconto', '0'),
+        'valordesconto': codigoDetalhe.isNotEmpty
+            ? dadosCardapio?.valorDesconto ?? pedido.texto('valorDesconto', '0')
+            : pedido.texto('valorDesconto', '0'),
+        if (codigoCupom.isNotEmpty && descontoCupom != null) ...{
+          'codigo_cupom': codigoCupom,
+          'desconto_cupom': descontoCupom,
+        },
         'valoracrescimo': pedido.texto('valorAcrescimo', '0'),
         'nomeUsuario': usuario?.nome ?? '',
         'idEmpresa': usuario?.empresa ?? '',

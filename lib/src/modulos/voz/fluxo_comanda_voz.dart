@@ -68,9 +68,10 @@ Future<String?> abrirComandaVoz(
     }
 
     servico = ServicoPedidoVoz(servidor: servidor, usuario: usuario);
-    gravador = GravadorVoz();
+    final gravadorAtivo = GravadorVoz();
+    gravador = gravadorAtivo;
     status('Preparando o microfone...');
-    await gravador.iniciar();
+    await gravadorAtivo.iniciar();
     gravando = true;
     aoIniciarGravacao?.call();
     status('Ouvindo em $atendimento... Fale e toque em Parar.',
@@ -80,12 +81,12 @@ Future<String?> abrirComandaVoz(
     await Future.wait([
       () async {
         try {
-          await gravador!.aguardarFimDaFala(pararSolicitado: pararSolicitado);
+          await gravadorAtivo.aguardarFimDaFala(pararSolicitado: pararSolicitado);
         } finally {
           gravando = false;
           aoEncerrarGravacao?.call();
         }
-        caminho = await gravador.concluir();
+        caminho = await gravadorAtivo.concluir();
         status('Entendendo o comando...');
       }(),
       servico.verificar(),

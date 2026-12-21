@@ -254,6 +254,10 @@ class _CardVendasBalcaoState extends State<CardVendasBalcao> {
                                 permanencia: newDuration,
                                 local: '',
                                 total: informacoes.informacoes.subtotal,
+                                valordesconto: informacoes.informacoes.valordodesconto,
+                                valoracrescimo: informacoes.informacoes.acrescimo,
+                                codigoCupom: informacoes.informacoes.codigoCupom,
+                                descontoCupom: informacoes.informacoes.descontoCupom,
                                 numeroPedido:
                                     informacoes.informacoes.numerodopedido,
                                 tipodeentrega:
@@ -315,6 +319,10 @@ class _CardVendasBalcaoState extends State<CardVendasBalcao> {
                                 permanencia: newDuration,
                                 // local: '',
                                 total: informacoes.informacoes.subtotal,
+                                valordesconto: informacoes.informacoes.valordodesconto,
+                                valoracrescimo: informacoes.informacoes.acrescimo,
+                                codigoCupom: informacoes.informacoes.codigoCupom,
+                                descontoCupom: informacoes.informacoes.descontoCupom,
                                 numeroPedido:
                                     informacoes.informacoes.numerodopedido,
                                 tipodeentrega:

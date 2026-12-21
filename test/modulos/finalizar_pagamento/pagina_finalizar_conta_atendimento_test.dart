@@ -60,6 +60,9 @@ class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
       numeroPedido: numeroPedido,
       status: status,
       valorTotal: divisaoPersistida ? '123.00' : totalInicial,
+      codigoCupom: pagamentoCompleto && numeroPedido == '44' ? 'QUINTA16' : null,
+      descontoCupom: pagamentoCompleto && numeroPedido == '44' ? '7.00' : null,
+      valorDesconto: pagamentoCompleto && numeroPedido == '44' ? '7.00' : null,
       somaValorHistorico: pagamentoCompleto
           ? '85.00'
           : (divisaoPersistida ? '37.00' : pagoInicial),
@@ -878,6 +881,8 @@ void main() {
       expect(impressao['local'], '${tipo.nome}: 3');
       expect(impressao['comanda'], '${tipo.nome}: 3');
       expect(impressao['numeroPedido'], caso.numeroPedido == '44' ? '44' : '');
+      expect(impressao['codigo_cupom'], caso.numeroPedido == '44' ? 'QUINTA16' : null);
+      expect(impressao['desconto_cupom'], caso.numeroPedido == '44' ? '7.00' : null);
       expect(impressao['idEmpresa'], '9');
       expect(tester.takeException(), isNull);
     });
