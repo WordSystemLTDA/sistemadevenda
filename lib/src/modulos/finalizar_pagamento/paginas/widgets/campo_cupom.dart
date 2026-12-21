@@ -186,10 +186,11 @@ class _CampoCupomState extends State<CampoCupom>
     }
   }
 
-  Widget _botaoBusca() => IconButton(
-        tooltip: 'Buscar promoções',
+  Widget _botaoBusca() => FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
         onPressed: _validando ? null : _buscarPromocoes,
-        icon: const Icon(Icons.search_rounded),
+        icon: const Icon(Icons.search_rounded, size: 18),
+        label: const Text('Buscar cupons'),
       );
 
   Widget _entrada() => TextField(
@@ -204,7 +205,6 @@ class _CampoCupomState extends State<CampoCupom>
         decoration: InputDecoration(
           labelText: 'Cupom de desconto',
           floatingLabelBehavior: FloatingLabelBehavior.always,
-          suffixIcon: _botaoBusca(),
           border: const OutlineInputBorder(),
         ),
       );
@@ -231,23 +231,27 @@ class _CampoCupomState extends State<CampoCupom>
     );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       LayoutBuilder(builder: (context, limites) {
-        final compacto =
-            limites.maxWidth < MediaQuery.textScalerOf(context).scale(310);
         final campo =
             aplicado ? CupomAplicado(codigo: _texto.text) : _entrada();
-        final acoes = Row(mainAxisSize: MainAxisSize.min, children: [
-          if (aplicado) _botaoBusca(),
-          const SizedBox(width: 8),
-          botao,
-        ]);
-        if (compacto) {
-          return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            campo,
-            const SizedBox(height: 8),
+        final acoes = Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 8,
+          runSpacing: 8,
+          children: [botao, _botaoBusca()],
+        );
+        final larguraMinima = aplicado ? 460.0 : 380.0;
+        if (limites.maxWidth >= MediaQuery.textScalerOf(context).scale(larguraMinima)) {
+          return Row(children: [
+            Expanded(child: campo),
+            const SizedBox(width: 8),
             acoes,
           ]);
         }
-        return Row(children: [Expanded(child: campo), acoes]);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          campo,
+          const SizedBox(height: 8),
+          acoes,
+        ]);
       }),
       if (aplicado) DescontoAplicado(centavos: _valor),
       if (minimo > 0 || maximo > 0)
