@@ -231,31 +231,24 @@ class _CampoCupomState extends State<CampoCupom>
               dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
           : Text(aplicado ? 'Remover' : 'Aplicar'),
     );
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      LayoutBuilder(builder: (context, limites) {
-        final campo = SizedBox(
-          height: 32 + escala.scale(24),
-          child: aplicado ? CupomAplicado(codigo: _texto.text) : _entrada(),
-        );
-        final acoes = Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 8,
-          runSpacing: 8,
-          children: [buscar, SizedBox(width: escala.scale(84), child: botao)],
-        );
-        if (limites.maxWidth >= escala.scale(380)) {
-          return Row(children: [
-            Expanded(child: campo),
-            const SizedBox(width: 8),
-            acoes,
-          ]);
-        }
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          campo,
-          const SizedBox(height: 8),
-          acoes,
-        ]);
-      }),
+    final alturaCampo = 32 + escala.scale(24);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+          child: SizedBox(
+            height: alturaCampo,
+            child: aplicado ? CupomAplicado(codigo: _texto.text) : _entrada(),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: escala.scale(84),
+          height: alturaCampo,
+          child: botao,
+        ),
+      ]),
+      const SizedBox(height: 8),
+      buscar,
       if (aplicado) DescontoAplicado(centavos: _valor),
       if (minimo > 0 || maximo > 0)
         Text(

@@ -278,12 +278,15 @@ void main() {
       expect(buscar.hitTestable(), findsOneWidget);
       expect(tester.widget<OutlinedButton>(buscar).style,
           tester.widget<OutlinedButton>(aplicar).style);
+      final areaCampo = tester.getRect(find.byType(TextField));
       final areaBusca = tester.getRect(buscar);
       final areaAplicar = tester.getRect(aplicar);
-      expect(areaAplicar.left > areaBusca.right ||
-          areaAplicar.top > areaBusca.bottom, isTrue);
-      expect(tester.getRect(buscar).top,
-          greaterThan(tester.getRect(find.byType(TextField)).bottom));
+      expect(areaAplicar.left, greaterThan(areaCampo.right));
+      expect(areaAplicar.top, areaCampo.top);
+      expect(areaAplicar.bottom, areaCampo.bottom);
+      expect(areaBusca.top, greaterThan(areaCampo.bottom));
+      expect(areaBusca.left, areaCampo.left);
+      expect(areaBusca.right, areaAplicar.right);
       await tester.tap(buscar);
       await tester.pumpAndSettle();
       expect(find.text('Cupons e promoções'), findsOneWidget);
