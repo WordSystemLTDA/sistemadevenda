@@ -18,6 +18,7 @@ class CardOpcoesPacotes extends StatefulWidget {
   final String idProduto;
   final ProvedorProduto? provedor;
   final bool compacto;
+  final VoidCallback? aoSelecionarSaborUnico;
 
   const CardOpcoesPacotes({
     super.key,
@@ -27,6 +28,7 @@ class CardOpcoesPacotes extends StatefulWidget {
     required this.idProduto,
     this.provedor,
     this.compacto = false,
+    this.aoSelecionarSaborUnico,
   });
 
   @override
@@ -66,6 +68,11 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
       widget.kit,
       widget.idProduto,
     );
+    if (widget.opcoesPacote.ehSabores && widget.opcoesPacote.maximoSabores == 1 &&
+        _provedorProduto.retornarDadosPorID([widget.opcoesPacote.id], widget.kit, widget.idProduto)
+            .any((sabor) => sabor.id == widget.item.id)) {
+      widget.aoSelecionarSaborUnico?.call();
+    }
     if (estadoAnterior != _assinaturaOpcaoSelecionada()) {
       FeedbackUsuario.selecaoAlterada();
     } else if (widget.opcoesPacote.id == 1) {
@@ -76,6 +83,10 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
               'Selecione até ${widget.opcoesPacote.limiteOpcoes} opções.')));
+    } else if (widget.opcoesPacote.ehSabores && widget.opcoesPacote.maximoSabores > 1) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Selecione até ${widget.opcoesPacote.maximoSabores} sabores.'),
+      ));
     } else if (widget.opcoesPacote.id == 6) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content:
@@ -227,7 +238,7 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
                 const SizedBox(width: 8),
               ],
               if (!adicional)
-                if ([4, 11].contains(grupo.id) ||
+                if (grupo.id == 4 || (grupo.ehSabores && grupo.maximoSabores == 1) ||
                     (grupo.id == 1 && item.limiteCortesia == 1) ||
                     (grupo.ehCategoriaOpcoes && grupo.limiteOpcoes == 1))
                   Radio<bool>(

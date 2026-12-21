@@ -18,6 +18,27 @@ ModeloDadosOpcoesPacotes opcao(int id) => ModeloDadosOpcoesPacotes(
     quantidade: 7,
     estaSelecionado: false);
 void main() {
+  test('sabores herdam os limites entre duas e três escolhas', () {
+    final grupo = ModeloOpcoesPacotes.fromMap({
+      'id': 11, 'tipo': 2, 'titulo': 'Sabores', 'obrigatorio': true,
+      'minimoSelecao': 2, 'limiteSelecao': 3,
+      'dados': [
+        for (var i = 1; i <= 4; i++) {'id': '$i', 'nome': 'Sabor $i', 'valor': '1.00'},
+      ],
+    });
+    final reaberto = ModeloOpcoesPacotes.fromMap(grupo.toMap());
+    final dados = reaberto.dados!;
+    expect(reaberto.validarSelecao(dados.take(1).toList()), isNotNull);
+    expect(reaberto.validarSelecao(dados.take(2).toList()), isNull);
+    expect(reaberto.validarSelecao(dados.take(3).toList()), isNull);
+    expect(reaberto.validarSelecao(dados), isNotNull);
+    expect(reaberto.validarSelecao([dados.first, dados.first]), isNotNull);
+
+    final legado = ModeloOpcoesPacotes.fromMap({'id': 11, 'tipo': 1, 'titulo': 'Sabores', 'obrigatorio': true, 'dados': []});
+    expect(legado.minimoSabores, 1);
+    expect(legado.maximoSabores, 1);
+    expect(legado.validarSelecao(dados.take(1).toList()), isNull);
+  });
   test('o texto e os botões acompanham mudanças no limite do Morango', () {
     for (final maximo in [1, 3]) {
       final grupo = ModeloOpcoesPacotes.fromMap({
