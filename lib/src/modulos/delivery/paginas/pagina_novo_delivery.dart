@@ -61,6 +61,38 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
   bool _salvandoPreferenciaMensagens = false;
   bool _envioAutomaticoIniciado = false;
   ConfigDelivery? _config;
+  Set<String>? _modalidades;
+  bool _consultandoModalidades = false;
+
+  bool get _novoDelivery => widget.editarPedido == null && !widget.recorrente;
+  bool get _modalidadePronta => !_novoDelivery ||
+      _idCriado != null ||
+      (!_consultandoModalidades && _podeEscolher(_tipo));
+
+  bool _podeEscolher(String tipo) =>
+      (tipo != '1' || widget.permitirEntrega) &&
+      (tipo != '3' || !widget.recorrente) &&
+      (!_novoDelivery || (_modalidades?.contains(tipo) ?? false));
+
+  void _aplicarModalidades(ConfigDelivery config) {
+    _modalidades = config.modalidadesEntrega;
+    if (!_podeEscolher(_tipo)) {
+      _tipo = config.modalidadesEntrega.where(_podeEscolher).firstOrNull ?? '';
+    }
+  }
+
+  Future<void> _consultarModalidades() async {
+    if (_consultandoModalidades) return;
+    setState(() => _consultandoModalidades = true);
+    try {
+      final config = await widget.servico.configuracao();
+      if (mounted) setState(() => _aplicarModalidades(config));
+    } catch (_) {
+      if (mounted) setState(() => _modalidades = null);
+    } finally {
+      if (mounted) setState(() => _consultandoModalidades = false);
+    }
+  }
   TabController? _controladorAbas;
   int _abaRecorrente = 0;
   double get _taxa {
@@ -106,6 +138,7 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
         _carregarEnderecos();
       }
     }
+    if (_novoDelivery) unawaited(_consultarModalidades());
   }
 
   bool get _possuiCelularCliente => clientePossuiCelularDelivery(_telefone);
@@ -573,7 +606,7 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
   }
 
   Future<void> _abrir() async {
-    if (_salvando) return;
+    if (_salvando || !_modalidadePronta) return;
     if (widget.recorrente && _cliente == '0') {
       setState(() {
         _exibirErroRecorrencia = false;
@@ -615,6 +648,18 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
       _erro = null;
     });
     try {
+      if (_novoDelivery && _idCriado == null) {
+        final tipoSolicitado = _tipo;
+        await _consultarModalidades();
+        if (!mounted) return;
+        if (_modalidades == null || tipoSolicitado != _tipo ||
+            !_podeEscolher(tipoSolicitado)) {
+          setState(() => _erro = _modalidades == null
+              ? 'Não foi possível conferir as modalidades de entrega.'
+              : 'A modalidade escolhida ficou indisponível. Confira as opções.');
+          return;
+        }
+      }
       if (widget.editarPedido != null) {
         await widget.aoSalvarEdicao!({
           'cliente': _cliente,
@@ -708,6 +753,11 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final opcoes = [
+      if (_podeEscolher('1')) ('1', 'Entrega', Icons.delivery_dining),
+      if (_podeEscolher('2')) ('2', 'Retirada', Icons.shopping_bag_outlined),
+      if (_podeEscolher('3')) ('3', 'No local', Icons.restaurant_outlined),
+    ];
     return PopScope(
         canPop: !_salvando,
         child: Scaffold(
@@ -724,7 +774,7 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
               child: SizedBox(
                   height: 52,
                   child: FilledButton.icon(
-                      onPressed: _salvando ? null : _abrir,
+                      onPressed: _salvando || !_modalidadePronta ? null : _abrir,
                       icon: _salvando
                           ? const SizedBox(
                               width: 20,
@@ -821,29 +871,24 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
                                 else ...[
                                   _titulo(
                                       'Tipo de entrega', Icons.delivery_dining),
-                                  Row(children: [
-                                    for (final opcao in [
-                                      if (widget.permitirEntrega)
-                                        ('1', 'Entrega', Icons.delivery_dining),
-                                      (
-                                        '2',
-                                        'Retirada',
-                                        Icons.shopping_bag_outlined
-                                      ),
-                                      if (!widget.recorrente)
-                                        (
-                                          '3',
-                                          'No local',
-                                          Icons.restaurant_outlined
-                                        )
-                                    ]) ...[
+                                  if (_consultandoModalidades)
+                                    const LinearProgressIndicator()
+                                  else if (_novoDelivery && _modalidades == null)
+                                    Row(children: [
+                                      const Expanded(child: Text('Modalidades indisponíveis.')),
+                                      TextButton(onPressed: _consultarModalidades, child: const Text('Tentar novamente')),
+                                    ])
+                                  else if (opcoes.isEmpty)
+                                    const Text('Nenhuma modalidade disponível para novos pedidos.')
+                                  else Row(children: [
+                                    for (final (indice, opcao) in opcoes.indexed) ...[
                                       Expanded(
                                         child: _cardTipoEntrega(
                                             valor: opcao.$1,
                                             texto: opcao.$2,
                                             icone: opcao.$3),
                                       ),
-                                      if (opcao.$1 != '3')
+                                      if (indice < opcoes.length - 1)
                                         const SizedBox(width: 8),
                                     ]
                                   ]),
