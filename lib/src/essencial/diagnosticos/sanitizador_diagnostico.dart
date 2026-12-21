@@ -40,13 +40,19 @@ class SanitizadorDiagnostico {
       return uri == null ? '[url]' : uri.replace(userInfo: '', query: '', fragment: '').toString();
     });
     texto = texto.replaceAll(RegExp(r'\b(Bearer|Basic)\s+[^\s,;"}]+', caseSensitive: false), '[credencial oculta]');
-    texto = texto.replaceAll(
-        RegExp(
-          r'''["']?(?:[\w-]*token|[\w-]*licenca[\w-]*|senha|password|passwd|pwd|authorization|cookie|secret|api[_-]?key|cpf|cnpj|email|telefone|celular)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s&,;}]+)''',
-          caseSensitive: false,
-        ),
-        '[dado oculto]');
-    texto = texto.replaceAll(RegExp(r'[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}'), '[email oculto]');
+    // Em blocos longos (por exemplo, fotos em base64), tentar cada sufixo
+    // da mesma palavra bloqueava a interface durante o registro do erro.
+    if (texto.contains(':') || texto.contains('=')) {
+      texto = texto.replaceAll(
+          RegExp(
+            r'''["']?(?:(?<![\w-])(?:[\w-]*token|(?=[\w-]*licenca)[\w-]+)|senha|password|passwd|pwd|authorization|cookie|secret|api[_-]?key|cpf|cnpj|email|telefone|celular)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s&,;}]+)''',
+            caseSensitive: false,
+          ),
+          '[dado oculto]');
+    }
+    if (texto.contains('@')) {
+      texto = texto.replaceAll(RegExp(r'(?<![\w.+-])[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}'), '[email oculto]');
+    }
     return texto;
   }
 

@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'widgets/cobranca_c6.dart';
+import 'widgets/dialogo_enviar_chave_pix.dart';
 
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
@@ -42,6 +44,7 @@ enum _EtapaPagamento {
 class _PaginaMetodoPagamentoAtendimentoState
     extends State<PaginaMetodoPagamentoAtendimento> {
   final _servico = Modular.get<ServicoFinalizarPagamento>();
+  final _c6 = RecebimentoC6();
   late final TextEditingController _valorRecebido;
   late DateTime _vencimento;
   _EtapaPagamento _etapa = _EtapaPagamento.metodo;
@@ -160,8 +163,34 @@ class _PaginaMetodoPagamentoAtendimentoState
   Future<void> _confirmar() async {
     if (!_revisaoAtiva) return;
     setState(() => _etapa = _EtapaPagamento.processando);
+    Map<String, String>? comprovantes;
     try {
+      if (widget.forma.exigeC6) {
+        comprovantes = await _c6.receber(context,
+            dio: _servico.dio,
+            sessao: _servico.usuarioProvedor,
+            forma: widget.forma,
+            titulo: widget.fluxo.titulo,
+            origem: widget.fluxo.tipo.nomeSimplificado,
+            pedido: widget.fluxo.idAtendimento,
+            centavos: _valorRegistradoCentavos,
+            offline: widget.fluxo.offline);
+        if (!mounted) return;
+        if (comprovantes == null) {
+          Navigator.pop(context);
+          return;
+        }
+      }
+      final perguntarEnvioChavePix = widget.fluxo.confirmarEnvioChavePixNaEntrega &&
+          !widget.fluxo.offline &&
+          widget.forma.permiteEnviarChavePix &&
+          _valorRegistradoCentavos == widget.fluxo.saldoCentavos;
+      final enviarChavePix =
+          perguntarEnvioChavePix && await confirmarEnvioChavePix(context);
+      if (!mounted) return;
       final resultado = await _servico.pagarContaAtendimento(
+        cobrancasC6: comprovantes,
+        enviarChavePixDelivery: enviarChavePix,
         id: widget.fluxo.idAtendimento,
         salvarOffline: widget.fluxo.offline,
         nomeForma: widget.forma.nome,
@@ -196,8 +225,14 @@ class _PaginaMetodoPagamentoAtendimentoState
             .toStringAsFixed(2),
       );
       if (!mounted) return;
+      if (perguntarEnvioChavePix && resultado.sucesso && resultado.finalizou) {
+        Navigator.pop(context, ResultadoFluxoAtendimento.finalizou);
+        return;
+      }
       setState(() {
-        _mensagemResultado = resultado.mensagem;
+        _mensagemResultado = comprovantes != null && !resultado.sucesso
+            ? RecebimentoC6.avisoBaixa
+            : resultado.mensagem;
         _etapa = !resultado.sucesso
             ? _EtapaPagamento.falha
             : resultado.finalizou
@@ -207,8 +242,9 @@ class _PaginaMetodoPagamentoAtendimentoState
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _mensagemResultado =
-            'Não foi possível confirmar o recebimento. Confira o saldo antes de tentar novamente.';
+        _mensagemResultado = comprovantes != null
+            ? RecebimentoC6.avisoBaixa
+            : 'Não foi possível confirmar o recebimento. Confira o saldo antes de tentar novamente.';
         _etapa = _EtapaPagamento.falha;
       });
     }

@@ -108,6 +108,12 @@ class CanalAtualizacaoOnline {
       return dados['protocoloImpressao'] == 2 ? dados : null;
     }
     final impressao = dados['tipoImpressao']?.toString();
+    if (tipo == 'CobrancaC6' &&
+        impressao == 'qr_c6' &&
+        (dados['nomedopc']?.toString().trim().isNotEmpty ?? false) &&
+        RegExp(r'^[0-9a-f]{32}$').hasMatch(dados['id']?.toString() ?? '')) {
+      return dados;
+    }
     if (!const {'1', '2', '3', '4', '5', '6', '7'}.contains(impressao)) {
       return null;
     }

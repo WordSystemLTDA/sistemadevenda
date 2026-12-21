@@ -11,6 +11,7 @@ import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_acrescimos_de
 import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/campo_cupom.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/promocao_pagamento.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,7 +69,7 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
   }
 
   @override
-  Future<int> validarCupom({
+  Future<CupomValidado> validarCupom({
     required String id,
     required String cliente,
     required TipoCardapio tipo,
@@ -81,12 +82,12 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
     if (codigo == 'OUTRO') throw StateError('Cupom esgotado.');
     if (codigo == 'QUINTA16') {
       expect(baseCentavos, 3600);
-      return 360;
+      return (desconto: 360, valorMinimo: 0, descontoMaximo: 0);
     }
     expect(tipo, TipoCardapio.comanda);
     expect(codigo, 'TESTE12345');
     expect(baseCentavos, 4500);
-    return baseCentavos;
+    return (desconto: baseCentavos, valorMinimo: 4500, descontoMaximo: 4500);
   }
 
   @override
@@ -121,11 +122,14 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
     bool salvarOffline = false,
     String nomeForma = '',
     int? pagoConferidoCentavos,
+    Map<String, String>? cobrancasC6,
+    bool enviarChavePixDelivery = false,
   }) async {
     chamadas.add({
       'cupom': cupom,
       'valorDesconto': valorDesconto,
       'forma': pagamentoSelecionado,
+      'enviarChavePix': enviarChavePixDelivery,
       'valorLancamento': valorLancamento,
       'valorAPagar': valorAPagar,
       'troco': troco,
@@ -175,14 +179,17 @@ Modelowordprodutos _produto() => Modelowordprodutos(
     );
 
 FluxoFinalizacaoAtendimento _fluxo(ModoRecebimentoAtendimento modo,
-        {int base = 4500}) =>
+        {int base = 4500,
+        TipoCardapio tipo = TipoCardapio.comanda,
+        bool confirmarEnvioChavePixNaEntrega = false}) =>
     FluxoFinalizacaoAtendimento(
       idAtendimento: '138',
       idComanda: '3',
       idMesa: '0',
       idCliente: '8',
       titulo: 'Comanda: 3',
-      tipo: TipoCardapio.comanda,
+      tipo: tipo,
+      confirmarEnvioChavePixNaEntrega: confirmarEnvioChavePixNaEntrega,
       modo: modo,
       quantidadePessoas: 1,
       produtosSelecionados: modo == ModoRecebimentoAtendimento.porProduto
@@ -296,6 +303,65 @@ void main() {
   }
 
   setUpAll(carregarFontesDeTeste);
+
+  for (final resposta in ['Enter', 'Enter em Sim', 'Não', 'Sim', 'Sem pergunta']) {
+    testWidgets('Delivery adiado no garçom: $resposta', (tester) async {
+      pagamento.finalizou = true;
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(body: Text('Quadro do Delivery')),
+      ));
+      final retorno = Navigator.of(tester.element(find.text('Quadro do Delivery')))
+          .push<ResultadoFluxoAtendimento>(MaterialPageRoute(
+        builder: (_) => PaginaMetodoPagamentoAtendimento(
+          fluxo: _fluxo(ModoRecebimentoAtendimento.contaInteira,
+              tipo: TipoCardapio.delivery,
+              confirmarEnvioChavePixNaEntrega: resposta != 'Sem pergunta'),
+          forma: BancoPixModelo(id: '1000443', nome: 'Pix'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await finalizar(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      final dialogo = find.text('Deseja enviar a chave Pix para o cliente?');
+      if (resposta == 'Sem pergunta') {
+        expect(dialogo, findsNothing);
+      } else {
+        expect(dialogo, findsOneWidget);
+        expect(pagamento.chamadas, isEmpty);
+        final naoSelecionado = find.widgetWithText(FilledButton, 'Não [Enter]');
+        expect(tester.widget<FilledButton>(naoSelecionado).focusNode!.hasFocus, isTrue);
+        expect(tester.widget<FilledButton>(naoSelecionado).style, isNull);
+        expect(find.text('Sim [Enter]'), findsNothing);
+        switch (resposta) {
+          case 'Enter':
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          case 'Enter em Sim':
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+            await tester.pump();
+            expect(find.text('Sim [Enter]'), findsOneWidget);
+            expect(naoSelecionado, findsNothing);
+            await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+          default:
+            await tester.tap(find.text(resposta == 'Não' ? 'Não [Enter]' : resposta));
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(dialogo, findsNothing);
+      expect(pagamento.chamadas.single['enviarChavePix'], resposta == 'Sim' || resposta == 'Enter em Sim');
+      if (resposta == 'Sem pergunta') {
+        expect(find.text('Conta finalizada'), findsOneWidget);
+      } else {
+        expect(await retorno, ResultadoFluxoAtendimento.finalizou);
+        expect(find.text('Quadro do Delivery'), findsOneWidget);
+      }
+    });
+  }
 
   testWidgets('Pix passa por revisão, envio único e resultado na mesma página',
       (tester) async {

@@ -24,7 +24,7 @@ class _PaginaPromocoesPagamentoState extends State<PaginaPromocoesPagamento> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: const Text('Promoções ativas',
+        title: const Text('Cupons e promoções',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
       ),
       body: SafeArea(

@@ -63,9 +63,7 @@ class _PaginaSelecionarPagamentoAtendimentoState
       final bancos = widget.fluxo.offline
           ? await _servico.listarBancosSalvos()
           : await _servico.listarBancos();
-      formas.addAll(bancos.opcoesAdicionais().entries.map(
-        (forma) => BancoPixModelo(id: forma.key.toString(), nome: forma.value),
-      ));
+      formas.addAll(bancos.paraFinalizar(offline: widget.fluxo.offline));
     } catch (_) {
       if (_formas.isNotEmpty) return;
       // As formas básicas continuam disponíveis mesmo sem esta consulta.

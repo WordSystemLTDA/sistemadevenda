@@ -287,6 +287,8 @@ class _PagamentoFinalizacaoFake extends Fake
     bool salvarOffline = false,
     String nomeForma = '',
     int? pagoConferidoCentavos,
+    Map<String, String>? cobrancasC6,
+    bool enviarChavePixDelivery = false,
   }) async {
     pagamentos++;
     ultimoValorAPagar = valorAPagar;

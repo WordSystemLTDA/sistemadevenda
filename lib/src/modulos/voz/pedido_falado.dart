@@ -468,6 +468,10 @@ class MontadorPedidoVoz {
       cardapio.limiteSaborBordaSelecionado =
           pedido.bordas.isEmpty ? 1 : pedido.bordas.length;
       for (final grupo in grupos) {
+        if (grupo.ehSabores) {
+          final erro = grupo.validarSelecao(escolhas[grupo.id] ?? []);
+          if (erro != null) throw FalhaPedidoVoz(erro);
+        }
         if ((grupo.obrigatorio || grupo.id == 4 || grupo.id == 11) &&
             (grupo.dados?.isNotEmpty ?? false) &&
             (escolhas[grupo.id]?.isEmpty ?? true)) {

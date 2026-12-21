@@ -278,6 +278,12 @@ class ProvedorProduto extends ChangeNotifier {
       }
     }
 
+    if (opcoesPacote.ehSabores && opcoesPacote.maximoSabores > 1 &&
+        dadosID.length >= opcoesPacote.maximoSabores &&
+        !dadosID.any((sabor) => sabor.id == item.id)) {
+      return;
+    }
+
     if (opcoesPacote.id != 7) {
       item.estaSelecionado = true;
     }

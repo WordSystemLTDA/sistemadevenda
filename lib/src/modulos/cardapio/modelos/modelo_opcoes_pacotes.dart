@@ -72,6 +72,7 @@ class ModeloOpcoesPacotes {
   final bool obrigatorio;
   final int? tipo;
   final int? limiteSelecao;
+  final int? minimoSelecao;
   final String? idCategoriaOpcoes;
   final bool fluxoCombo;
   final bool fluxoKit;
@@ -91,6 +92,7 @@ class ModeloOpcoesPacotes {
     required this.obrigatorio,
     this.tipo,
     this.limiteSelecao,
+    this.minimoSelecao,
     this.idCategoriaOpcoes,
     this.fluxoCombo = false,
     this.fluxoKit = false,
@@ -103,6 +105,12 @@ class ModeloOpcoesPacotes {
   });
 
   bool get ehCategoriaOpcoes => id == 13;
+  bool get ehSabores => id == 11 && tipo != 7;
+  int get minimoSabores => minimoSelecao ?? 1;
+  int get maximoSabores => limiteSelecao ?? 1;
+  String get regraSabores => minimoSabores == maximoSabores
+      ? 'Escolha $minimoSabores ${minimoSabores == 1 ? 'sabor' : 'sabores'}'
+      : 'Escolha de $minimoSabores a $maximoSabores sabores';
   bool get fluxoComposicao => id == 2 && (fluxoCombo || fluxoKit);
   String get tituloNaVenda => tituloExibido();
 
@@ -189,6 +197,12 @@ class ModeloOpcoesPacotes {
   // A lista final pode omitir um adicional obrigatório. Confira o catálogo completo.
   String? validarSelecao(List<ModeloDadosOpcoesPacotes> escolhas) {
     if (ehCategoriaOpcoes) return _validarQuantidadeOpcoes(escolhas.length);
+    if (ehSabores) {
+      if (escolhas.length < minimoSabores) return 'Selecione pelo menos $minimoSabores sabor(es).';
+      if (escolhas.length > maximoSabores) return 'Selecione até $maximoSabores sabor(es).';
+      if (escolhas.map((item) => item.id).toSet().length != escolhas.length) return 'Confira os sabores repetidos.';
+      return null;
+    }
     if (id != 1 && id != 7) return null;
     final porId = {for (final item in escolhas) item.id: item};
     if (porId.length != escolhas.length) return 'Confira as escolhas repetidas.';
@@ -270,6 +284,7 @@ class ModeloOpcoesPacotes {
       'obrigatorio': obrigatorio,
       'tipo': tipo,
       if (limiteSelecao != null) 'limiteSelecao': limiteSelecao,
+      if (minimoSelecao != null) 'minimoSelecao': minimoSelecao,
       if (idCategoriaOpcoes != null) 'idCategoriaOpcoes': idCategoriaOpcoes,
       if (fluxoCombo) 'fluxoCombo': true,
       if (fluxoKit) 'fluxoKit': true,
@@ -307,6 +322,7 @@ class ModeloOpcoesPacotes {
         String texto when texto.trim().isNotEmpty => texto.trim(),
         _ => null,
       },
+      minimoSelecao: map['minimoSelecao'] == null ? null : _inteiro(map['minimoSelecao']),
       limiteSelecao:
           map['limiteSelecao'] == null ? null : _inteiro(map['limiteSelecao']),
       idCategoriaOpcoes: map['idCategoriaOpcoes']?.toString(),

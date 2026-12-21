@@ -274,6 +274,13 @@ class _PaginaEditarOpcoesCarrinhoState
       _avisar('Selecione pelo menos um sabor de pizza.');
       return;
     }
+    if (!sabores && opcao.ehSabores) {
+      final erro = opcao.validarSelecao(edicao.produto.retornarDadosPorID([opcao.id], false, '0'));
+      if (erro != null) {
+        _avisar(erro);
+        return;
+      }
+    }
     if (!sabores &&
         (opcao.obrigatorio || [4, 11].contains(opcao.id)) &&
         edicao.produto.retornarDadosPorID([opcao.id], false, '0').isEmpty) {
@@ -589,6 +596,8 @@ class _PaginaEditarOpcoesCarrinhoState
                 Text(
                     '${opcao.tituloNaVenda} (${opcao.dados?.length ?? opcao.produtos?.length ?? 0})',
                     style: const TextStyle(fontSize: 16)),
+                if (opcao.ehSabores)
+                  Text(opcao.regraSabores, style: Theme.of(context).textTheme.bodySmall),
                 if (opcao.descricaoEtapa case final descricao?)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),

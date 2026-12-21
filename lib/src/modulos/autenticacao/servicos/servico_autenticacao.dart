@@ -53,7 +53,7 @@ class ServicoAutenticacao {
           'servidorFixo': servidor
         }),
         cancelToken: cancelamento,
-        data: jsonEncode(campos),
+        data: jsonEncode({...campos, 'c6': true}),
       )
           .timeout(tempoLimite, onTimeout: () {
         if (cancelamento.isCancelled) throw cancelamento.cancelError!;
@@ -92,6 +92,7 @@ class ServicoAutenticacao {
             }));
         if (cancelToken?.isCancelled == true) return false;
         usuarioProvedor.setUsuario(UsuarioModelo.fromMap(dados));
+        usuarioProvedor.tokenC6 = result['token_c6']?.toString() ?? '';
         return sucesso;
       } else {
         if (permitirSessaoSalva) {

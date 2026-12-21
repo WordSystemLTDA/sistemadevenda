@@ -359,6 +359,9 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
             provedor.definirBordaSomenteMetade(valor, true, chave),
       );
     }
+    if (etapa.ehSabores) {
+      yield Text(etapa.regraSabores, style: Theme.of(context).textTheme.bodySmall);
+    }
     for (final dado in etapa.dados ?? <ModeloDadosOpcoesPacotes>[]) {
       if (borda && dado.idtamanhospizza != tamanho.id) continue;
       yield CardOpcoesPacotes(
@@ -369,6 +372,7 @@ class _ComposicaoProdutoState extends State<ComposicaoProduto> {
         idProduto: chave,
         provedor: provedor,
         compacto: true,
+        aoSelecionarSaborUnico: componente != null || _etapas(componente).lastOrNull?.id != etapa.id ? _avancar : null,
       );
     }
   }

@@ -171,7 +171,8 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
         totalPedido: pedido.total.toStringAsFixed(2)));
   }
 
-  Future<bool> _receberNoFluxoNormal(PedidoDelivery pedido) async {
+  Future<bool> _receberNoFluxoNormal(PedidoDelivery pedido,
+      {required bool ultimaEtapa}) async {
     if (widget.receberPedido != null) {
       return widget.receberPedido!(pedido);
     }
@@ -181,6 +182,8 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
     cardapio.id = pedido.id;
     cardapio.idCliente = pedido.cliente;
     cardapio.tipodeentrega = pedido.tipoEntrega;
+    final confirmarEnvioChavePix =
+        ultimaEtapa && pedido.confirmarEnvioChavePixNaEntrega;
 
     if (pedido.recorrenteVinculado != true) {
       _rotaAberta = true;
@@ -194,6 +197,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
               idComanda: '0',
               idMesa: '0',
               tipo: TipoCardapio.delivery,
+              confirmarEnvioChavePixNaEntrega: confirmarEnvioChavePix,
             ),
           ),
         );
@@ -211,6 +215,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
       pagamentoParcial: pedido.possuiPagamentoRegistrado,
       pedido: pedido,
       recebimentoObrigatorio: true,
+      confirmarEnvioChavePixNaEntrega: confirmarEnvioChavePix,
     );
 
     _rotaAberta = true;
@@ -468,7 +473,8 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
       if (!mounted) return false;
       var precisaRevalidar = false;
       if (config.exigePagamento(atual, alvo)) {
-        final recebeu = await _receberNoFluxoNormal(atual);
+        final recebeu = await _receberNoFluxoNormal(atual,
+            ultimaEtapa: alvo.impressao == '3');
         if (recebeu != true || !mounted) return false;
         atual = await _provedor.servico.pedido(pedido.id);
         if (atual.restante > .009) {

@@ -780,7 +780,7 @@ class _PaginaProdutoState extends State<PaginaProduto>
         (widget.montagemPizza ||
             _produtoTemMontagemCardapio ||
             !opcoes.any(
-                (grupo) => grupo.id == 4 || grupo.id == 5 || grupo.id == 13))) {
+                (grupo) => grupo.id == 4 || grupo.id == 5 || grupo.id == 13 || grupo.ehSabores))) {
       return const [];
     }
     final etapas = opcoes
@@ -1325,7 +1325,9 @@ class _PaginaProdutoState extends State<PaginaProduto>
                             child: _SecaoProduto(
                               icon: _iconePorTipo(opcoesPacote.id),
                               titulo: opcoesPacote.tituloNaVenda,
-                              regra: opcoesPacote.ehCategoriaOpcoes
+                              regra: opcoesPacote.ehSabores
+                                  ? opcoesPacote.regraSabores
+                                  : opcoesPacote.ehCategoriaOpcoes
                                   ? (opcoesPacote.limiteOpcoes == 0 ? 'Seleção livre' : 'Escolha até ${opcoesPacote.limiteOpcoes}')
                                   : opcoesPacote.id == 1 && opcoesPacote.tituloEtapa != null
                                       ? 'Escolha até ${opcoesPacote.limiteCortesias}'
@@ -1356,6 +1358,11 @@ class _PaginaProdutoState extends State<PaginaProduto>
                                           item: dados[index],
                                           kit: false,
                                           idProduto: '0',
+                                          aoSelecionarSaborUnico: emEtapas && !ultimaEtapa
+                                              ? () {
+                                                  if (_validarEtapa(opcoesPacote)) _trocarEtapa(_indiceEtapa + 1);
+                                                }
+                                              : null,
                                         );
                                       },
                                     ),

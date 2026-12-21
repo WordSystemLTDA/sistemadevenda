@@ -18,6 +18,8 @@ import 'package:app/src/essencial/sincronizacao/cache_consultas.dart';
 import 'package:app/src/essencial/utils/impressao.dart';
 import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
 
+typedef CupomValidado = ({int desconto, int valorMinimo, int descontoMaximo});
+
 class ServicoFinalizarPagamento {
   final DioCliente dio;
   UsuarioProvedor usuarioProvedor;
@@ -65,7 +67,7 @@ class ServicoFinalizarPagamento {
     return dados is Map ? dados : const {};
   }
 
-  Future<int> validarCupom({
+  Future<CupomValidado> validarCupom({
     required String id,
     required String cliente,
     required TipoCardapio tipo,
@@ -81,7 +83,11 @@ class ServicoFinalizarPagamento {
     );
     if (dados['sucesso'] == true) {
       final valor = int.tryParse(dados['desconto_centavos'].toString()) ?? 0;
-      if (valor > 0 && valor <= baseCentavos) return valor;
+      final minimo = int.tryParse(dados['valor_minimo_centavos'].toString()) ?? 0;
+      final maximo = int.tryParse(dados['desconto_maximo_centavos'].toString()) ?? 0;
+      if (valor > 0 && valor <= baseCentavos && baseCentavos >= minimo && (maximo == 0 || valor <= maximo)) {
+        return (desconto: valor, valorMinimo: minimo, descontoMaximo: maximo);
+      }
     }
     throw StateError(dados['mensagem'] is String
         ? dados['mensagem'] as String
@@ -119,7 +125,12 @@ class ServicoFinalizarPagamento {
     bool salvarOffline = false,
     String nomeForma = '',
     int? pagoConferidoCentavos,
+    Map<String,String>? cobrancasC6,
+    bool enviarChavePixDelivery = false,
   }) async {
+    if (salvarOffline && cobrancasC6 != null) {
+      throw StateError('Recebimentos pelo C6 exigem conexão.');
+    }
     if (cupom != null && salvarOffline) {
       return (
         sucesso: false,
@@ -168,6 +179,9 @@ class ServicoFinalizarPagamento {
 
     final campos = <String, dynamic>{
       'id_operacao': BancoLocal.novoId(),
+      if (enviarChavePixDelivery && tipo == TipoCardapio.delivery && !salvarOffline)
+        'enviarChavePix': true,
+      if (cobrancasC6 != null) 'cobrancas_c6': cobrancasC6,
       if (salvarOffline) 'pago_conferido_centavos': pagoConferidoCentavos,
       'id': id,
       'empresa': idEmpresa,
@@ -364,6 +378,7 @@ class ServicoFinalizarPagamento {
     String valorAPagarOriginal,
     String obs, {
     String nomeForma = '',
+    Map<String,String>? cobrancasC6,
   }) async {
     var idEmpresa = usuarioProvedor.usuario!.empresa;
     var idUsuario = usuarioProvedor.usuario!.id;
@@ -375,6 +390,7 @@ class ServicoFinalizarPagamento {
 
     var campos = {
       'id': id,
+      if (cobrancasC6 != null) 'cobrancas_c6': cobrancasC6,
       'empresa': idEmpresa,
       'id_usuario': idUsuario,
       'cliente': cliente,
@@ -407,6 +423,9 @@ class ServicoFinalizarPagamento {
           (id.startsWith('venda-local:') ||
               ((id.isEmpty || id == '0') &&
                   await sync.prepararAberturasOffline()))) {
+        if (cobrancasC6 != null) {
+          throw StateError('Recebimentos pelo C6 exigem conexão.');
+        }
         final dados = jsonDecode(jsonEncode(campos)) as Map<String, dynamic>;
         dados['produtos'] = produtos.map((p) => p.toMap()).toList();
         dados['nome_forma_comprovante'] = nomeForma;
@@ -536,7 +555,7 @@ class ServicoFinalizarPagamento {
     var idEmpresa = usuarioProvedor.usuario!.empresa;
     var idUsuario = usuarioProvedor.usuario!.id;
     var response = await dio.cliente.get(
-        '/tela_nfe_saida/listar_bancos.php?id_empresa=$idEmpresa&id_usuario=$idUsuario');
+        '/tela_nfe_saida/listar_bancos.php?id_empresa=$idEmpresa&id_usuario=$idUsuario&c6=1');
 
     var jsonData = response.data;
 
@@ -548,15 +567,16 @@ class ServicoFinalizarPagamento {
   Future<BancosAtivosPdvModelo> listarBancosSalvos() async {
     final sync = Sincronizador.instancia;
     if (sync == null) throw StateError('A fila local não está disponível.');
-    final registro = await sync.banco.consulta(
-        sync.escopo,
-        CacheConsultas.chave(RequestOptions(
+    String chave({bool c6 = false}) => CacheConsultas.chave(RequestOptions(
           path: 'tela_nfe_saida/listar_bancos.php',
           queryParameters: {
             'id_empresa': usuarioProvedor.usuario?.empresa,
             'id_usuario': usuarioProvedor.usuario?.id,
+            if (c6) 'c6': '1',
           },
-        )));
+        ));
+    final registro = await sync.banco.consulta(sync.escopo, chave(c6: true)) ??
+        await sync.banco.consulta(sync.escopo, chave());
     if (registro == null) throw StateError('Formas adicionais não preparadas.');
     return BancosAtivosPdvModelo.fromMap(
         jsonDecode(registro['valor'] as String));

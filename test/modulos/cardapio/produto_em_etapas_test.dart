@@ -139,6 +139,63 @@ void main() {
   Future<void> avancar(WidgetTester tester) =>
       tocar(tester, find.byKey(const Key('avancar_etapa_produto')));
 
+  testWidgets('mostra a regra de um sabor e avança ao selecionar', (tester) async {
+    produtos.acai.opcoesPacotes = [
+      ModeloOpcoesPacotes(
+        id: 11,
+        tipo: 1,
+        titulo: 'Sabores do milkshake',
+        obrigatorio: true,
+        dados: [ModeloDadosOpcoesPacotes(id: 'morango', nome: 'Morango', valor: '0')],
+      ),
+      produtos.acai.opcoesPacotes!.first,
+    ];
+    await abrir(tester, tamanho: const Size(320, 620), escala: 1.3);
+    expect(find.text('Escolha 1 sabor'), findsOneWidget);
+    expect(find.text('Creme'), findsNothing);
+    await tocar(tester, find.text('Morango'));
+    expect(find.text('Creme'), findsOneWidget);
+  });
+
+  testWidgets('escolhe de dois a três sabores e grava as escolhas', (tester) async {
+    produtos.acai.opcoesPacotes = [
+      ModeloOpcoesPacotes(
+        id: 11,
+        tipo: 2,
+        titulo: 'Selecione os Sabores',
+        obrigatorio: true,
+        minimoSelecao: 2,
+        limiteSelecao: 3,
+        dados: [
+          for (final sabor in ['Abacaxi', 'Morango', 'Uva', 'Chocolate'])
+            ModeloDadosOpcoesPacotes(id: sabor, nome: sabor, valor: '0'),
+        ],
+      ),
+      produtos.acai.opcoesPacotes!.first,
+    ];
+    await abrir(tester);
+    final provedor = Modular.get<ProvedorProduto>();
+    Iterable<String> escolhidos() => provedor.retornarDadosPorID([11], false, '0').map((sabor) => sabor.nome);
+
+    expect(find.text('Escolha de 2 a 3 sabores'), findsOneWidget);
+    expect(find.byType(Checkbox), findsNWidgets(4));
+    await tocar(tester, find.text('Abacaxi'));
+    await avancar(tester);
+    expect(find.text('Creme'), findsNothing);
+    expect(escolhidos(), ['Abacaxi']);
+
+    await tocar(tester, find.text('Morango'));
+    await tocar(tester, find.text('Uva'));
+    await tocar(tester, find.text('Chocolate'));
+    expect(escolhidos(), ['Abacaxi', 'Morango', 'Uva']);
+    await tocar(tester, find.text('Uva'));
+    await avancar(tester);
+    expect(find.text('Creme'), findsOneWidget);
+    await tocar(tester, find.byKey(const Key('adicionar_produto_carrinho')));
+    expect(salvos.single.opcoesPacotesListaFinal!
+        .firstWhere((grupo) => grupo.id == 11).dados!.map((sabor) => sabor.nome), ['Abacaxi', 'Morango']);
+  });
+
   for (final tipo in ['combo', 'kit']) {
     testWidgets('$tipo abre composição e salva as regras por componente', (tester) async {
       final kit = tipo == 'kit';
@@ -195,7 +252,6 @@ void main() {
           .removeCurrentSnackBar();
       await tester.pumpAndSettle();
       await tocar(tester, find.text('Uva'));
-      await tocar(tester, find.text('Avançar'));
       expect(find.text('Como preparar?'), findsOneWidget);
       await tocar(tester, find.text('Com leite'));
       expect(provedor.valorVenda, inicial + 3);

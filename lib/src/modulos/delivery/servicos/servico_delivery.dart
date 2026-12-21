@@ -1288,6 +1288,8 @@ class ServicoDelivery {
       String? chavePagamento,
       bool confirmarRecorrente = false,
       String? nomePagamento,
+      Map<String,String>? cobrancasC6,
+      bool enviarChavePix = false,
       String? dataLancamento,
       List<ParcelasModelo> parcelasLista = const []}) async {
     if (pedido.pagamentoOnlineObrigatorio) {
@@ -1335,6 +1337,9 @@ class ServicoDelivery {
         forma == 1 && recebido > totalAPagar ? recebido - totalAPagar : 0.0;
     final dados = <String, dynamic>{
       'id': pedido.id,
+      if (enviarChavePix && !FilaDeliveryOffline.local(pedido.id))
+        'enviarChavePix': true,
+      if (cobrancasC6 != null) 'cobrancas_c6': cobrancasC6,
       if (chavePagamento != null) 'chavePagamento': chavePagamento,
       if (confirmarRecorrente) 'confirmarRecorrente': true,
       'id_comanda': '0',
@@ -1371,6 +1376,7 @@ class ServicoDelivery {
       'produtosParaFinalizar': [],
     };
     if (FilaDeliveryOffline.local(pedido.id)) {
+      if (cobrancasC6 != null) throw StateError('Recebimentos pelo C6 exigem conexão.');
       return (await _exigirFilaLocal()).pagar(pedido.id, dados);
     }
     return salvar('delivery/pagar_pedido.php', dados);

@@ -66,6 +66,8 @@ class _DeliveryContaTeste extends ServicoDelivery {
     String? nomePagamento,
     String? dataLancamento,
     List<ParcelasModelo> parcelasLista = const [],
+    Map<String, String>? cobrancasC6,
+    bool enviarChavePix = false,
   }) async {
     expect(forma, 2);
     expect(recebido, 75);

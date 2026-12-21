@@ -110,10 +110,7 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
     if (!mounted) return;
     final novas = [
       ...bancos.take(4),
-      for (final forma in dados
-          .opcoesAdicionais(usarSequencia: _recorrencia != null)
-          .entries)
-        BancoPixModelo(id: forma.key.toString(), nome: forma.value),
+      ...dados.paraFinalizar(recorrente: _recorrencia != null),
     ];
     setState(() {
       bancos = novas;
@@ -374,11 +371,10 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
                         _totalReceber <= 0) {
                       return;
                     }
-                    final nomePagamento = bancos
+                    final formaPagamento = bancos
                         .where((banco) => banco.id == pagamentoSelecionado)
-                        .firstOrNull
-                        ?.nome;
-                    if (nomePagamento == null) return;
+                        .firstOrNull;
+                    if (formaPagamento == null) return;
                     Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -390,7 +386,8 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
                           descontoPercentual: widget.descontoPercentual,
                           totalPedido: _totalPedido.toStringAsFixed(2),
                           pagamentoselecionado: pagamentoSelecionado,
-                          nomePagamentoSelecionado: nomePagamento,
+                          nomePagamentoSelecionado: formaPagamento.nome,
+                          forma: formaPagamento,
                           recorrencia: _recorrencia,
                         ),
                       ),

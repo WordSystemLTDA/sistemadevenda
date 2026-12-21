@@ -27,6 +27,7 @@ class FluxoFinalizacaoAtendimento {
   final int pessoasPagasDivisao;
   final bool divisaoLegada;
   final bool offline;
+  final bool confirmarEnvioChavePixNaEntrega;
   final String? cupom;
 
   const FluxoFinalizacaoAtendimento({
@@ -50,6 +51,7 @@ class FluxoFinalizacaoAtendimento {
     this.pessoasPagasDivisao = 0,
     this.divisaoLegada = false,
     this.offline = false,
+    this.confirmarEnvioChavePixNaEntrega = false,
     this.cupom,
   });
 
@@ -107,6 +109,7 @@ class FluxoFinalizacaoAtendimento {
       pessoasPagasDivisao: pessoasPagasDivisao,
       divisaoLegada: divisaoLegada,
       offline: offline,
+      confirmarEnvioChavePixNaEntrega: confirmarEnvioChavePixNaEntrega,
       cupom: cupom,
     );
   }

@@ -993,6 +993,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('novo delivery mostra somente modalidades habilitadas',
+      (tester) async {
+    final s = ServicoEnderecoPadraoTeste(const [])
+      ..config = const ConfigDelivery(modalidadesEntrega: {'2'});
+    await tester.pumpWidget(MaterialApp(home: PaginaNovoDelivery(servico: s)));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('tipo-entrega-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tipo-entrega-1')), findsNothing);
+    expect(find.byKey(const ValueKey('tipo-entrega-3')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('novo delivery mostra novo cliente enquanto nao ha selecao',
       (tester) async {
     final s = ServicoEnderecoPadraoTeste(const []);

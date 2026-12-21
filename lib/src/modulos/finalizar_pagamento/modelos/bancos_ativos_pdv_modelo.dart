@@ -1,5 +1,6 @@
 // ignore_for_file: public_member_api_docs, sort_constructors_first
 import 'dart:convert';
+import 'banco_pix_modelo.dart';
 
 class BancosAtivosPdvModelo {
   final List<Map<String, dynamic>>? formasRecebimento;
@@ -106,9 +107,33 @@ class BancosAtivosPdvModelo {
     );
   }
 
-  Map<int, String> opcoesAdicionais({bool usarSequencia = false}) {
+  // As formas do C6 usam o ID real e nunca os códigos posicionais legados.
+  List<BancoPixModelo> paraFinalizar(
+      {bool offline = false, bool recorrente = false}) {
+    final opcoes = opcoesAdicionais(
+        usarSequencia: recorrente, incluirC6: !offline && !recorrente);
+    final tipos = {
+      for (final forma in formasRecebimento ?? const <Map<String, dynamic>>[])
+        '${forma['id']}': int.tryParse('${forma['tipoBancoPix']}') ?? 0,
+    };
+    return [
+      for (final e in opcoes.entries)
+        BancoPixModelo(
+            id: e.key.toString(),
+            nome: e.value,
+            tipoBancoPix: tipos[(e.key - 1000000).toString()] ?? 0),
+    ];
+  }
+
+  Map<int, String> opcoesAdicionais(
+      {bool usarSequencia = false, bool incluirC6 = false}) {
     final cadastradas = formasRecebimento;
     if (cadastradas == null || usarSequencia) {
+      final reservados = {
+        for (final forma in cadastradas ?? const <Map<String, dynamic>>[])
+          if (const {'7', '8'}.contains('${forma['tipoBancoPix']}'))
+            int.tryParse('${forma['registro']}'),
+      };
       return {
         for (final (codigo, ativo, nome) in [
           (5, ativoBancoPix, nomeBancoPix),
@@ -117,11 +142,17 @@ class BancosAtivosPdvModelo {
           (8, ativoBancoOpcao4, nomeBancoOpcao4),
           (9, ativoBancoOpcao5, nomeBancoOpcao5),
         ])
-          if (ativo == 'Sim' && nome.trim().isNotEmpty) codigo: nome,
+          if (ativo == 'Sim' &&
+              nome.trim().isNotEmpty &&
+              !reservados.contains(codigo - 4))
+            codigo: nome,
       };
     }
     final opcoes = <int, String>{};
     for (final forma in cadastradas) {
+      if (!incluirC6 && const {'7', '8'}.contains('${forma['tipoBancoPix']}')) {
+        continue;
+      }
       final id = int.tryParse(forma['id'].toString()) ?? 0;
       final nome = forma['nome']?.toString().trim() ?? '';
       if (id > 0 && nome.isNotEmpty && forma['ativo'] == 'Sim') {

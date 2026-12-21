@@ -362,7 +362,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Uva'));
       await tester.pumpAndSettle();
-      await avancar();
       conferirEtapa('Item 3 de 3', 'Suco', 'Como preparar?',
           'Opções · Etapa 2 de 2 · Obrigatória');
       await avancar();

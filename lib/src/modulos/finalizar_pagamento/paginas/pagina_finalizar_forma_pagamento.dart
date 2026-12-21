@@ -21,6 +21,8 @@ import 'package:app/src/modulos/finalizar_pagamento/modelos/banco_pix_modelo.dar
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_parcelamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/provedores/provedor_finalizar_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_pagamento.dart';
+import 'widgets/cobranca_c6.dart';
+import 'widgets/dialogo_enviar_chave_pix.dart';
 import 'package:app/src/modulos/delivery/servicos/preferencia_confirmacao_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:brasil_fields/brasil_fields.dart';
@@ -41,6 +43,7 @@ class PaginaFinalizarFormaPagamento extends StatefulWidget {
   final String totalPedido;
   final String pagamentoselecionado;
   final String nomePagamentoSelecionado;
+  final BancoPixModelo? forma;
   final PagamentoRecorrente? recorrencia;
 
   const PaginaFinalizarFormaPagamento({
@@ -53,6 +56,7 @@ class PaginaFinalizarFormaPagamento extends StatefulWidget {
     required this.totalPedido,
     required this.pagamentoselecionado,
     required this.nomePagamentoSelecionado,
+    this.forma,
     this.recorrencia,
   });
 
@@ -73,6 +77,7 @@ class _PaginaFinalizarFormaPagamentoState
 
   final ValueNotifier<List<BancoPixModelo>> listaBancoPix = ValueNotifier([]);
   final ValueNotifier<bool> finalizando = ValueNotifier(false);
+  final _c6 = RecebimentoC6();
   final List<TextEditingController> listaBancosControllers = [];
 
   final _dinheiroController = TextEditingController();
@@ -262,7 +267,7 @@ class _PaginaFinalizarFormaPagamentoState
     if (navegador.canPop()) navegador.pop(true);
   }
 
-  Future<void> _finalizarDelivery() async {
+  Future<void> _finalizarDelivery(Map<String, String>? comprovantes) async {
     final servico = Modular.get<ServicoDelivery>();
     final valorRecebido = double.tryParse(_dinheiroController.text) ?? 0;
     final desconto = widget.desconto > 0 ? widget.desconto : 0.0;
@@ -270,6 +275,15 @@ class _PaginaFinalizarFormaPagamentoState
         ? widget.desconto.abs()
         : (double.tryParse(widget.acrescimo) ?? 0);
     final pedido = await servico.pedido(provedor.idVenda);
+    if (!mounted) return;
+    final enviarChavePix = provedor.recebimentoObrigatorioDelivery &&
+        provedor.confirmarEnvioChavePixNaEntrega &&
+        pedido.confirmarEnvioChavePixNaEntrega &&
+        widget.forma?.permiteEnviarChavePix == true &&
+        valorRecebido > 0 &&
+        valorRecebido + 0.009 >= widget.totalReceber &&
+        await confirmarEnvioChavePix(context);
+    if (!mounted) return;
 
     await servico.pagar(
       pedido,
@@ -285,6 +299,8 @@ class _PaginaFinalizarFormaPagamentoState
           widget.cupom == null ? acrescimo : valorDelivery(widget.acrescimo),
       chavePagamento: _chavePagamento,
       nomePagamento: widget.nomePagamentoSelecionado,
+      cobrancasC6: comprovantes,
+      enviarChavePix: enviarChavePix,
       dataLancamento: widget.recorrencia?.vencimento == null
           ? null
           : DateFormat('yyyy-MM-dd').format(widget.recorrencia!.vencimento!),
@@ -526,20 +542,56 @@ class _PaginaFinalizarFormaPagamentoState
                           ),
                         );
                       } else {
-                        if (finalizandoValue == true) return;
+                        if (finalizando.value) return;
 
                         finalizando.value = true;
+                        Map<String, String>? comprovantes;
+                        final forma = widget.forma;
+                        if (forma != null && forma.exigeC6) {
+                          final valor =
+                              double.tryParse(_dinheiroController.text) ?? 0;
+                          if (!valor.isFinite ||
+                              valor <= 0 ||
+                              valor > widget.totalReceber + .001) {
+                            finalizando.value = false;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                    content: Text(
+                                        'Informe um valor dentro do saldo da conta.')));
+                            return;
+                          }
+                          final servico =
+                              context.read<ServicoFinalizarPagamento>();
+                          comprovantes = await _c6.receber(context,
+                              dio: servico.dio,
+                              sessao: servico.usuarioProvedor,
+                              forma: forma,
+                              titulo:
+                                  '${provedorCardapio.tipo.nome} ${provedor.idVenda == "0" ? "" : provedor.idVenda}',
+                              pedido: provedor.idVenda,
+                              cliente: provedorCardapio.idCliente,
+                              origem: provedorCardapio.tipo.nomeSimplificado,
+                              centavos: (valor * 100).round());
+                          if (!context.mounted) return;
+                          if (comprovantes == null) {
+                            finalizando.value = false;
+                            Navigator.pop(context);
+                            return;
+                          }
+                        }
 
                         if (provedorCardapio.tipo == TipoCardapio.delivery) {
                           try {
-                            await _finalizarDelivery();
+                            await _finalizarDelivery(comprovantes);
                           } catch (e) {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context)
                                   .showSnackBar(SnackBar(
-                                content: Text(e is StateError
-                                    ? e.message.toString()
-                                    : 'Não foi possível finalizar o Delivery. Confira o pedido antes de tentar novamente.'),
+                                content: Text(comprovantes != null
+                                    ? RecebimentoC6.avisoBaixa
+                                    : e is StateError
+                                        ? e.message.toString()
+                                        : 'Não foi possível finalizar o Delivery. Confira o pedido antes de tentar novamente.'),
                                 backgroundColor: Colors.red,
                                 behavior: SnackBarBehavior.floating,
                               ));
@@ -568,7 +620,9 @@ class _PaginaFinalizarFormaPagamentoState
                               '0', // parcelas
                               [], // parcelasLista
                               provedorCardapio.tipo,
-                              _desconto.abs().toStringAsFixed(2), // valortroco,
+                              comprovantes == null
+                                  ? _desconto.abs().toStringAsFixed(2)
+                                  : '0',
                               '0', // TODO: fazer delivery (valorentrega)
                               carrinhoProvedor.itensCarrinho.precoTotal
                                   .toStringAsFixed(2), // valoresProduto,
@@ -580,13 +634,16 @@ class _PaginaFinalizarFormaPagamentoState
                                   .toStringAsFixed(2), // valorAPagarOriginal,
                               provedorBalcao.observacaoDoPedido,
                               nomeForma: widget.nomePagamentoSelecionado,
+                              cobrancasC6: comprovantes,
                             );
                         if (!mounted) {
                           finalizando.value = false;
                           return;
                         }
                         final sucesso = resultadoPagamento.sucesso;
-                        final mensagem = resultadoPagamento.mensagem;
+                        final mensagem = comprovantes != null
+                            ? RecebimentoC6.avisoBaixa
+                            : resultadoPagamento.mensagem;
                         final idvenda = resultadoPagamento.idVenda;
 
                         if (sucesso) {

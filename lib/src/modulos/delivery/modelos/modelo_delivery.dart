@@ -135,6 +135,8 @@ class PedidoDelivery {
   String get etapa => texto('idopcoescarrossel');
   String get origemPedido =>
       texto('origemPedido', texto('origem_pedido')).trim().toLowerCase();
+  bool get confirmarEnvioChavePixNaEntrega =>
+      dados['confirmarEnvioChavePixNaEntrega'] == true;
   String get nomeOrigemPedido => switch (origemPedido) {
         'painel' => 'Painel',
         'garcom' || 'garçom' => 'Garçom',
@@ -304,6 +306,7 @@ class ConfigDelivery {
   final String imprimirnumerooperacionalpreparo;
   final String ativarCardapioDigital;
   final double diferencaEntrega;
+  final Set<String> modalidadesEntrega;
   const ConfigDelivery(
       {this.receberNoFinal = false,
       this.imprimirPreparo = true,
@@ -322,8 +325,20 @@ class ConfigDelivery {
       this.imprimirnumerooperacionalconsumacao = '',
       this.imprimirnumerooperacionalpreparo = '',
       this.ativarCardapioDigital = '',
-      this.diferencaEntrega = 0});
+      this.diferencaEntrega = 0,
+      this.modalidadesEntrega = const {'1', '3', '2'}});
+
+  static Set<String> _modalidades(dynamic dados) => {
+        for (final (tipo, campo) in const [
+          ('1', 'entrega'),
+          ('3', 'noLocal'),
+          ('2', 'retirada'),
+        ])
+          if (dados is! Map || dados[campo] != false) tipo,
+      };
+
   factory ConfigDelivery.fromMap(Map<String, dynamic> map) => ConfigDelivery(
+        modalidadesEntrega: _modalidades(map['modalidadesEntrega']),
         receberNoFinal: map['receberpedidonofinal'] == 'Sim',
         imprimirPreparo: map['imprimirpreparodelivery'] != 'Não',
         imprimirPreparoNoComprovanteConsumacao:

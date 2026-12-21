@@ -51,15 +51,17 @@ class CampanhaPagamento {
         restantes = dados['restantes'] as int?,
         unidade = dados['unidade'] as String,
         grupo = dados['grupo'] == 'delivery' ? 'Delivery Interno' : 'Salão',
-        diaria = dados['diaria'] == true;
+        diaria = dados['diaria'] == true,
+        usoUnico = dados['uso_unico'] == true;
 
   final String nome, validade, beneficio, unidade, grupo;
   final List<String> condicoes;
   final int limite;
   final int? restantes;
-  final bool diaria;
+  final bool diaria, usoUnico;
 
   String get cota {
+    if (usoUnico) return 'Uso único';
     if (limite == 0 || restantes == null) return 'Sem limite de usos';
     final plural = unidade == 'unidade' ? 'unidades' : '${unidade}s';
     return '${restantes == 1 ? "Resta" : "Restam"} $restantes de $limite '
@@ -88,6 +90,9 @@ class CampanhaPagamento {
     final itens = dados['itens'] as String? ?? '';
     final outro = dados['outro'] as String? ?? '';
     return [
+      if (dados['plataforma_cupom'] == 'todos') 'Presencial e Delivery',
+      if (dados['plataforma_cupom'] == 'presencial') 'Atendimento presencial',
+      if (dados['publico_cupom'] == 'cliente') 'Exclusivo do cliente vinculado',
       if (itens.isNotEmpty) itens,
       if (outro.isNotEmpty)
         dados['tipo'] == 'gratis' ? 'Brinde · $outro' : outro,
