@@ -329,9 +329,13 @@ class RecebimentosAtendimento {
         ..['status'] = finalizou ? 'Finalizada' : 'Andamento';
       if (campos['modoMultiplasPessoas'] == true) {
         final pessoas = (campos['quantidadePessoas'] as num).toInt();
+        final inicial = campos['baseDivisaoInicialCentavos'] as int?;
+        final saldo = total - pagoAntes;
         final base = centavosMonetarios(detalhe.valorBaseDivisao) > 0
             ? centavosMonetarios(detalhe.valorBaseDivisao)
-            : total - pagoAntes;
+            : inicial != null && inicial > 0 && inicial <= saldo
+                ? inicial
+                : saldo;
         final pagas = detalhe.pessoasPagasDivisao ?? 0;
         final quota = parcelaDivisaoPersistidaEmCentavos(
             totalAtualCentavos: total,

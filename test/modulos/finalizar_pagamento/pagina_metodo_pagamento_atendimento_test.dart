@@ -111,6 +111,7 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
     required double troco,
     required int pagamentoSelecionado,
     required int quantidadePessoas,
+    int? baseDivisaoInicialCentavos,
     required DateTime vencimento,
     required List<Modelowordprodutos> produtosParaFinalizar,
     required bool modoProdutoParcial,

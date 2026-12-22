@@ -24,6 +24,7 @@ class FluxoFinalizacaoAtendimento {
   final String valorEntrega;
   final String tipoEntrega;
   final int? valorBaseDivisaoCentavos;
+  final bool baseProvisoria;
   final int pessoasPagasDivisao;
   final bool divisaoLegada;
   final bool offline;
@@ -48,6 +49,7 @@ class FluxoFinalizacaoAtendimento {
     this.valorEntrega = '0',
     this.tipoEntrega = '0',
     this.valorBaseDivisaoCentavos,
+    this.baseProvisoria = false,
     this.pessoasPagasDivisao = 0,
     this.divisaoLegada = false,
     this.offline = false,
@@ -62,6 +64,10 @@ class FluxoFinalizacaoAtendimento {
 
   int get saldoCentavos => math.max(0, valorTotalCentavos - valorPagoCentavos);
 
+  int? get baseInicialCentavos => baseProvisoria && valorBaseDivisaoCentavos != null
+      ? math.min(valorBaseDivisaoCentavos!, saldoCentavos)
+      : null;
+
   int get valorPagamentoCentavos {
     switch (modo) {
       case ModoRecebimentoAtendimento.contaInteira:
@@ -71,7 +77,7 @@ class FluxoFinalizacaoAtendimento {
           totalAtualCentavos: valorTotalCentavos,
           pagoCentavos: valorPagoCentavos,
           pessoas: quantidadePessoas,
-          valorBaseDivisaoCentavos: valorBaseDivisaoCentavos,
+          valorBaseDivisaoCentavos: baseInicialCentavos ?? valorBaseDivisaoCentavos,
           pessoasPagasDivisao: pessoasPagasDivisao,
           divisaoLegada: divisaoLegada,
         );
@@ -106,6 +112,7 @@ class FluxoFinalizacaoAtendimento {
       valorEntrega: valorEntrega,
       tipoEntrega: tipoEntrega,
       valorBaseDivisaoCentavos: valorBaseDivisaoCentavos,
+      baseProvisoria: baseProvisoria,
       pessoasPagasDivisao: pessoasPagasDivisao,
       divisaoLegada: divisaoLegada,
       offline: offline,

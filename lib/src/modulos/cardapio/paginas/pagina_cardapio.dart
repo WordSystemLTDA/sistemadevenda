@@ -75,6 +75,7 @@ class PaginaCardapio extends StatefulWidget {
   final String? tipodeentrega;
   final String? nomeAtendimento;
   final bool retornarParaFinalizacao;
+  final VoidCallback? aoConfirmarAdicao;
   final bool modeloRecorrente;
   final bool deliveryDireto;
 
@@ -88,6 +89,7 @@ class PaginaCardapio extends StatefulWidget {
     this.tipodeentrega,
     this.nomeAtendimento,
     this.retornarParaFinalizacao = false,
+    this.aoConfirmarAdicao,
     this.modeloRecorrente = false,
     this.deliveryDireto = false,
   });
@@ -753,6 +755,7 @@ class _PaginaCardapioState extends State<PaginaCardapio>
                                 final retorno = await Navigator.of(context)
                                     .push<RetornoCarrinhoVoz>(MaterialPageRoute(
                                   builder: (context) => PaginaCarrinho(
+                                    aoConfirmarAdicao: widget.aoConfirmarAdicao,
                                     retornarParaFinalizacao:
                                         widget.retornarParaFinalizacao,
                                     modeloRecorrente: widget.modeloRecorrente,

@@ -25,6 +25,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../cardapio/detalhes_atendimento_test.dart' show ConfigDetalhesTeste;
 
+// Simula somente a volta do cardápio. A seleção, o cálculo e o fluxo de
+// confirmação até o serviço de pagamento usam as páginas reais.
+class _RetornoCardapio extends NavigatorObserver {
+  final VoidCallback? adicionar;
+  _RetornoCardapio(this.adicionar);
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (previousRoute == null || route is! MaterialPageRoute) return;
+    final pagina = route.builder(navigator!.context);
+    if (pagina is! PaginaCardapio) return;
+    Future.microtask(() {
+      if (adicionar != null) {
+        adicionar!();
+        pagina.aoConfirmarAdicao!();
+      }
+      navigator!.removeRoute(route);
+    });
+  }
+}
+
 class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
   String? senhaCancelamento;
   int leiturasFinalizadas = 0;
@@ -37,6 +58,7 @@ class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
   String statusInicial = 'Andamento';
   String? numeroPedido = '44';
   bool comBrinde = false;
+  bool comAdicional = false;
 
   Modeloworddadoscardapio _atendimento({
     required String id,
@@ -76,6 +98,15 @@ class _CardapioFinalizacaoFake extends Fake implements ServicoCardapio {
           ModeloNomeLancamento(nome: 'Dinheiro', valor: '65.00'),
       ],
       produtos: [
+        if (comAdicional)
+          Modelowordprodutos.fromMap({
+            'id': '100',
+            'iditensvenda': '79',
+            'nome': 'Coca',
+            'valorVenda': '8.00',
+            'valorTotalVendas': '8.00',
+            'quantidade': 1,
+          }),
         if (comBrinde)
           Modelowordprodutos.fromMap({
             'id': '17',
@@ -231,6 +262,7 @@ class _PagamentoFinalizacaoFake extends Fake
   double? ultimoValorAPagar;
   double? ultimoValorOriginal;
   int? ultimaQuantidadePessoas;
+  int? ultimaBase;
   List<Map<String, dynamic>>? formasRecebimento;
 
   @override
@@ -278,6 +310,7 @@ class _PagamentoFinalizacaoFake extends Fake
     required double troco,
     required int pagamentoSelecionado,
     required int quantidadePessoas,
+    int? baseDivisaoInicialCentavos,
     required DateTime vencimento,
     required List<Modelowordprodutos> produtosParaFinalizar,
     required bool modoProdutoParcial,
@@ -297,6 +330,7 @@ class _PagamentoFinalizacaoFake extends Fake
     ultimoValorAPagar = valorAPagar;
     ultimoValorOriginal = valorOriginal;
     ultimaQuantidadePessoas = quantidadePessoas;
+    ultimaBase = baseDivisaoInicialCentavos;
     return (
       sucesso: true,
       mensagem: 'Pagamento registrado.',
@@ -498,6 +532,7 @@ void main() {
   Future<void> abrir(WidgetTester tester,
       {Size tamanho = const Size(430, 1000),
       double escala = 1,
+      NavigatorObserver? retorno,
       TipoCardapio tipo = TipoCardapio.comanda}) async {
     tester.view.physicalSize = tamanho;
     tester.view.devicePixelRatio = 1;
@@ -505,6 +540,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
+        navigatorObservers: [if (retorno != null) retorno],
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(escala)),
@@ -526,6 +562,54 @@ void main() {
     TipoCardapio.balcao,
     TipoCardapio.delivery,
   ]) {
+    testWidgets('${tipo.nome} divide 88 antes da Coca e envia 52 de 96', (tester) async {
+      cardapio
+        ..totalInicial = '88.00'
+        ..pagoInicial = '0.00'
+        ..quantidadeInicial = 1;
+      await abrir(tester, tipo: tipo, retorno: _RetornoCardapio(() {
+        cardapio..totalInicial = '96.00'..comAdicional = true;
+      }));
+      await tester.tap(find.text('Por pessoa'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('44,00'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('adicionar_produtos_finalizacao')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('52,00'), findsWidgets);
+      for (final chave in [
+        'avancar_finalizacao_atendimento',
+        'avancar_acrescimos_atendimento',
+        'avancar_forma_pagamento_atendimento',
+        'finalizar_pagamento_atendimento',
+      ]) {
+        await tester.tap(find.byKey(ValueKey(chave)));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+      await tester.pumpAndSettle();
+      expect(pagamento.ultimoValorAPagar, 52);
+      expect(pagamento.ultimoValorOriginal, 96);
+      expect(pagamento.ultimaBase, 8800);
+      expect(pagamento.ultimaQuantidadePessoas, 2);
+    });
+
+    testWidgets('${tipo.nome} soma o novo item à seleção por produto', (tester) async {
+      await abrir(tester, tipo: tipo, tamanho: const Size(500, 1900), retorno: _RetornoCardapio(() {
+        cardapio..totalInicial = '93.00'..comAdicional = true;
+      }));
+      await tester.tap(find.text('Por produtos'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('selecionar_77')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('12,00'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('adicionar_produtos_finalizacao')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('20,00'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('selecionar_79')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('12,00'), findsWidgets);
+    });
+
     testWidgets('${tipo.nome} exibe as formas Pix autorizadas pela API',
         (tester) async {
       pagamento.formasRecebimento = [
@@ -611,6 +695,21 @@ void main() {
         scrollable: lista.first);
     expect(find.text('Movimentos realizados'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('voltar sem adicionar mantém a cobrança e a quantidade escolhida', (tester) async {
+    cardapio..quantidadeInicial = 1..totalInicial = '88.00'..pagoInicial = '0';
+    await abrir(tester, retorno: _RetornoCardapio(null));
+    await tester.tap(find.text('Por pessoa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('adicionar_produtos_finalizacao')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('44,00'), findsWidgets);
+    await tester.tap(find.text('Conta inteira'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quantidade de pessoas'), findsNothing);
+    expect(find.textContaining('88,00'), findsWidgets);
+    expect(pagamento.pagamentos, 0);
   });
 
   testWidgets('nova divisao cobra dez por pessoa depois de quarenta pagos',

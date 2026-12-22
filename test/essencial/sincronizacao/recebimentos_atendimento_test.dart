@@ -205,7 +205,7 @@ void main() {
             double totalPago
           })>
       pagar(String id, TipoCardapio tipo,
-          {double valor = 50, int pessoas = 1, double troco = 0}) {
+          {double valor = 50, int pessoas = 1, double troco = 0, int? baseInicial}) {
     return ServicoFinalizarPagamento(api, usuario).pagarContaAtendimento(
         id: id,
         idComanda: tipo == TipoCardapio.comanda ? '5' : '0',
@@ -218,6 +218,7 @@ void main() {
         troco: troco,
         pagamentoSelecionado: 1,
         quantidadePessoas: pessoas,
+        baseDivisaoInicialCentavos: baseInicial,
         vencimento: DateTime.now(),
         produtosParaFinalizar: [],
         modoProdutoParcial: false,
@@ -435,6 +436,26 @@ void main() {
           isEmpty);
     });
   }
+
+  test('offline conserva o adicional com a primeira pessoa e envia a base ao sincronizar', () async {
+    final id = await abrir(TipoCardapio.comanda);
+    await recebimentos.preparar(id, 'comanda');
+    // R$ 42 divididos em dois mais R$ 8 para a primeira pessoa.
+    final primeira = await pagar(id, TipoCardapio.comanda, valor: 29, pessoas: 2, baseInicial: 4200);
+    expect(primeira.finalizou, isFalse);
+    final conta = await recebimentos.preparar(id, 'comanda');
+    expect(conta.valorBaseDivisao, '42.00');
+    expect(conta.somaValorHistorico, '29.00');
+    expect(conta.pessoasPagasDivisao, 1);
+    final segunda = await pagar(id, TipoCardapio.comanda, valor: 21, pessoas: 2);
+    expect(segunda.finalizou, isTrue);
+    conectado = true;
+    await banco.db.update('operacoes', {'proxima': 0});
+    await sync.enviarPendentes();
+    final pagos = enviados.where((p) => p.containsKey('recebimento_offline')).toList();
+    expect(pagos.first['baseDivisaoInicialCentavos'], 4200);
+    expect(pagos.last['recebimento_offline']['pago_antes_centavos'], 2900);
+  });
 
   test('duas pessoas persistem duas parcelas e somente a ultima encerra',
       () async {

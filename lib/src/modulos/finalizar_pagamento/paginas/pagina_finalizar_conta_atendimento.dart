@@ -48,6 +48,7 @@ class _PaginaFinalizarContaAtendimentoState
     extends State<PaginaFinalizarContaAtendimento> {
   final _servicoCardapio = Modular.get<ServicoCardapio>();
   final Set<String> _selecionados = {};
+  Set<String>? _chavesAntesDeAdicionar;
   final Set<String> _conferidos = {};
 
   Modeloworddadoscardapio? _dados;
@@ -110,8 +111,9 @@ class _PaginaFinalizarContaAtendimentoState
         throw StateError('Esta conta não está mais aberta para recebimento.');
       }
       if (!contaFinalizada) {
-        final quantidadePessoas =
-            math.max(2, atendimento.quantidadePessoas ?? _quantidadePessoas);
+        final quantidadePessoas = (atendimento.quantidadePessoas ?? 1) > 1
+            ? atendimento.quantidadePessoas!
+            : _quantidadePessoas;
         final divisaoIniciada =
             centavosMonetarios(atendimento.valorBaseDivisao) > 0 ||
                 (atendimento.pessoasPagasDivisao ?? 0) > 0;
@@ -119,8 +121,19 @@ class _PaginaFinalizarContaAtendimentoState
           _dados = atendimento;
           _quantidadePessoas = quantidadePessoas;
           if (divisaoIniciada && quantidadePessoas > 1) {
+            _baseAntesDeAdicionar = null;
+            _selecionados.clear();
             _modo = ModoRecebimentoAtendimento.porPessoa;
           }
+          final anteriores = _chavesAntesDeAdicionar;
+          if (anteriores != null && _modo == ModoRecebimentoAtendimento.porProduto) {
+            final itens = atendimento.produtos ?? const <Modelowordprodutos>[];
+            for (var i = 0; i < itens.length; i++) {
+              final chave = _chaveProduto(itens[i], i);
+              if (!anteriores.contains(chave)) _selecionados.add(chave);
+            }
+          }
+          _chavesAntesDeAdicionar = null;
           _removerChavesInvalidas();
         });
       }
@@ -141,12 +154,17 @@ class _PaginaFinalizarContaAtendimentoState
   int get _totalCentavos => centavosMonetarios(_dados?.valorTotal);
   int get _pagoCentavos => centavosMonetarios(_dados?.somaValorHistorico);
   int get _saldoCentavos => math.max(0, _totalCentavos - _pagoCentavos);
-  int? get _valorBaseDivisaoCentavos => _dados?.valorBaseDivisao == null
-      ? null
-      : centavosMonetarios(_dados!.valorBaseDivisao);
+  int? _baseAntesDeAdicionar;
+  int? get _valorBaseDivisaoCentavos =>
+      centavosMonetarios(_dados?.valorBaseDivisao) > 0
+          ? centavosMonetarios(_dados!.valorBaseDivisao)
+          : _baseAntesDeAdicionar == null
+              ? null
+              : math.min(_baseAntesDeAdicionar!, _saldoCentavos);
   int get _pessoasPagasDivisao => _dados?.pessoasPagasDivisao ?? 0;
   bool get _divisaoIniciada =>
-      (_valorBaseDivisaoCentavos ?? 0) > 0 || _pessoasPagasDivisao > 0;
+      centavosMonetarios(_dados?.valorBaseDivisao) > 0 ||
+      _pessoasPagasDivisao > 0;
   bool get _divisaoLegada =>
       (_valorBaseDivisaoCentavos ?? 0) <= 0 &&
       (_dados?.quantidadePessoas ?? 1) > 1;
@@ -190,7 +208,11 @@ class _PaginaFinalizarContaAtendimentoState
     final validas = <String>{};
     final produtos = _dados?.produtos ?? const <Modelowordprodutos>[];
     for (var indice = 0; indice < produtos.length; indice++) {
-      validas.add(_chaveProduto(produtos[indice], indice));
+      final chave = _chaveProduto(produtos[indice], indice);
+      validas.add(chave);
+      if (saldoProdutoEmCentavos(produtos[indice]) <= 0) {
+        _selecionados.remove(chave);
+      }
     }
     _selecionados.removeWhere((chave) => !validas.contains(chave));
     _conferidos.removeWhere((chave) => !validas.contains(chave));
@@ -207,6 +229,7 @@ class _PaginaFinalizarContaAtendimentoState
     }
     setState(() {
       _modo = modo;
+      _baseAntesDeAdicionar = null;
       if (modo != ModoRecebimentoAtendimento.porProduto) {
         _selecionados.clear();
       }
@@ -263,8 +286,15 @@ class _PaginaFinalizarContaAtendimentoState
 
   Future<void> _adicionarProdutos() async {
     if (_avancando || _cancelandoItem || _dados == null) return;
+    final anteriores = _dados!.produtos ?? const <Modelowordprodutos>[];
+    final chaves = {
+      for (var i = 0; i < anteriores.length; i++) _chaveProduto(anteriores[i], i),
+    };
+    final saldoAnterior = _saldoCentavos;
+    var adicionou = false;
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PaginaCardapio(
+        aoConfirmarAdicao: () => adicionou = true,
         tipo: widget.tipo,
         id: widget.idAtendimento,
         idComanda: _dados!.idComanda ?? widget.idComanda,
@@ -274,7 +304,15 @@ class _PaginaFinalizarContaAtendimentoState
         retornarParaFinalizacao: true,
       ),
     ));
-    if (mounted) await _carregar();
+    if (!mounted) return;
+    if (adicionou && _modo == ModoRecebimentoAtendimento.porPessoa &&
+        !_divisaoIniciada && !_divisaoLegada && saldoAnterior > 0) {
+      _baseAntesDeAdicionar ??= saldoAnterior;
+    }
+    if (adicionou && _modo == ModoRecebimentoAtendimento.porProduto) {
+      _chavesAntesDeAdicionar = chaves;
+    }
+    await _carregar();
   }
 
   Future<void> _avancar() async {
@@ -313,6 +351,7 @@ class _PaginaFinalizarContaAtendimentoState
       valorEntrega: _dados!.valorentrega ?? '0',
       tipoEntrega: _dados!.tipodeentrega ?? '0',
       valorBaseDivisaoCentavos: _valorBaseDivisaoCentavos,
+      baseProvisoria: _baseAntesDeAdicionar != null,
       pessoasPagasDivisao: _pessoasPagasDivisao,
       divisaoLegada: _divisaoLegada,
       offline: widget.offline,

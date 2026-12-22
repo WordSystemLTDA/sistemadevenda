@@ -176,6 +176,7 @@ void main() {
       idMesa: '0',
       cliente: '0',
       tipo: TipoCardapio.balcao,
+      baseDivisaoInicialCentavos: 11100,
       valorLancamento: 49,
       valorOriginal: 123,
       valorAPagar: 49,
@@ -192,6 +193,7 @@ void main() {
     expect(chamada.uri.path, '/api1/balcao/pagar_conta_atendimento.php');
     final corpo = jsonDecode(chamada.data as String) as Map<String, dynamic>;
     expect(corpo['tipo'], TipoCardapio.balcao.nome);
+    expect(corpo['baseDivisaoInicialCentavos'], 11100);
     expect(corpo['modoMultiplasPessoas'], isTrue);
     expect(corpo['quantidadePessoas'], 3);
   });

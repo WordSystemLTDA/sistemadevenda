@@ -204,6 +204,7 @@ class _PaginaMetodoPagamentoAtendimentoState
         valorAPagar: valorDosCentavos(_valorPagamentoCentavos),
         troco: valorDosCentavos(_trocoCentavos),
         pagamentoSelecionado: _idForma,
+        baseDivisaoInicialCentavos: widget.fluxo.baseInicialCentavos,
         quantidadePessoas:
             widget.fluxo.modo == ModoRecebimentoAtendimento.porPessoa
                 ? widget.fluxo.quantidadePessoas

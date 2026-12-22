@@ -192,6 +192,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
         final recebeu = await Navigator.push<bool>(
           context,
           MaterialPageRoute(
+            settings: const RouteSettings(name: 'PaginaFinalizarContaAtendimento'),
             builder: (_) => PaginaFinalizarContaAtendimento(
               idAtendimento: pedido.id,
               idComanda: '0',

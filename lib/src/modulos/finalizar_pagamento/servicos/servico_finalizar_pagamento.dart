@@ -113,6 +113,7 @@ class ServicoFinalizarPagamento {
     required double troco,
     required int pagamentoSelecionado,
     required int quantidadePessoas,
+    int? baseDivisaoInicialCentavos,
     required DateTime vencimento,
     required List<Modelowordprodutos> produtosParaFinalizar,
     required bool modoProdutoParcial,
@@ -191,6 +192,8 @@ class ServicoFinalizarPagamento {
       'valor_original': moeda(valorOriginal),
       'pagamentoSelecionado': pagamentoSelecionado,
       'quantidadePessoas': quantidadePessoas < 1 ? 1 : quantidadePessoas,
+      if (!modoProdutoParcial && quantidadePessoas > 1 && (baseDivisaoInicialCentavos ?? 0) > 0)
+        'baseDivisaoInicialCentavos': baseDivisaoInicialCentavos,
       'subTotal': moeda(valorAPagar),
       'dataLancamento': dataVencimento,
       'parcelas': '1',

@@ -66,6 +66,7 @@ class PaginaCarrinho extends StatefulWidget {
   final ContextoCarrinho? contextoVoz;
   final String? assinaturaVoz, servidorVoz, usuarioVoz;
   final bool retornarParaFinalizacao;
+  final VoidCallback? aoConfirmarAdicao;
   final bool modeloRecorrente;
   final bool deliveryDireto;
   const PaginaCarrinho(
@@ -75,6 +76,7 @@ class PaginaCarrinho extends StatefulWidget {
       this.servidorVoz,
       this.usuarioVoz,
       this.retornarParaFinalizacao = false,
+      this.aoConfirmarAdicao,
       this.modeloRecorrente = false,
       this.deliveryDireto = false});
 
@@ -518,12 +520,7 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
         await WidgetsBinding.instance.endOfFrame;
         if (!mounted) return;
         if (widget.retornarParaFinalizacao) {
-          Navigator.popUntil(
-            context,
-            (route) =>
-                route.settings.name == 'PaginaFinalizarContaAtendimento' ||
-                route.isFirst,
-          );
+          _voltarParaCobranca();
         } else {
           Navigator.popUntil(
               context,
@@ -558,6 +555,16 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
+  }
+
+  void _voltarParaCobranca() {
+    widget.aoConfirmarAdicao?.call();
+    Navigator.popUntil(
+      context,
+      (route) =>
+          route.settings.name == 'PaginaFinalizarContaAtendimento' ||
+          route.isFirst,
+    );
   }
 
   Future<void> _finalizarBalcao() async {
@@ -633,12 +640,7 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
       if (!mounted) return;
 
       if (widget.retornarParaFinalizacao) {
-        Navigator.popUntil(
-          context,
-          (route) =>
-              route.settings.name == 'PaginaFinalizarContaAtendimento' ||
-              route.isFirst,
-        );
+        _voltarParaCobranca();
         return;
       }
 
@@ -724,6 +726,10 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
       // confirmado para ele aparecer imediatamente, mesmo que a listagem
       // geral do servidor ainda leve alguns segundos para incluí-lo.
       servicoDelivery.notificarPedidoAtualizado(pedido);
+      if (widget.retornarParaFinalizacao) {
+        _voltarParaCobranca();
+        return;
+      }
       _saldoDelivery = pedido.restante;
       provedorFinalizarPagamento.idVenda = contexto.idAtendimento;
       provedorFinalizarPagamento.valor = _saldoDelivery!;
