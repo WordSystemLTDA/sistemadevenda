@@ -1,4 +1,5 @@
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/finalizar_pagamento/modelos/promocao_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_promocoes_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_pagamento.dart';
 import 'package:brasil_fields/brasil_fields.dart';
@@ -155,8 +156,8 @@ class _CampoCupomState extends State<CampoCupom>
     widget.aoValidar?.call(true);
     try {
       if (dados.impedimento != null) throw StateError(dados.impedimento!);
-      if (!RegExp(r'^[A-Z0-9]{3,10}$').hasMatch(codigo)) {
-        throw StateError('Use de 3 a 10 letras ou números.');
+      if (!PromocaoPagamento.codigoValido(codigo)) {
+        throw StateError('Use de 3 a 30 letras ou números.');
       }
       final resultado = await Modular.get<ServicoFinalizarPagamento>().validarCupom(
           id: dados.id,

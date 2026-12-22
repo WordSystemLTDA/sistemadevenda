@@ -85,7 +85,7 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
       return (desconto: 360, valorMinimo: 0, descontoMaximo: 0);
     }
     expect(tipo, TipoCardapio.comanda);
-    expect(codigo, 'TESTE12345');
+    expect(codigo, 'PROMO12345PROMO12345PROMO12345');
     expect(baseCentavos, 4500);
     return (desconto: baseCentavos, valorMinimo: 4500, descontoMaximo: 4500);
   }
@@ -564,7 +564,7 @@ void main() {
     final entrada = find.descendant(
         of: find.byType(CampoCupom), matching: find.byType(TextField));
     await tester.ensureVisible(entrada);
-    await tester.enterText(entrada, 'teste12345');
+    await tester.enterText(entrada, 'promo12345promo12345promo12345');
     await tester.tap(find.text('Aplicar'));
     await tester.pumpAndSettle();
     final camposDesconto = find.descendant(
@@ -590,7 +590,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
     await tester.pumpAndSettle();
     final chamada = pagamento.chamadas.single;
-    expect(chamada['cupom'], 'TESTE12345');
+    expect(chamada['cupom'], 'PROMO12345PROMO12345PROMO12345');
     expect(chamada['valorDesconto'], '45.00');
     expect(chamada['forma'], 0);
     expect(chamada['valorLancamento'], 0);

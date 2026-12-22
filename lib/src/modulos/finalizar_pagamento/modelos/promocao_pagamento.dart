@@ -2,6 +2,9 @@ import 'package:brasil_fields/brasil_fields.dart';
 import 'package:intl/intl.dart';
 
 class PromocaoPagamento {
+  static final _formatoCodigo = RegExp(r'^[A-Z0-9]{3,30}$');
+  static bool codigoValido(String codigo) => _formatoCodigo.hasMatch(codigo);
+
   PromocaoPagamento._(
       this.codigo, this.descontoCentavos, this.aviso, this.campanhas);
 
@@ -31,7 +34,7 @@ class PromocaoPagamento {
       if (campanhas.isEmpty ||
           desconto < 0 ||
           desconto > baseCentavos ||
-          (desconto > 0 && !RegExp(r'^[A-Z0-9]{3,10}$').hasMatch(codigo))) {
+          (desconto > 0 && !codigoValido(codigo))) {
         throw const FormatException('Promoção inválida.');
       }
       return PromocaoPagamento._(
