@@ -247,7 +247,7 @@ class _CardComandaState extends State<CardComanda> {
                   onPressed: null,
                   leadingIcon: const Icon(Icons.tag, size: 18),
                   child: Text('ID: ${item.id}')),
-              if (ocupada)
+              if (ocupada) ...[
                 MenuItemButton(
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => PaginaDetalhesPedido(
@@ -260,6 +260,15 @@ class _CardComandaState extends State<CardComanda> {
                       const Icon(Icons.receipt_long_outlined, size: 18),
                   child: const Text('Abrir Comanda'),
                 ),
+                itemEditarAtendimento(
+                  context,
+                  tipo: TipoCardapio.comanda,
+                  id: item.id,
+                  idComandaPedido: item.idComandaPedido,
+                  nome: item.nome,
+                  fechamento: item.fechamento == true,
+                ),
+              ],
               MenuItemButton(
                 onPressed: () => abrirTransferencia(context, alvo),
                 leadingIcon:

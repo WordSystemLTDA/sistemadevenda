@@ -17,9 +17,13 @@ import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_produtos.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_itens_comanda.dart';
+import 'package:app/src/modulos/comandas/modelos/modelo_comanda.dart';
 import 'package:app/src/modulos/comandas/paginas/pagina_comanda_desocupada.dart';
+import 'package:app/src/modulos/comandas/paginas/widgets/card_comanda.dart';
 import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
+import 'package:app/src/modulos/mesas/modelos/mesa_modelo.dart';
 import 'package:app/src/modulos/mesas/paginas/pagina_abrir_mesa.dart';
+import 'package:app/src/modulos/mesas/paginas/widgets/card_mesa_ocupada.dart';
 import 'package:app/src/modulos/mesas/provedores/provedor_mesas.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -140,7 +144,16 @@ class MesasVisual extends Fake implements ProvedorMesas {
 
 class ComandasVisual extends Fake implements ProvedorComanda {
   List<String>? abertura;
+  List<String>? edicao;
   String idAbertura = 'local:comanda-teste';
+
+  @override
+  Future<bool> editarComandaOcupada(
+      String id, String mesa, String cliente, String obs) async {
+    edicao = [id, mesa, cliente, obs];
+    return true;
+  }
+
   @override
   Future<({bool sucesso, String idcomandapedido})> inserirComandaOcupada(
       String id, String mesa, String cliente, String obs) async {
@@ -676,6 +689,112 @@ void main() {
     expect(modulo.comandas.abertura, ['4', '3', '0', '']);
     expect(tester.takeException(), isNull);
   });
+
+  for (final tipo in [TipoCardapio.comanda, TipoCardapio.mesa]) {
+    final mesa = tipo == TipoCardapio.mesa;
+    final editar = 'Editar ${tipo.nome}';
+    Future<void> abrirMenu(WidgetTester tester,
+        {bool ocupada = true, bool fechamento = false}) async {
+      final pedido = ocupada ? '104' : null;
+      final card = mesa
+          ? CardMesaOcupada(
+              item: MesaModelo(
+                id: '4',
+                nome: 'Mesa: 4',
+                codigo: '4',
+                ativo: 'Sim',
+                mesaOcupada: ocupada,
+                idComandaPedido: pedido,
+                fechamento: fechamento,
+                nomeCliente: null,
+                dataAbertura: null,
+                horaAbertura: null,
+              ),
+            )
+          : CardComanda(
+              itemComanda: ModeloComanda(
+                id: '4',
+                nome: 'Comanda: 4',
+                codigo: '4',
+                ativo: 'Sim',
+                comandaOcupada: ocupada,
+                idComandaPedido: pedido,
+                fechamento: fechamento,
+              ),
+            );
+      await abrir(tester, Scaffold(body: ListView(children: [card])),
+          tela: const Size(320, 640));
+      await tester.tap(find.byTooltip('Opções da ${tipo.nome.toLowerCase()}'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('$editar pelo cartão salva e retorna direto à lista',
+        (tester) async {
+      await abrirMenu(tester);
+      expect(tester.getTopLeft(find.text(editar)).dy,
+          greaterThan(tester.getTopLeft(find.text('Abrir ${tipo.nome}')).dy));
+      expect(tester.getTopLeft(find.text(editar)).dy,
+          lessThan(tester.getTopLeft(find.text('Transferir / Juntar')).dy));
+      await tester.tap(find.text(editar));
+      await tester.pumpAndSettle();
+      final form = tester.widget<PaginaComandaDesocupada>(
+          find.byType(PaginaComandaDesocupada));
+      expect(form.tipo, tipo);
+      expect(form.id, '4');
+      expect(form.idComandaPedido, '104');
+      expect(modulo.dados.consultado, tipo);
+      expect(find.text('Bruno Masson'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Nova observação');
+      await tester.tap(find.widgetWithText(FilledButton, 'Salvar alterações'));
+      await tester.pumpAndSettle();
+      expect(mesa ? modulo.mesas.edicao : modulo.comandas.edicao,
+          ['104', mesa ? '4' : '0', '0', 'Nova observação']);
+      expect(modulo.mesas.abertura, isNull);
+      expect(modulo.comandas.abertura, isNull);
+      expect(find.byType(mesa ? CardMesaOcupada : CardComanda), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$editar não aparece em cartão livre', (tester) async {
+      await abrirMenu(tester, ocupada: false);
+      expect(find.text(editar), findsNothing);
+      expect(find.text('Transferir / Juntar'), findsOneWidget);
+    });
+
+    testWidgets('$editar fica bloqueado em fechamento', (tester) async {
+      await abrirMenu(tester, fechamento: true);
+      final item = tester
+          .widget<MenuItemButton>(find.widgetWithText(MenuItemButton, editar));
+      expect(item.onPressed, isNull);
+    });
+
+    testWidgets('$editar verifica se o atendimento ainda está aberto',
+        (tester) async {
+      await abrirMenu(tester);
+      modulo.dados.fechamento = true;
+      await tester.tap(find.text(editar));
+      await tester.pumpAndSettle();
+      expect(find.text('Reabra a conta para editar o atendimento.'),
+          findsOneWidget);
+      expect(find.text('Salvar alterações'), findsNothing);
+    });
+
+    testWidgets('$editar recusa o atendimento transferido para outro cartão',
+        (tester) async {
+      await abrirMenu(tester);
+      modulo.dados.pendente = Completer<Modeloworddadoscardapio>()
+        ..complete(Modeloworddadoscardapio(
+          id: '104',
+          idMesa: mesa ? '9' : '0',
+          idComanda: mesa ? '0' : '9',
+          status: 'Andamento',
+        ));
+      await tester.tap(find.text(editar));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('O atendimento mudou.'), findsOneWidget);
+      expect(find.text('Salvar alterações'), findsNothing);
+    });
+  }
 
   testWidgets(
       'editar mesa abre formulario correto e atualiza detalhes ao voltar',

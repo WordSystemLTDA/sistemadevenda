@@ -243,7 +243,7 @@ class _CardMesaOcupadaState extends State<CardMesaOcupada> {
                   onPressed: null,
                   leadingIcon: const Icon(Icons.tag, size: 18),
                   child: Text('ID: ${item.id}')),
-              if (ocupada)
+              if (ocupada) ...[
                 MenuItemButton(
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => PaginaDetalhesPedido(
@@ -256,6 +256,15 @@ class _CardMesaOcupadaState extends State<CardMesaOcupada> {
                       const Icon(Icons.receipt_long_outlined, size: 18),
                   child: const Text('Abrir Mesa'),
                 ),
+                itemEditarAtendimento(
+                  context,
+                  tipo: TipoCardapio.mesa,
+                  id: item.id,
+                  idComandaPedido: item.idComandaPedido,
+                  nome: item.nome,
+                  fechamento: item.fechamento == true,
+                ),
+              ],
               MenuItemButton(
                 onPressed: () => abrirTransferencia(context, alvo),
                 leadingIcon:

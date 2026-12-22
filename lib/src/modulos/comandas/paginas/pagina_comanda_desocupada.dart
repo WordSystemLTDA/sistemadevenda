@@ -18,6 +18,33 @@ import 'package:app/src/modulos/mesas/provedores/provedor_mesas.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
+MenuItemButton itemEditarAtendimento(
+  BuildContext context, {
+  required TipoCardapio tipo,
+  required String id,
+  required String? idComandaPedido,
+  required String nome,
+  required bool fechamento,
+}) {
+  final pedido = idComandaPedido?.trim() ?? '';
+  final identificado =
+      AtendimentosLocais.local(pedido) || (int.tryParse(pedido) ?? 0) > 0;
+  return MenuItemButton(
+    onPressed: fechamento || !identificado
+        ? null
+        : () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => PaginaComandaDesocupada(
+                id: id,
+                idComandaPedido: pedido,
+                nome: nome,
+                tipo: tipo,
+              ),
+            )),
+    leadingIcon: const Icon(Icons.edit_outlined, size: 18),
+    child: Text('Editar ${tipo.nome}'),
+  );
+}
+
 class PaginaComandaDesocupada extends StatefulWidget {
   final String id;
   final String? idComandaPedido;
@@ -129,8 +156,17 @@ class _PaginaComandaDesocupadaState extends State<PaginaComandaDesocupada> {
       final value = await servicoCardapio.listarPorId(
           widget.idComandaPedido!, widget.tipo, 'Não');
       if (!mounted) return;
-      if (value.id != widget.idComandaPedido) {
-        throw StateError('Atendimento diferente do solicitado.');
+      final recurso =
+          widget.tipo == TipoCardapio.mesa ? value.idMesa : value.idComanda;
+      if (value.id != widget.idComandaPedido ||
+          recurso != widget.id ||
+          value.status != 'Andamento') {
+        setState(() {
+          erroConsulta = value.status == 'Fechamento'
+              ? 'Reabra a conta para editar o atendimento.'
+              : 'O atendimento mudou. Volte à lista e selecione novamente.';
+        });
+        return;
       }
       setState(() {
         dados = value;

@@ -332,73 +332,87 @@ void main() {
     });
   }
 
-  testWidgets('toque no card de adicional soma uma unidade', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final usuario = UsuarioProvedor()
-      ..setUsuario(UsuarioModelo(
-          empresa: '32', configuracoes: fixture.ConfiguracoesTeste('media')));
-    final cardapio = ProvedorCardapio(fixture.CategoriasTeste(), usuario);
-    Modular.init(
-        fixture.ModuloTeste(cardapio, usuario, fixture.ProdutosTeste()));
-    final provedor = Modular.get<ProvedorProduto>();
-    provedor.valorVendaOriginal = 57;
-    provedor.opcoesPacotesListaFinal = [
-      ModeloOpcoesPacotes(
-          id: 7, titulo: 'Adicionais', obrigatorio: false, dados: []),
-    ];
-    final milho = ModeloDadosOpcoesPacotes(
-      id: '7',
-      nome: 'Milho',
-      valor: '3',
-      quantidade: 5,
-      quantMaxima: 2,
-      excluir: true,
-      somenteMetadeBorda: true,
-    );
-    final grupo = ModeloOpcoesPacotes(
-        id: 7, titulo: 'Adicionais', obrigatorio: false, dados: [milho]);
-    addTearDown(() {
-      Modular.destroy();
-      cardapio.dispose();
-      usuario.dispose();
-    });
+  for (final limite in [1, 2, 3]) {
+    testWidgets('toque no card e no mais preserva o adicional no limite de $limite', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final usuario = UsuarioProvedor()
+        ..setUsuario(UsuarioModelo(
+            empresa: '32', configuracoes: fixture.ConfiguracoesTeste('media')));
+      final cardapio = ProvedorCardapio(fixture.CategoriasTeste(), usuario);
+      Modular.init(
+          fixture.ModuloTeste(cardapio, usuario, fixture.ProdutosTeste()));
+      final provedor = Modular.get<ProvedorProduto>();
+      provedor.valorVendaOriginal = 57;
+      provedor.opcoesPacotesListaFinal = [
+        ModeloOpcoesPacotes(
+            id: 7, titulo: 'Adicionais', obrigatorio: false, dados: []),
+      ];
+      final milho = ModeloDadosOpcoesPacotes(
+        id: '7',
+        nome: 'Milho',
+        valor: '3',
+        quantidade: 5,
+        quantMaxima: limite,
+        excluir: true,
+        somenteMetadeBorda: true,
+      );
+      final grupo = ModeloOpcoesPacotes(
+          id: 7, titulo: 'Adicionais', obrigatorio: false, dados: [milho]);
+      addTearDown(() {
+        Modular.destroy();
+        cardapio.dispose();
+        usuario.dispose();
+      });
 
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: ListenableBuilder(
-          listenable: provedor,
-          builder: (_, child) => CardOpcoesPacotes(
-            kit: false,
-            opcoesPacote: grupo,
-            item: milho,
-            idProduto: '0',
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: provedor,
+            builder: (_, child) => CardOpcoesPacotes(
+              kit: false,
+              opcoesPacote: grupo,
+              item: milho,
+              idProduto: '0',
+            ),
           ),
         ),
-      ),
-    ));
+      ));
 
-    final card = find.byKey(const ValueKey('opcao_7_7'));
-    await tester.tap(card);
-    await tester.pumpAndSettle();
-    final selecionado = provedor.retornarDadosPorID([7], false, '0').single;
-    expect(selecionado.quantidade, 1);
-    expect(selecionado.excluir, isFalse);
-    expect(selecionado.somenteMetadeBorda, isFalse);
-    expect(milho.quantidade, 5);
-    expect(milho.excluir, isTrue);
-    expect(milho.somenteMetadeBorda, isTrue);
-    expect(provedor.valorVenda, 60);
+      final card = find.byKey(const ValueKey('opcao_7_7'));
+      await tester.tap(card);
+      await tester.pumpAndSettle();
+      final selecionado = provedor.retornarDadosPorID([7], false, '0').single;
+      expect(selecionado.quantidade, 1);
+      expect(selecionado.excluir, isFalse);
+      expect(selecionado.somenteMetadeBorda, isFalse);
+      expect(milho.quantidade, 5);
+      expect(milho.excluir, isTrue);
+      expect(milho.somenteMetadeBorda, isTrue);
+      expect(provedor.valorVenda, 60);
+      for (var quantidade = 1; quantidade < limite; quantidade++) {
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        expect(selecionado.quantidade, quantidade + 1);
+      }
 
-    await tester.tap(card);
-    await tester.pumpAndSettle();
-    expect(provedor.retornarDadosPorID([7], false, '0').single.quantidade, 2);
-    expect(provedor.valorVenda, 63);
-    final aumentar = find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Aumentar Milho');
-    expect(tester.widget<IconButton>(aumentar).onPressed, isNull);
-    await tester.tap(card);
-    await tester.pumpAndSettle();
-    expect(selecionado.quantidade, 2);
-    expect(provedor.valorVenda, 63);
-    expect(tester.takeException(), isNull);
-  });
+      final aumentar = find.byTooltip('Aumentar Milho');
+      for (final alvo in [aumentar, aumentar, card]) {
+        await tester.tap(alvo);
+        await tester.pumpAndSettle();
+        expect(provedor.retornarDadosPorID([7], false, '0').single, same(selecionado));
+        expect(selecionado.quantidade, limite);
+        expect(provedor.valorVenda, 57 + 3 * limite);
+        expect(find.text('Selecione no máximo $limite de Milho.'), findsOneWidget);
+      }
+
+      await tester.tap(find.byTooltip('Diminuir Milho'));
+      await tester.pumpAndSettle();
+      expect(provedor.valorVenda, 57 + 3 * (limite - 1));
+      await tester.tap(aumentar);
+      await tester.pumpAndSettle();
+      expect(provedor.retornarDadosPorID([7], false, '0').single.quantidade, limite);
+      expect(provedor.valorVenda, 57 + 3 * limite);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

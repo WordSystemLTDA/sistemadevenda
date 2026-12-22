@@ -3,11 +3,71 @@ import 'package:app/src/modulos/delivery/paginas/widgets/pagamento_delivery.dart
 import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/pagina_delivery.dart';
 import 'package:app/src/modulos/delivery/provedores/provedor_delivery.dart';
+import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'delivery_test.dart';
 
 void main() {
+  for (final caso in ['Pagar Depois', 'pago', 'pago online']) {
+    testWidgets('WhatsApp pergunta a forma de pagamento em pedido $caso',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final pendente = caso == 'Pagar Depois';
+      final servico = ServicoDeliveryTeste()
+        ..atual = pedidoTeste(campos: {
+          'pagamentoPendente': pendente,
+          'somaValorHistorico': pendente ? '0' : '86.00',
+          'lancamentos': [
+            {
+              'nome': pendente ? 'Pagar depois - receber na entrega' : 'Pix',
+              'valor': '86.00',
+            }
+          ],
+          if (caso == 'pago online') ...{
+            'pagamento_online_obrigatorio': true,
+            'pagamento_online_liberado': true,
+            'pagamento_online_status': 'approved',
+            'pagamento_online_tipo': '5',
+          },
+        });
+      servico.respostaLista = () async => [
+            EtapaDelivery.fromMap({
+              'id': '1',
+              'nomeOpcao': 'Aguardando',
+              'nomeBotao': 'Preparar',
+              'tipodeimpressao': '0',
+              'vendas': [servico.atual.dados],
+            })
+          ];
+      final provedor = ProvedorDelivery(servico);
+      addTearDown(provedor.dispose);
+      await tester
+          .pumpWidget(MaterialApp(home: PaginaDelivery(provedor: provedor)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Opções do pedido #14'));
+      await tester.pumpAndSettle();
+      final endereco = find.text('Confirmar Endereço');
+      await tester.scrollUntilVisible(endereco, 160,
+          scrollable: find.byType(Scrollable).last);
+      await tester.pumpAndSettle();
+      final pergunta = find.text('Perguntar Forma de Pagamento');
+      expect(tester.getTopLeft(pergunta).dy, greaterThan(tester.getTopLeft(endereco).dy));
+      await tester.ensureVisible(pergunta);
+      await tester.tap(pergunta);
+      await tester.pumpAndSettle();
+      final aviso = servico.notificacoes.single;
+      expect(aviso.mensagem, MensagemClienteDelivery.formaPagamento);
+      expect(aviso.idDelivery, servico.atual.id);
+      expect(aviso.valorPedido, isEmpty);
+      expect(servico.gravacoes, isEmpty);
+      expect(find.text('Enviado com sucesso!'), findsOneWidget);
+    });
+  }
+
   for (final permitirRecusa in [true, false]) {
     testWidgets('menu ${permitirRecusa ? 'mostra' : 'oculta'} Recusar Pedido conforme a etapa', (tester) async {
       final pedido = pedidoTeste(campos: {'status': 'Pendente'});
@@ -254,6 +314,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Financeiro'), 120,
           scrollable: find.byType(Scrollable).last);
+      await tester.pumpAndSettle();
       expect(find.text('Concluir Pagamento'),
           caso == 'parcial' ? findsOneWidget : findsNothing);
       await tester.scrollUntilVisible(

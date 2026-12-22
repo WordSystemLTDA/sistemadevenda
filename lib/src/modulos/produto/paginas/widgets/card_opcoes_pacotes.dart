@@ -119,7 +119,14 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
     }
     final quantidade = selecionado.quantidade ?? 1;
     if (widget.opcoesPacote.id == 7) {
-      if (diferenca > 0 && !widget.item.podeAumentar(quantidade)) return;
+      if (diferenca > 0 && !widget.item.podeAumentar(quantidade)) {
+        ScaffoldMessenger.of(context)
+          ..removeCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text('Selecione no máximo ${widget.item.quantMaxima} de ${widget.item.nome}.'),
+          ));
+        return;
+      }
       if (diferenca < 0 && quantidade <= widget.item.quantMinima) return;
     }
     if (quantidade + diferenca < 1) {
@@ -217,16 +224,13 @@ class _CardOpcoesPacotesState extends State<CardOpcoesPacotes> {
                         constraints: const BoxConstraints.tightFor(
                             width: 48, height: 48),
                         padding: EdgeInsets.zero,
-                        onPressed:
-                            item.podeAumentar(selecionado?.quantidade ?? 0)
-                                ? () => _alterarQuantidade(1)
-                                : null,
+                        onPressed: () => _alterarQuantidade(1),
                         icon: Icon(Icons.add_circle_outline,
                             size: 24,
                             color:
                                 item.podeAumentar(selecionado?.quantidade ?? 0)
                                     ? cor
-                                    : null),
+                                    : Theme.of(context).disabledColor),
                       ),
                     ]),
                   ),

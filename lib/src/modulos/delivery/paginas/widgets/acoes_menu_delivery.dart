@@ -70,6 +70,11 @@ Future<String?> executarAcaoDelivery(
                   servico: servico,
                   clonar: pedido,
                   semCliente: acao == AcaoPedidoDelivery.clonarSemCliente)));
+    case AcaoPedidoDelivery.perguntarFormaPagamento:
+      return servico.notificarCliente(
+        MensagemClienteDelivery.formaPagamento,
+        idDelivery: pedido.id,
+      );
     case AcaoPedidoDelivery.mensagem1:
     case AcaoPedidoDelivery.mensagem2:
     case AcaoPedidoDelivery.mensagem3:

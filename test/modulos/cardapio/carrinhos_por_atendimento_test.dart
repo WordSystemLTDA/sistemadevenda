@@ -135,6 +135,29 @@ void main() {
     expect(carrinho.itensCarrinho.listaComandosPedidos.single.nome, 'Agua');
   });
 
+  test('garçom reabre e envia duas pesagens em linhas distintas', () async {
+    await abrir('4', '104');
+    for (final peso in [0.2, 0.4]) {
+      expect(await adicionar(produto: produtoCarrinho(quantidade: peso)
+        ..ativarEdQtd = 'Sim'
+        ..valorVenda = '85.00'), isTrue);
+    }
+    await abrir('6', '106');
+    await abrir('4', '104');
+    expect(carrinho.quantidadeExibidaCarrinho, 2);
+    expect(carrinho.itensCarrinho.precoTotal, 51);
+    final itens = await carrinho.obterItensParaFinalizar(carrinho.contexto!);
+    api.resposta = {'sucesso': true, 'mensagem': 'OK'};
+    final resposta = await ServicoCardapio(api, usuario)
+        .inserirProdutosComanda(itens, '0', '104', '4', '0');
+    expect(resposta.$1, isTrue);
+    final envio = jsonDecode(api.chamadas.last.data as String);
+    final produtos = (envio['produtos'] as List)
+        .map((item) => item is String ? jsonDecode(item) : item);
+    expect(produtos.map((p) => p['quantidade']), unorderedEquals([0.2, 0.4]));
+    expect(produtos.every((p) => p['ativarEdQtd'] == 'Sim'), isTrue);
+  });
+
   test('edicao, lixeira e limpar afetam somente o atendimento selecionado',
       () async {
     await abrir('4', '104');

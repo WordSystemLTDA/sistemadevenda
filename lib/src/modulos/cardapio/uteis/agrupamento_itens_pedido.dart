@@ -42,11 +42,12 @@ List<GrupoItensPedido> organizarItensPedido(
   }
 
   final grupos = <String, List<Modelowordprodutos>>{};
-  for (final produto in produtos) {
-    grupos
-        .putIfAbsent(
-            chaveProdutoPedido(produto, paraRepetir: paraRepetir), () => [])
-        .add(produto);
+  for (final (indice, produto) in produtos.indexed) {
+    // Na conta, mesmo pesagens iguais com ID provisório são lançamentos distintos.
+    final chave = !paraRepetir && produtoVendidoPorPeso(produto)
+        ? 'pesagem:$indice'
+        : chaveProdutoPedido(produto, paraRepetir: paraRepetir);
+    grupos.putIfAbsent(chave, () => []).add(produto);
   }
 
   return grupos.values.map((itens) {

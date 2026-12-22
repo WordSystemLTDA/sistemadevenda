@@ -13,6 +13,7 @@ enum AcaoPedidoDelivery {
   mensagem3,
   pix,
   endereco,
+  perguntarFormaPagamento,
   retirada,
   confirmar,
   receber,
@@ -109,6 +110,11 @@ Future<AcaoPedidoDelivery?> mostrarMenuPedidoDelivery(
           AcaoPedidoDelivery.endereco,
           'Confirmar Endereço',
           Icons.location_on_outlined
+        ),
+        (
+          AcaoPedidoDelivery.perguntarFormaPagamento,
+          'Perguntar Forma de Pagamento',
+          Icons.payments_outlined
         ),
         (
           AcaoPedidoDelivery.retirada,

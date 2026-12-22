@@ -343,12 +343,17 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
       );
       if (acao == null || !mounted) return;
       setState(() => _ocupado = pedido.id);
-      final atual = {AcaoPedidoDelivery.cancelar, AcaoPedidoDelivery.recusar}
-              .contains(acao)
-          ? pedido
-          : await _provedor.servico.pedido(pedido.id);
+      final dispensaConsulta = const {
+        AcaoPedidoDelivery.cancelar,
+        AcaoPedidoDelivery.recusar,
+        AcaoPedidoDelivery.perguntarFormaPagamento,
+      }.contains(acao);
+      final atual =
+          dispensaConsulta ? pedido : await _provedor.servico.pedido(pedido.id);
       if (!mounted) return;
-      await executarAcaoDelivery(context, _provedor.servico, atual, acao);
+      final mensagem =
+          await executarAcaoDelivery(context, _provedor.servico, atual, acao);
+      if (mensagem != null && mensagem.isNotEmpty) _mensagem(mensagem);
     } catch (e) {
       _mensagem(e is StateError
           ? e.message.toString()
