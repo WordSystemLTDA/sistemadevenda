@@ -19,6 +19,7 @@ import '../../suporte/captura_tela.dart';
 
 class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
   final chamadas = <Map<String, Object?>>[];
+  TipoCardapio? tipoValidado;
   Completer<void>? aguardando;
   bool finalizou = false;
   String? erro;
@@ -84,7 +85,7 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
       expect(baseCentavos, 3600);
       return (desconto: 360, valorMinimo: 0, descontoMaximo: 0);
     }
-    expect(tipo, TipoCardapio.comanda);
+    tipoValidado = tipo;
     expect(codigo, 'PROMO12345PROMO12345PROMO12345');
     expect(baseCentavos, 4500);
     return (desconto: baseCentavos, valorMinimo: 4500, descontoMaximo: 4500);
@@ -126,6 +127,7 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
     bool enviarChavePixDelivery = false,
   }) async {
     chamadas.add({
+      'tipo': tipo,
       'cupom': cupom,
       'valorDesconto': valorDesconto,
       'forma': pagamentoSelecionado,
@@ -550,52 +552,61 @@ void main() {
     expect(find.textContaining('36,00'), findsWidgets);
   });
 
-  testWidgets('cupom integral fecha a comanda sem receber dinheiro',
-      (tester) async {
-    tester.view.physicalSize = const Size(430, 1100);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(MaterialApp(
-      home: PaginaAcrescimosDescontosAtendimento(
-        fluxo: _fluxo(ModoRecebimentoAtendimento.contaInteira),
-      ),
-    ));
-    final entrada = find.descendant(
-        of: find.byType(CampoCupom), matching: find.byType(TextField));
-    await tester.ensureVisible(entrada);
-    await tester.enterText(entrada, 'promo12345promo12345promo12345');
-    await tester.tap(find.text('Aplicar'));
-    await tester.pumpAndSettle();
-    final camposDesconto = find.descendant(
-      of: find.byType(CampoDescontoDoCupom),
-      matching: find.byType(TextField),
-    );
-    expect(camposDesconto, findsNWidgets(2));
-    expect(tester.widget<TextField>(camposDesconto.first).controller?.text,
-        '100,00%');
-    expect(tester.widget<TextField>(camposDesconto.last).controller?.text,
-        contains('45,00'));
-    expect(
-        tester
-            .widgetList<TextField>(camposDesconto)
-            .every((campo) => campo.readOnly),
-        isTrue);
-    expect(pagamento.chamadas, isEmpty);
-    await tester
-        .tap(find.byKey(const ValueKey('avancar_acrescimos_atendimento')));
-    await tester.pumpAndSettle();
-    await finalizar(tester);
-    expect(find.textContaining('O cupom cobre o saldo'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
-    await tester.pumpAndSettle();
-    final chamada = pagamento.chamadas.single;
-    expect(chamada['cupom'], 'PROMO12345PROMO12345PROMO12345');
-    expect(chamada['valorDesconto'], '45.00');
-    expect(chamada['forma'], 0);
-    expect(chamada['valorLancamento'], 0);
-    expect(chamada['valorAPagar'], 0);
-  });
+  for (final tipo in [
+    TipoCardapio.mesa,
+    TipoCardapio.comanda,
+    TipoCardapio.balcao,
+    TipoCardapio.delivery,
+  ]) {
+    testWidgets('cupom integral fecha $tipo sem receber dinheiro',
+        (tester) async {
+      tester.view.physicalSize = const Size(430, 1100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(
+        home: PaginaAcrescimosDescontosAtendimento(
+          fluxo: _fluxo(ModoRecebimentoAtendimento.contaInteira, tipo: tipo),
+        ),
+      ));
+      final entrada = find.descendant(
+          of: find.byType(CampoCupom), matching: find.byType(TextField));
+      await tester.ensureVisible(entrada);
+      await tester.enterText(entrada, 'promo12345promo12345promo12345');
+      await tester.tap(find.text('Aplicar'));
+      await tester.pumpAndSettle();
+      final camposDesconto = find.descendant(
+        of: find.byType(CampoDescontoDoCupom),
+        matching: find.byType(TextField),
+      );
+      expect(camposDesconto, findsNWidgets(2));
+      expect(tester.widget<TextField>(camposDesconto.first).controller?.text,
+          '100,00%');
+      expect(tester.widget<TextField>(camposDesconto.last).controller?.text,
+          contains('45,00'));
+      expect(
+          tester
+              .widgetList<TextField>(camposDesconto)
+              .every((campo) => campo.readOnly),
+          isTrue);
+      expect(pagamento.chamadas, isEmpty);
+      await tester
+          .tap(find.byKey(const ValueKey('avancar_acrescimos_atendimento')));
+      await tester.pumpAndSettle();
+      await finalizar(tester);
+      expect(find.textContaining('O cupom cobre o saldo'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirmar'));
+      await tester.pumpAndSettle();
+      final chamada = pagamento.chamadas.single;
+      expect(pagamento.tipoValidado, tipo);
+      expect(chamada['tipo'], tipo);
+      expect(chamada['cupom'], 'PROMO12345PROMO12345PROMO12345');
+      expect(chamada['valorDesconto'], '45.00');
+      expect(chamada['forma'], 0);
+      expect(chamada['valorLancamento'], 0);
+      expect(chamada['valorAPagar'], 0);
+    });
+  }
 
   testWidgets('produto recebe parte em dinheiro e preserva o restante',
       (tester) async {
