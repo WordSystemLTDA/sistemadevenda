@@ -391,6 +391,18 @@ class ConfigDelivery {
     return valor == 'almoço' || valor == 'almoco';
   }
 
+  static bool bairroValido(
+      Map<String, dynamic>? endereco, ConfigDelivery? config) {
+    if (endereco?['bairrovalido'] == false) return false;
+    if (endereco?['bairroobrigatorio'] != true &&
+        config?.cobrancaEntrega != '2') {
+      return true;
+    }
+    // O cache de versões anteriores não possui o indicador de validação.
+    return (int.tryParse(endereco?['idbairro']?.toString() ?? '') ?? 0) > 0 &&
+        (endereco?['bairro']?.toString().trim().isNotEmpty ?? false);
+  }
+
   double taxaEntrega(Object? taxaBairro) => switch (cobrancaEntrega) {
         '1' => math.max(0, valorDelivery(valorEntrega) + diferencaEntrega),
         '2' => math.max(0, valorDelivery(taxaBairro) + diferencaEntrega),

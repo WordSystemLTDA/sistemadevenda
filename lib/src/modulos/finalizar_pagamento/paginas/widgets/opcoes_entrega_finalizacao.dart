@@ -290,6 +290,12 @@ class _OpcoesEntregaFinalizacaoState extends State<OpcoesEntregaFinalizacao> {
   }) async {
     final pedido = _pedido;
     if (pedido == null || _salvando) return;
+    if (tipo == '1' && !ConfigDelivery.bairroValido(endereco, _config)) {
+      setState(() =>
+          _erro = 'Selecione um endereço com bairro cadastrado pela empresa.');
+      _controladorEnderecos.expand();
+      return;
+    }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _salvando = true;
