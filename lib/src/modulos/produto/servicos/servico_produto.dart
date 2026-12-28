@@ -37,22 +37,31 @@ class ServicoProduto {
     final sync = Sincronizador.instancia;
     if (sync != null && identical(sync.api, dio)) await sync.configurar();
   }
-  // final sharedPrefs = SharedPrefsConfig();
 
-  // var usuarioProvider = usuarioProvider.getUsuario();
-  // late final empresa = usuarioProvider['empresa'];
-  // late final idUsuario = usuarioProvider['id'];
+  Future<Response<dynamic>> _consultarCatalogo(String rota,
+      {required Map<String, dynamic> queryParameters,
+      Map<String, dynamic>? extra}) async {
+    final cache = dio.cache;
+    if (cache == null || cache.escopo.isEmpty) {
+      return dio.cliente.get(rota,
+          queryParameters: queryParameters, options: Options(extra: extra));
+    }
+    return cache.consultarProduto(RequestOptions(
+        path: rota,
+        baseUrl: await dio.obterServidor(),
+        queryParameters: queryParameters,
+        extra: extra));
+  }
 
   Future<List<Modelowordprodutos>> listarPorCategoria(
       String categoria, int pagina,
       {bool cachePrimeiro = false}) async {
     await _configurarCache();
     final parametros = _parametrosCategoria(categoria, pagina);
-    final response = await dio.cliente.get('produtos/listar_por_categoria.php',
+    final response = await _consultarCatalogo(
+        'produtos/listar_por_categoria.php',
         queryParameters: parametros,
-        options: Options(extra: {
-          if (cachePrimeiro) 'cachePrimeiro': true,
-        }));
+        extra: {if (cachePrimeiro) 'cachePrimeiro': true});
     if (response.statusCode != 200 || response.data.isEmpty == true) return [];
     final produtos = _lerProdutos(response.data as List, parametros);
     _anteciparMontagensDoCatalogo(produtos);
@@ -116,7 +125,7 @@ class ServicoProduto {
     final filtroPersonalizados = usuarioProvedor
         .configbigchef?.mostrarApenasProdutosAtivoVendaHabilitado;
     final response =
-        await dio.cliente.get('produtos/listar.php', queryParameters: {
+        await _consultarCatalogo('produtos/listar.php', queryParameters: {
       'pesquisa': pesquisa,
       'empresa': empresa,
       'categoria': categoria,
@@ -234,7 +243,7 @@ class ServicoProduto {
     await _configurarCache();
     final empresa = usuarioProvedor.usuario!.empresa ?? '';
     final idUsuario = usuarioProvedor.usuario!.id ?? '';
-    final response = await dio.cliente.get(
+    final response = await _consultarCatalogo(
       '/produtos/listar_por_id.php',
       queryParameters: {
         'id': id,
@@ -243,7 +252,7 @@ class ServicoProduto {
         'id_tamanhos_pizza': idtamanhospizza,
         if (modeloRecorrente) 'modelo_recorrente': 'Sim',
       },
-      options: Options(extra: {'atualizarMontagemCardapio': true}),
+      extra: {'atualizarMontagemCardapio': true},
     );
 
     if (response.data == null) return null;
@@ -358,7 +367,8 @@ class ServicoProduto {
     final empresa = usuarioProvedor.usuario?.empresa ?? '';
     final usuario = usuarioProvedor.usuario?.id ?? '';
     final escopo = dio.cache?.escopo ?? '';
-    return '$escopo|$empresa|$usuario|$id|$tamanho|$modeloRecorrente';
+    final geracao = dio.cache?.geracaoProdutos;
+    return '$escopo|$geracao|$empresa|$usuario|$id|$tamanho|$modeloRecorrente';
   }
 
   bool _idCardapioValido(String? id) =>

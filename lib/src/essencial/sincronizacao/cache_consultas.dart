@@ -19,6 +19,12 @@ class CacheConsultas extends Interceptor {
   DateTime? _ultimaFalha;
   final Set<String> _atualizando = {};
   int _geracaoAtendimento = 0;
+  int get geracaoAtendimento => _geracaoAtendimento;
+  int _geracaoProdutos = 0;
+  int get geracaoProdutos => _geracaoProdutos;
+  int _produtosInvalidadosEm = 0;
+  final _leiturasProdutos =
+      <(String, int, String), Future<Response<dynamic>>>{};
   void Function()? aoAtualizar;
   void Function()? aoConectar;
 
@@ -128,8 +134,100 @@ class CacheConsultas extends Interceptor {
           ..remove('_atualizacao'),
       ]);
 
-  // Catalogo e formas de pagamento precisam refletir o cadastro atual a cada
-  // leitura. O retrato persistido fica reservado para uma falha de conexao.
+  void invalidarProdutos() {
+    _geracaoProdutos++;
+    _produtosInvalidadosEm = DateTime.now().millisecondsSinceEpoch;
+  }
+
+  static bool _produtosUtilizaveis(RequestOptions opcoes, dynamic dados) {
+    bool utilizavel(dynamic item) =>
+        item is Map &&
+        item['ativo'] == 'Sim' &&
+        item['descontoProduto'] == null &&
+        item['id'] != null &&
+        item['valorVenda'] != null;
+    if (caminho(opcoes) == 'produtos/listar_por_id.php') {
+      return utilizavel(dados) &&
+          '${dados['id']}' == '${opcoes.queryParameters['id']}';
+    }
+    return dados is List && dados.isNotEmpty && dados.every(utilizavel);
+  }
+
+  // Em uma conexão lenta, liberar apenas leituras recentes do cardápio.
+  // O GET continua alimentando o SQLite mesmo após devolver os dados locais.
+  Future<Response<dynamic>> consultarProduto(RequestOptions opcoes) {
+    Future<Response<dynamic>> enviar() => cliente.get(opcoes.path,
+        queryParameters: opcoes.queryParameters,
+        options:
+            Options(extra: {...opcoes.extra, 'servidorFixo': opcoes.baseUrl}));
+
+    if (!_permitido(opcoes) ||
+        !servidorDisponivel ||
+        opcoes.extra['cachePrimeiro'] == true ||
+        opcoes.queryParameters['modelo_recorrente'] == 'Sim' ||
+        !const {
+          'produtos/listar.php',
+          'produtos/listar_por_id.php',
+          'produtos/listar_por_categoria.php',
+        }.contains(caminho(opcoes))) {
+      return enviar();
+    }
+
+    final alvo = escopo;
+    final geracao = _geracaoProdutos;
+    final chaveProduto = chave(opcoes);
+    final identificador = (alvo, geracao, chaveProduto);
+    final pendente = _leiturasProdutos[identificador];
+    if (pendente != null) return pendente;
+
+    final resultado = Completer<Response<dynamic>>();
+    _leiturasProdutos[identificador] = resultado.future;
+    bool mesmoEscopo() => escopo == alvo && servidor == opcoes.baseUrl;
+    final espera = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final consulta = await banco.consulta(alvo, chaveProduto);
+        if (consulta == null ||
+            resultado.isCompleted ||
+            !mesmoEscopo() ||
+            geracao != _geracaoProdutos) {
+          return;
+        }
+        final atualizada = consulta['atualizado'] as int;
+        final idade = DateTime.now().millisecondsSinceEpoch - atualizada;
+        if (atualizada <= _produtosInvalidadosEm ||
+            idade < 0 ||
+            idade > const Duration(minutes: 2).inMilliseconds) {
+          return;
+        }
+        final dados = jsonDecode(consulta['valor'] as String);
+        if (!_produtosUtilizaveis(opcoes, dados)) return;
+        resultado.complete(Response(
+            requestOptions: opcoes,
+            statusCode: 200,
+            data: dados,
+            extra: {'cacheLocal': true, 'atualizandoEmSegundoPlano': true}));
+      } catch (_) {
+        // Sem um retrato utilizavel, manter a consulta original.
+      }
+    });
+    unawaited(enviar().then<void>((resposta) {
+      if (resultado.isCompleted) return;
+      if (!mesmoEscopo()) {
+        resultado.completeError(DioException(
+            requestOptions: opcoes, type: DioExceptionType.cancel));
+        return;
+      }
+      resultado.complete(resposta);
+    }, onError: (Object erro, StackTrace pilha) {
+      if (!resultado.isCompleted) resultado.completeError(erro, pilha);
+    }).whenComplete(() {
+      espera.cancel();
+      _leiturasProdutos.remove(identificador);
+    }));
+    return resultado.future;
+  }
+
+  // Iniciar o HTTP antes de qualquer leitura em disco quando houver rede.
   static bool _exigeConsultaAtual(String rota) =>
       _atendimento(rota) ||
       rota == _rotaClientes ||
@@ -265,6 +363,9 @@ class CacheConsultas extends Interceptor {
     final alvo = escopo;
     options.extra['escopoCache'] = alvo;
     options.extra['geracaoAtendimento'] = _geracaoAtendimento;
+    if (caminho(options).startsWith('produtos/')) {
+      options.extra['geracaoProdutos'] = _geracaoProdutos;
+    }
     if (options.extra['cachePrimeiro'] == true) {
       try {
         final consulta = await banco.consulta(alvo, chave(options));
@@ -277,7 +378,7 @@ class CacheConsultas extends Interceptor {
             !(dados is List &&
                 dados.isEmpty &&
                 caminho(options) == 'produtos/listar_por_categoria.php')) {
-          _atualizar(options, alvo);
+          _atualizar(options, alvo, anterior: consulta?['valor'] as String?);
           return handler.resolve(Response(
               requestOptions: options,
               statusCode: 200,
@@ -337,6 +438,9 @@ class CacheConsultas extends Interceptor {
     final alvo = response.requestOptions.extra['escopoCache'] as String?;
     if (alvo != null &&
         alvo == escopo &&
+        (response.requestOptions.extra['geracaoProdutos'] ??
+                _geracaoProdutos) ==
+            _geracaoProdutos &&
         (!_atendimento(caminho(response.requestOptions)) ||
             (response.requestOptions.extra['geracaoAtendimento'] ??
                     _geracaoAtendimento) ==
@@ -401,7 +505,7 @@ class CacheConsultas extends Interceptor {
     handler.next(err);
   }
 
-  void _atualizar(RequestOptions opcoes, String alvo) {
+  void _atualizar(RequestOptions opcoes, String alvo, {String? anterior}) {
     final identificador = '$alvo:${chave(opcoes)}';
     if (!_atualizando.add(identificador)) return;
     if (_ultimaFalha != null &&
@@ -411,7 +515,7 @@ class CacheConsultas extends Interceptor {
     }
     unawaited(() async {
       try {
-        await cliente.fetch(opcoes.copyWith(
+        final resposta = await cliente.fetch(opcoes.copyWith(
           connectTimeout: const Duration(seconds: 3),
           receiveTimeout: const Duration(seconds: 8),
           extra: {
@@ -420,7 +524,14 @@ class CacheConsultas extends Interceptor {
             'servidorFixo': opcoes.baseUrl
           },
         ));
-        if (alvo == escopo) aoAtualizar?.call();
+        if (alvo != escopo) return;
+        if (anterior != null &&
+            (caminho(opcoes).startsWith('produtos/') ||
+                caminho(opcoes).startsWith('categorias/')) &&
+            jsonEncode(resposta.data) == anterior) {
+          return;
+        }
+        aoAtualizar?.call();
       } catch (_) {
         // O ultimo retrato valido continua disponivel durante a reconexao.
       } finally {

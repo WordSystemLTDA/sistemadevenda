@@ -51,6 +51,7 @@ class _InformacoesTeste extends Fake implements InformacoesRetornoModelo {
 }
 
 class _BalcaoTeste extends Fake implements ServicoBalcao {
+  bool falharFinanceiro = false;
   late final String tipoNaLista;
   late final String tipoNoPedido;
 
@@ -91,17 +92,19 @@ class _BalcaoTeste extends Fake implements ServicoBalcao {
 
   @override
   Future<List<Modelolistafinanceirovenda>> listarFinanceiroVenda(
-          String idVenda) async =>
-      [
-        Modelolistafinanceirovenda(
-          descricaoMov: '',
-          documentoMov: '',
-          entradaMov: 'Dinheiro',
-          vencimentoMovF: '',
-          valorMovF: '10,00',
-          statusMov: 'Recebido',
-        ),
-      ];
+      String idVenda) async {
+    if (falharFinanceiro) throw StateError('Rede caiu após o pagamento');
+    return [
+      Modelolistafinanceirovenda(
+        descricaoMov: '',
+        documentoMov: '',
+        entradaMov: 'Dinheiro',
+        vencimentoMovF: '',
+        valorMovF: '10,00',
+        statusMov: 'Recebido',
+      ),
+    ];
+  }
 }
 
 class _ModuloTeste extends ModuloFinalizacaoTeste {
@@ -120,9 +123,15 @@ class _ModuloTeste extends ModuloFinalizacaoTeste {
 
 void main() {
   for (final parcelado in [false, true]) {
-    for (final preparoUnido in [false, true]) {
+    for (final (preparoUnido, falha) in [
+      (false, false),
+      (true, false),
+      (true, true)
+    ]) {
       testWidgets(
-          'balcão ${parcelado ? 'parcelado' : 'à vista'} imprime sem número com preparo ${preparoUnido ? 'unido' : 'separado'}',
+          falha
+              ? 'balcão ${parcelado ? 'parcelado' : 'à vista'} não repete pagamento quando a rede cai antes do comprovante'
+              : 'balcão ${parcelado ? 'parcelado' : 'à vista'} imprime sem número com preparo ${preparoUnido ? 'unido' : 'separado'}',
           (tester) async {
         SharedPreferences.setMockInitialValues({
           'conexao': jsonEncode(
@@ -133,6 +142,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         final modulo = _ModuloTeste();
+        modulo.servicoBalcao.falharFinanceiro = falha;
         var pagamentos = 0;
         modulo.api.cliente.interceptors.insert(0,
             InterceptorsWrapper(onRequest: (options, handler) {
@@ -234,6 +244,14 @@ void main() {
         final consumos = modulo.servidor.mensagens
             .where((mensagem) => mensagem['tipoImpressao'] == '2');
         expect(preparos, hasLength(preparoUnido ? 0 : 1));
+        if (falha) {
+          expect(consumos, isEmpty);
+          expect(find.textContaining('Pagamento confirmado.'), findsOneWidget);
+          expect(find.text('Pagar venda'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          encerrar();
+          return;
+        }
         expect(consumos, hasLength(1));
         expect(consumos.single['celularEmpresa'], '(44) 90000-0001');
         expect(consumos.single['cnpjEmpresa'], '12.345.678/0001-90');

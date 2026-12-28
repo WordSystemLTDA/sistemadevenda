@@ -196,6 +196,7 @@ class Sincronizador extends ChangeNotifier {
     if (EventosCatalogo.ehProduto(tipo)) {
       _ultimoCatalogo = null;
       _geracaoCatalogo++;
+      api.cache?.invalidarProdutos();
       if (online) _prepararDados();
       return;
     }
@@ -1185,11 +1186,7 @@ class Sincronizador extends ChangeNotifier {
   Future<void> _prepararFormasPagamento(
       String alvo, String url, String empresa, String idUsuario) async {
     final geracao = _geracaoPagamentos;
-    for (final rota in [
-      'listar_banco_pix',
-      'listar_datas_vendas',
-      'listar_bancos'
-    ]) {
+    for (final rota in ['listar_datas_vendas', 'listar_bancos']) {
       if (alvo != escopo || _descartado) return;
       final resposta = await api.cliente.get('tela_nfe_saida/$rota.php',
           queryParameters: rota == 'listar_bancos'
@@ -2067,24 +2064,32 @@ class Sincronizador extends ChangeNotifier {
                     const Duration(seconds: 60)) {
               continue;
             }
-            for (final mostrar in ['Não', 'Sim']) {
-              final detalhe =
-                  await api.cliente.get('cardapio/listar_por_id.php',
-                      queryParameters: {
-                        'id': id,
-                        'codigoQrcode': 'null',
-                        'empresa': empresa,
-                        'id_usuario': idUsuario,
-                        'tipo': tipo,
-                        'mostrar_itens': mostrar
-                      },
-                      cancelToken: _cancelamentoPreparacao,
-                      options: _opcoes(url, preparacao: true));
-              if (alvo != escopo || _descartado) return;
-              if (detalhe.data is Map && detalhe.data['id']?.toString() == id) {
-                await banco.guardarConsulta(alvo,
-                    CacheConsultas.chave(detalhe.requestOptions), detalhe.data);
-              }
+            // A resposta completa tambem atende ao resumo da mesma conta.
+            final inicio = DateTime.now().millisecondsSinceEpoch;
+            final geracao = api.cache?.geracaoAtendimento;
+            final detalhe = await api.cliente.get('cardapio/listar_por_id.php',
+                queryParameters: {
+                  'id': id,
+                  'codigoQrcode': 'null',
+                  'empresa': empresa,
+                  'id_usuario': idUsuario,
+                  'tipo': tipo,
+                  'mostrar_itens': 'Sim'
+                },
+                cancelToken: _cancelamentoPreparacao,
+                options: _opcoes(url, preparacao: true));
+            if (alvo != escopo || _descartado) return;
+            if (detalhe.data is! Map || detalhe.data['id']?.toString() != id) {
+              continue;
+            }
+            for (final mostrar in ['Sim', 'Não']) {
+              if (geracao != api.cache?.geracaoAtendimento) return;
+              final opcoes = detalhe.requestOptions.copyWith(queryParameters: {
+                ...detalhe.requestOptions.queryParameters,
+                'mostrar_itens': mostrar,
+              });
+              await banco.guardarConsultaPreparada(
+                  alvo, CacheConsultas.chave(opcoes), detalhe.data, inicio);
             }
             _detalhesAtualizados[id] = DateTime.now();
           }
@@ -2100,7 +2105,7 @@ class Sincronizador extends ChangeNotifier {
     final geracao = _geracaoCatalogo;
     final produtos = <Map<String, dynamic>>[];
     for (var pagina = 1;; pagina++) {
-      if (alvo != escopo || _descartado) return;
+      if (alvo != escopo || _descartado || geracao != _geracaoCatalogo) return;
       final resposta = await api.cliente.get(
           'produtos/listar_por_categoria.php',
           queryParameters: {
@@ -2113,7 +2118,7 @@ class Sincronizador extends ChangeNotifier {
           options: _opcoes(url, preparacao: true));
       if (resposta.data is! List) throw StateError('Cardapio invalido.');
       final itens = List<Map<String, dynamic>>.from(resposta.data as List);
-      if (alvo != escopo || _descartado) return;
+      if (alvo != escopo || _descartado || geracao != _geracaoCatalogo) return;
       await banco.guardarConsultaPreparada(
           alvo, CacheConsultas.chave(resposta.requestOptions), itens, inicio);
       produtos.addAll(itens);
@@ -2122,7 +2127,9 @@ class Sincronizador extends ChangeNotifier {
     final detalhes = <String, dynamic>{};
     for (final produto in produtos) {
       if (produto['detalhesCompletos'] == true) {
-        if (alvo != escopo || _descartado) return;
+        if (alvo != escopo || _descartado || geracao != _geracaoCatalogo) {
+          return;
+        }
         await banco.guardarConsultaPreparada(
             alvo,
             CacheConsultas.chave(RequestOptions(
@@ -2159,7 +2166,9 @@ class Sincronizador extends ChangeNotifier {
           throw StateError(
               'Nao foi possivel preparar todas as opcoes do cardapio.');
         }
-        if (alvo != escopo || _descartado) return;
+        if (alvo != escopo || _descartado || geracao != _geracaoCatalogo) {
+          return;
+        }
         // Cada detalhe completo fica duravel antes da proxima consulta. Uma
         // queda no meio do catalogo nao descarta os produtos ja preparados.
         await banco.guardarConsultaPreparada(
@@ -2176,7 +2185,7 @@ class Sincronizador extends ChangeNotifier {
         queryParameters: {'empresa': empresa},
         cancelToken: _cancelamentoPreparacao,
         options: _opcoes(url, preparacao: true));
-    if (alvo != escopo || _descartado) return;
+    if (alvo != escopo || _descartado || geracao != _geracaoCatalogo) return;
     final especiais = <String, dynamic>{
       for (final categoria in categorias.data as List)
         if (categoria['produtosPromocao'] is List)

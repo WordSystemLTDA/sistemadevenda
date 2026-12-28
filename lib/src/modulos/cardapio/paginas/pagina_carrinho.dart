@@ -910,7 +910,9 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
                     padding: const EdgeInsets.only(right: 6),
                     child: IconButton(
                       tooltip: 'Esvaziar',
-                      onPressed: _ocupado || _finalizacao.pedidoRegistrado
+                      onPressed: carregando ||
+                              _ocupado ||
+                              _finalizacao.pedidoRegistrado
                           ? null
                           : _confirmarLimpar,
                       icon: Icon(Icons.delete_sweep_outlined, color: cs.error),
@@ -985,7 +987,7 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
               // O Delivery já registrado permanece disponível para
               // conferência. As ações de edição são bloqueadas pelo card.
               ignoring: _ocupado,
-              child: carregando
+              child: carregando && itens.isEmpty
                   ? const Center(child: CircularProgressIndicator())
                   : itens.isEmpty
                       ? _EstadoVazio(cs: cs)
@@ -1010,6 +1012,12 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    if (carregando)
+                                      const Padding(
+                                        padding: EdgeInsets.only(bottom: 8),
+                                        child: LinearProgressIndicator(
+                                            minHeight: 2),
+                                      ),
                                     Text(
                                         dados?.nome?.trim().isNotEmpty == true
                                             ? dados!.nome!
@@ -1038,7 +1046,8 @@ class _PaginaCarrinhoState extends State<PaginaCarrinho>
                               idMesa: _idMesa,
                               index: index,
                               value: resumo,
-                              somenteLeitura: _finalizacao.pedidoRegistrado ||
+                              somenteLeitura: carregando ||
+                                  _finalizacao.pedidoRegistrado ||
                                   item.brindePendentePreparo,
                               aoPersonalizarNovoCombo: () =>
                                   _abrirNovoCombo(item),

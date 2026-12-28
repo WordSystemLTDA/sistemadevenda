@@ -26,7 +26,15 @@ class PaginaSelecionarPagamentoAtendimento extends StatefulWidget {
 class _PaginaSelecionarPagamentoAtendimentoState
     extends State<PaginaSelecionarPagamentoAtendimento> {
   final _servico = Modular.get<ServicoFinalizarPagamento>();
-  List<BancoPixModelo> _formas = const [];
+  // As quatro formas básicas são locais. Apenas as adicionais dependem da
+  // consulta de permissões e da disponibilidade do banco.
+  final _basicas = [
+    BancoPixModelo(id: '1', nome: 'Dinheiro'),
+    BancoPixModelo(id: '2', nome: 'Conta'),
+    BancoPixModelo(id: '3', nome: 'Débito'),
+    BancoPixModelo(id: '4', nome: 'Crédito'),
+  ];
+  late List<BancoPixModelo> _formas = _basicas;
   int _selecionado = 1;
   bool _carregando = true;
   MonitorAtualizacaoTela? _monitorFormas;
@@ -53,19 +61,14 @@ class _PaginaSelecionarPagamentoAtendimentoState
   }
 
   Future<void> _carregar() async {
-    final formas = <BancoPixModelo>[
-      BancoPixModelo(id: '1', nome: 'Dinheiro'),
-      BancoPixModelo(id: '2', nome: 'Conta'),
-      BancoPixModelo(id: '3', nome: 'Débito'),
-      BancoPixModelo(id: '4', nome: 'Crédito'),
-    ];
+    final formas = [..._basicas];
     try {
       final bancos = widget.fluxo.offline
           ? await _servico.listarBancosSalvos()
           : await _servico.listarBancos();
       formas.addAll(bancos.paraFinalizar(offline: widget.fluxo.offline));
     } catch (_) {
-      if (_formas.isNotEmpty) return;
+      if (!_carregando) return;
       // As formas básicas continuam disponíveis mesmo sem esta consulta.
     }
     if (!mounted) return;
@@ -147,36 +150,37 @@ class _PaginaSelecionarPagamentoAtendimentoState
             ),
           ]),
           const SizedBox(height: 14),
-          if (_carregando)
-            const Center(
-                child: Padding(
-                    padding: EdgeInsets.all(30),
-                    child: CircularProgressIndicator()))
-          else
-            LayoutBuilder(builder: (context, limites) {
-              final textoAmpliado =
-                  MediaQuery.textScalerOf(context).scale(16) > 20;
-              final duasColunas = limites.maxWidth >= 360 && !textoAmpliado;
-              final largura =
-                  duasColunas ? (limites.maxWidth - 10) / 2 : limites.maxWidth;
-              return Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final forma in _formas)
-                    SizedBox(
-                      width: largura,
-                      child: _CardFormaPagamento(
-                        id: int.tryParse(forma.id) ?? 0,
-                        nome: forma.nome,
-                        icone: _icone(int.tryParse(forma.id) ?? 0),
-                        selecionado: _selecionado == int.tryParse(forma.id),
-                        onTap: () => _selecionar(int.tryParse(forma.id) ?? 1),
-                      ),
+          LayoutBuilder(builder: (context, limites) {
+            final textoAmpliado =
+                MediaQuery.textScalerOf(context).scale(16) > 20;
+            final duasColunas = limites.maxWidth >= 360 && !textoAmpliado;
+            final largura =
+                duasColunas ? (limites.maxWidth - 10) / 2 : limites.maxWidth;
+            return Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final forma in _formas)
+                  SizedBox(
+                    width: largura,
+                    child: _CardFormaPagamento(
+                      id: int.tryParse(forma.id) ?? 0,
+                      nome: forma.nome,
+                      icone: _icone(int.tryParse(forma.id) ?? 0),
+                      selecionado: _selecionado == int.tryParse(forma.id),
+                      onTap: () => _selecionar(int.tryParse(forma.id) ?? 1),
                     ),
-                ],
-              );
-            }),
+                  ),
+              ],
+            );
+          }),
+          if (_carregando)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: LinearProgressIndicator(
+                semanticsLabel: 'Buscando outras formas de pagamento',
+              ),
+            ),
         ],
       ),
       bottomNavigationBar: SafeArea(
@@ -189,7 +193,7 @@ class _PaginaSelecionarPagamentoAtendimentoState
           ),
           child: FilledButton.icon(
             key: const ValueKey('avancar_forma_pagamento_atendimento'),
-            onPressed: _carregando ? null : _avancar,
+            onPressed: _avancar,
             icon: const Icon(Icons.arrow_forward_rounded),
             label: const Text('Avançar',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),

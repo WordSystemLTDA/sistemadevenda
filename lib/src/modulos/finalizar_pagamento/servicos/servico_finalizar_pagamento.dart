@@ -6,7 +6,6 @@ import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/promocao_pagamento.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
-import 'package:app/src/modulos/finalizar_pagamento/modelos/banco_pix_modelo.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/bancos_ativos_pdv_modelo.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/modelo_datas_vendas.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/parcelas_modelo_pdv.dart';
@@ -503,24 +502,6 @@ class ServicoFinalizarPagamento {
     }
   }
 
-  Future<List<BancoPixModelo>> listarBancoPix() async {
-    final empresa = usuarioProvedor.usuario!.empresa;
-
-    final usuario = usuarioProvedor.usuario!.id;
-    final url =
-        '/tela_nfe_saida/listar_banco_pix.php?empresa=$empresa&id_usuario=$usuario';
-
-    try {
-      final response = await dio.cliente.get(url);
-      var jsonData = response.data;
-
-      return List<BancoPixModelo>.from(jsonData.map((elemento) {
-        return BancoPixModelo.fromMap(elemento);
-      }));
-    } on DioException catch (_) {
-      return [];
-    }
-  }
 
   Future<ModeloDatasVendas?> listarDatasVendas() async {
     final empresa = usuarioProvedor.usuario?.empresa?.trim() ?? '';
