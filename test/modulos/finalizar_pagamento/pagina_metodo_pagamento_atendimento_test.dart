@@ -100,6 +100,7 @@ class _PagamentoFake extends Fake implements ServicoFinalizarPagamento {
         String idVenda,
         double totalPago,
       })> pagarContaAtendimento({
+    int taxaClienteCentavos = 0,
     required String id,
     required String idComanda,
     required String idMesa,

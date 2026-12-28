@@ -1289,6 +1289,7 @@ class ServicoDelivery {
       String? chavePagamento,
       bool confirmarRecorrente = false,
       String? nomePagamento,
+      int taxaClienteCentavos = 0,
       Map<String,String>? cobrancasC6,
       bool enviarChavePix = false,
       String? dataLancamento,
@@ -1340,6 +1341,7 @@ class ServicoDelivery {
       'id': pedido.id,
       if (enviarChavePix && !FilaDeliveryOffline.local(pedido.id))
         'enviarChavePix': true,
+      if (taxaClienteCentavos > 0) 'taxa_cliente_centavos': taxaClienteCentavos,
       if (cobrancasC6 != null) 'cobrancas_c6': cobrancasC6,
       if (chavePagamento != null) 'chavePagamento': chavePagamento,
       if (confirmarRecorrente) 'confirmarRecorrente': true,

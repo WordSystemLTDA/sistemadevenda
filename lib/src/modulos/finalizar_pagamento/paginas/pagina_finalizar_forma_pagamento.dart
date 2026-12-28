@@ -78,6 +78,8 @@ class _PaginaFinalizarFormaPagamentoState
   final ValueNotifier<List<BancoPixModelo>> listaBancoPix = ValueNotifier([]);
   final ValueNotifier<bool> finalizando = ValueNotifier(false);
   final _c6 = RecebimentoC6();
+  int get _baseTaxa => ((double.tryParse(_dinheiroController.text) ?? 0) * 100).round();
+  int get _taxaCliente => widget.forma?.taxaCliente(_baseTaxa) ?? 0;
   final List<TextEditingController> listaBancosControllers = [];
 
   final _dinheiroController = TextEditingController();
@@ -299,6 +301,7 @@ class _PaginaFinalizarFormaPagamentoState
           widget.cupom == null ? acrescimo : valorDelivery(widget.acrescimo),
       chavePagamento: _chavePagamento,
       nomePagamento: widget.nomePagamentoSelecionado,
+      taxaClienteCentavos: _taxaCliente,
       cobrancasC6: comprovantes,
       enviarChavePix: enviarChavePix,
       dataLancamento: widget.recorrencia?.vencimento == null
@@ -571,7 +574,7 @@ class _PaginaFinalizarFormaPagamentoState
                               pedido: provedor.idVenda,
                               cliente: provedorCardapio.idCliente,
                               origem: provedorCardapio.tipo.nomeSimplificado,
-                              centavos: (valor * 100).round());
+                              centavos: (valor * 100).round() + _taxaCliente);
                           if (!context.mounted) return;
                           if (comprovantes == null) {
                             finalizando.value = false;
@@ -634,6 +637,7 @@ class _PaginaFinalizarFormaPagamentoState
                                   .toStringAsFixed(2), // valorAPagarOriginal,
                               provedorBalcao.observacaoDoPedido,
                               nomeForma: widget.nomePagamentoSelecionado,
+                              taxaClienteCentavos: _taxaCliente,
                               cobrancasC6: comprovantes,
                             );
                         if (!mounted) {
@@ -1014,6 +1018,13 @@ class _PaginaFinalizarFormaPagamentoState
                               ),
                             ],
                           ),
+                        ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _dinheiroController,
+                          builder: (_, __, ___) => _taxaCliente <= 0 ? const SizedBox.shrink() : Column(children: [
+                            Text('Taxa de conveniência · ${(_taxaCliente / 100).obterReal()}'),
+                            Text('Total a cobrar · ${((_baseTaxa + _taxaCliente) / 100).obterReal()}', style: Theme.of(context).textTheme.titleMedium),
+                          ]),
                         ),
                         const SizedBox(height: 18),
                         Row(

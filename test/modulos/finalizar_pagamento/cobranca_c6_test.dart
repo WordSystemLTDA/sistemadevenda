@@ -132,6 +132,29 @@ void main() {
     expect(resultado, false);
   });
 
+  test('Mercado Pago conserva a taxa ao usar o código de recorrência', () {
+    final bancos = BancosAtivosPdvModelo.fromMap({
+      'ativoBancoOpcao2': 'Sim',
+      'nomeBancoOpcao2': 'Pix MP',
+      'formasRecebimento': [
+        {
+          'id': '440',
+          'ativo': 'Sim',
+          'nome': 'Pix MP',
+          'registro': '2',
+          'tipoBancoPix': 5,
+          'taxaConveniencia': {'modo': 'percentual', 'valor': 250},
+        },
+      ],
+    });
+    final normal = bancos.paraFinalizar().single;
+    final recorrente = bancos.paraFinalizar(recorrente: true).single;
+    expect(normal.id, '1000440');
+    expect(recorrente.id, '6');
+    expect(normal.taxaCliente(1020), 26);
+    expect(recorrente.taxaCliente(1020), 26);
+  });
+
   test(
       'C6 só por ID, sem confundir com o código posicional 7, recorrência ou venda local',
       () {

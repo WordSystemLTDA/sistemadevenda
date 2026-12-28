@@ -56,6 +56,7 @@ class _DeliveryContaTeste extends ServicoDelivery {
     PedidoDelivery pedido,
     int forma,
     double recebido, {
+    int taxaClienteCentavos = 0,
     double? valorOriginal,
     double? valorAPagar,
     double? desconto,

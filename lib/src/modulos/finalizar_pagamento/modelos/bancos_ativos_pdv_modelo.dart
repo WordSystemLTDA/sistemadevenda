@@ -112,16 +112,17 @@ class BancosAtivosPdvModelo {
       {bool offline = false, bool recorrente = false}) {
     final opcoes = opcoesAdicionais(
         usarSequencia: recorrente, incluirC6: !offline && !recorrente);
-    final tipos = {
+    final porCodigo = {
       for (final forma in formasRecebimento ?? const <Map<String, dynamic>>[])
-        '${forma['id']}': int.tryParse('${forma['tipoBancoPix']}') ?? 0,
+        forma[recorrente ? 'registro' : 'id'].toString(): forma,
     };
     return [
       for (final e in opcoes.entries)
-        BancoPixModelo(
-            id: e.key.toString(),
-            nome: e.value,
-            tipoBancoPix: tipos[(e.key - 1000000).toString()] ?? 0),
+        BancoPixModelo.fromMap({
+          ...?porCodigo[(e.key - (recorrente ? 4 : 1000000)).toString()],
+          'id': e.key.toString(),
+          'nome': e.value,
+        }),
     ];
   }
 

@@ -126,6 +126,7 @@ class ServicoFinalizarPagamento {
     bool salvarOffline = false,
     String nomeForma = '',
     int? pagoConferidoCentavos,
+    int taxaClienteCentavos = 0,
     Map<String,String>? cobrancasC6,
     bool enviarChavePixDelivery = false,
   }) async {
@@ -182,6 +183,7 @@ class ServicoFinalizarPagamento {
       'id_operacao': BancoLocal.novoId(),
       if (enviarChavePixDelivery && tipo == TipoCardapio.delivery && !salvarOffline)
         'enviarChavePix': true,
+      if (taxaClienteCentavos > 0) 'taxa_cliente_centavos': taxaClienteCentavos,
       if (cobrancasC6 != null) 'cobrancas_c6': cobrancasC6,
       if (salvarOffline) 'pago_conferido_centavos': pagoConferidoCentavos,
       'id': id,
@@ -381,6 +383,7 @@ class ServicoFinalizarPagamento {
     String valorAPagarOriginal,
     String obs, {
     String nomeForma = '',
+    int taxaClienteCentavos = 0,
     Map<String,String>? cobrancasC6,
   }) async {
     var idEmpresa = usuarioProvedor.usuario!.empresa;
@@ -393,6 +396,7 @@ class ServicoFinalizarPagamento {
 
     var campos = {
       'id': id,
+      if (taxaClienteCentavos > 0) 'taxa_cliente_centavos': taxaClienteCentavos,
       if (cobrancasC6 != null) 'cobrancas_c6': cobrancasC6,
       'empresa': idEmpresa,
       'id_usuario': idUsuario,

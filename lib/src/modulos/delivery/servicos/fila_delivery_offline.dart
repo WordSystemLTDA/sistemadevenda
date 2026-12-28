@@ -201,6 +201,9 @@ class FilaDeliveryOffline {
                     tx, banco.chaveCarrinhos, jsonEncode(carrinhos));
               }));
 
+  static int _taxaCentavos(Map pagamento) =>
+      int.tryParse('${pagamento['taxa_cliente_centavos']}') ?? 0;
+
   static double _total(Map<String, dynamic> r) {
     var centavos = (valorDelivery(r['valor_da_entrega']) * 100).round() -
         (valorDelivery(r['valor_desconto']) * 100).round() +
@@ -213,6 +216,10 @@ class FilaDeliveryOffline {
               100)
           .round();
     }
+    // O servidor recebe o acréscimo original e valida cada taxa à parte.
+    for (final pagamento in r['pagamentos'] as List) {
+      centavos += _taxaCentavos(pagamento);
+    }
     return centavos / 100;
   }
 
@@ -221,6 +228,7 @@ class FilaDeliveryOffline {
           0,
           (total, p) =>
               total +
+              _taxaCentavos(p) +
               (valorDelivery(p['valor_lancamento']) * 100).round() -
               (valorDelivery(p['valortroco']) * 100).round()) /
       100;
@@ -489,7 +497,8 @@ class FilaDeliveryOffline {
           {
             'nome': _nomePagamentoLocal(p as Map),
             'valor': (valorDelivery(p['valor_lancamento']) -
-                    valorDelivery(p['valortroco']))
+                    valorDelivery(p['valortroco']) +
+                    _taxaCentavos(p) / 100)
                 .toStringAsFixed(2)
           },
         if (r['pagamento_pendente'] == true)
