@@ -605,6 +605,7 @@ class _PaginaFinalizarFormaPagamentoState
                           return;
                         }
 
+                        final tipoSelecionado = provedorCardapio.tipodeentrega;
                         final resultadoPagamento = await context
                             .read<ServicoFinalizarPagamento>()
                             .pagarPedido(
@@ -630,7 +631,7 @@ class _PaginaFinalizarFormaPagamentoState
                               carrinhoProvedor.itensCarrinho.precoTotal
                                   .toStringAsFixed(2), // valoresProduto,
                               false, // novo,
-                              provedorCardapio.tipodeentrega,
+                              tipoSelecionado,
                               carrinhoProvedor
                                   .itensCarrinho.listaComandosPedidos,
                               widget.totalReceber
@@ -721,7 +722,10 @@ class _PaginaFinalizarFormaPagamentoState
                                   nomeEmpresa: vendaBalcao.nomeEmpresa,
                                   produtos: carrinhoProvedor
                                       .itensCarrinho.listaComandosPedidos,
-                                  tipodeentrega: vendaBalcao.idtipodeentrega,
+                                  tipodeentrega:
+                                      vendaBalcao.tipoEntregaComprovante(
+                                    selecionado: tipoSelecionado,
+                                  ),
                                 );
                               }
 
@@ -768,7 +772,11 @@ class _PaginaFinalizarFormaPagamentoState
                                 numeroPedido: numeroPedido,
                                 comanda: 'Balcão $idvenda',
                                 tipodeentrega:
-                                    informacoes.informacoes.tipodeentrega,
+                                    vendaBalcao.tipoEntregaComprovante(
+                                  registrado:
+                                      informacoes.informacoes.tipodeentrega,
+                                  selecionado: tipoSelecionado,
+                                ),
                                 nomeCliente:
                                     (informacoes.informacoes.nomeCliente == ''
                                             ? null

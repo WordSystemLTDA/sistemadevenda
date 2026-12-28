@@ -379,6 +379,7 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
       return;
     }
 
+    final tipoSelecionado = provedorCardapio.tipodeentrega;
     final resultadoPagamento =
         await context.read<ServicoFinalizarPagamento>().pagarPedido(
               provedor.idVenda,
@@ -401,7 +402,7 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
               carrinhoProvedor.itensCarrinho.precoTotal
                   .toStringAsFixed(2), // valoresProduto,
               false, // novo,
-              provedorCardapio.tipodeentrega,
+              tipoSelecionado,
               carrinhoProvedor.itensCarrinho.listaComandosPedidos,
               widget.totalReceber, // valorAPagarOriginal,
               provedorBalcao.observacaoDoPedido,
@@ -475,7 +476,9 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
               observacaoDoPedido: vendaBalcao.observacaoDoPedido,
               nomeEmpresa: vendaBalcao.nomeEmpresa,
               produtos: carrinhoProvedor.itensCarrinho.listaComandosPedidos,
-              tipodeentrega: vendaBalcao.idtipodeentrega,
+              tipodeentrega: vendaBalcao.tipoEntregaComprovante(
+                selecionado: tipoSelecionado,
+              ),
             );
           }
 
@@ -513,7 +516,10 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
             descontoCupom: informacoes.informacoes.descontoCupom,
             numeroPedido: numeroPedido,
             comanda: 'Balcão $idvenda',
-            tipodeentrega: informacoes.informacoes.tipodeentrega,
+            tipodeentrega: vendaBalcao.tipoEntregaComprovante(
+              registrado: informacoes.informacoes.tipodeentrega,
+              selecionado: tipoSelecionado,
+            ),
             nomeCliente: (informacoes.informacoes.nomeCliente == ''
                     ? null
                     : informacoes.informacoes.nomeCliente) ??

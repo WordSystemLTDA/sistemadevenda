@@ -194,8 +194,10 @@ class _CardVendasBalcaoState extends State<CardVendasBalcao> {
                                 observacaoDoPedido: item.observacaoDoPedido,
                                 nomeEmpresa: item.nomeEmpresa,
                                 produtos: informacoes.produtos,
-                                tipodeentrega:
-                                    informacoes.informacoes.tipodeentrega,
+                                tipodeentrega: item.tipoEntregaComprovante(
+                                  registrado:
+                                      informacoes.informacoes.tipodeentrega,
+                                ),
                               );
 
                               // if (sucessoAoImprimir == false) {
@@ -260,8 +262,10 @@ class _CardVendasBalcaoState extends State<CardVendasBalcao> {
                                 descontoCupom: informacoes.informacoes.descontoCupom,
                                 numeroPedido:
                                     informacoes.informacoes.numerodopedido,
-                                tipodeentrega:
-                                    informacoes.informacoes.tipodeentrega,
+                                tipodeentrega: item.tipoEntregaComprovante(
+                                  registrado:
+                                      informacoes.informacoes.tipodeentrega,
+                                ),
                               );
 
                               // if (sucessoAoImprimir == false) {
@@ -325,8 +329,10 @@ class _CardVendasBalcaoState extends State<CardVendasBalcao> {
                                 descontoCupom: informacoes.informacoes.descontoCupom,
                                 numeroPedido:
                                     informacoes.informacoes.numerodopedido,
-                                tipodeentrega:
-                                    informacoes.informacoes.tipodeentrega,
+                                tipodeentrega: item.tipoEntregaComprovante(
+                                  registrado:
+                                      informacoes.informacoes.tipodeentrega,
+                                ),
                                 // '
                                 celularCliente:
                                     informacoes.informacoes.celularcliente,

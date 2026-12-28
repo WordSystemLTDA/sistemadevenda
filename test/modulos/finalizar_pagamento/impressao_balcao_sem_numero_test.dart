@@ -22,6 +22,8 @@ import '../../essencial/utils/impressao_preparo_test.dart' show produto;
 import '../cardapio/finalizacao_carrinhos_test.dart';
 
 class _InformacoesTeste extends Fake implements InformacoesRetornoModelo {
+  _InformacoesTeste(this.tipodeentrega);
+
   @override
   String get valorentrega => '0';
   @override
@@ -43,12 +45,15 @@ class _InformacoesTeste extends Fake implements InformacoesRetornoModelo {
   @override
   String get enderecoempresa => '';
   @override
-  String get tipodeentrega => '2';
+  final String tipodeentrega;
   @override
   String get nomeCliente => 'Cliente teste';
 }
 
 class _BalcaoTeste extends Fake implements ServicoBalcao {
+  late final String tipoNaLista;
+  late final String tipoNoPedido;
+
   @override
   Future<List<ModeloVendasBalcao>> listar(
           int pagina,
@@ -71,8 +76,8 @@ class _BalcaoTeste extends Fake implements ServicoBalcao {
           dataHora: DateTime.now().toIso8601String(),
           valorTotalF: '10.00',
           tamanhoLista: 1,
-          idtipodeentrega: '2',
-          tipodeentrega: 'Retirada',
+          idtipodeentrega: tipoNaLista,
+          tipodeentrega: '',
           nomeEmpresa: 'Restaurante teste',
         ),
       ];
@@ -81,7 +86,7 @@ class _BalcaoTeste extends Fake implements ServicoBalcao {
   Future<RetornoListarPorIdBalcao> listarPorId(String idVenda) async =>
       RetornoListarPorIdBalcao(
         produtos: [produto(computador: 'Bar')],
-        informacoes: _InformacoesTeste(),
+        informacoes: _InformacoesTeste(tipoNoPedido),
       );
 
   @override
@@ -173,6 +178,11 @@ void main() {
         });
         await modulo.selecionar('138', tipo: TipoCardapio.balcao);
         modulo.cardapio.tipo = TipoCardapio.balcao;
+        final tipoEntrega = preparoUnido ? '3' : '2';
+        modulo.cardapio.tipodeentrega = tipoEntrega;
+        modulo.servicoBalcao.tipoNaLista = parcelado ? '0' : tipoEntrega;
+        modulo.servicoBalcao.tipoNoPedido =
+            parcelado || preparoUnido ? '' : tipoEntrega;
         await modulo.adicionar('Produto balcão', '1010');
         Modular.get<ProvedorFinalizarPagamento>().idVenda = '138';
 
@@ -231,6 +241,7 @@ void main() {
         expect(consumos.single['desconto_cupom'], '2.50');
         expect(consumos.single['valordesconto'], '2.50');
         for (final mensagem in [...preparos, ...consumos]) {
+          expect(mensagem['tipodeentrega'], tipoEntrega);
           expect(mensagem['numeroPedido'], '');
           expect(mensagem['comanda'], 'Balcão 138');
           expect(mensagem['tipo'], TipoCardapio.balcao.nome);
