@@ -37,54 +37,26 @@ preparo/LAN e dialogos320/1180px. Analyze dos10 Dart alterados sem apontamentos.
 Nenhuma API real, venda, pagamento ou impressao fisica foi acionada. Publicar
 API42 compativel e recompilar/reiniciar o app.
 
-## Visibilidade do Mercado Pago (14/10/2026)
+## Pagamento online no Delivery (29/12/2026)
 
-Pedidos com `pagamento_online_obrigatorio` e tipo `5` (Pix MP) ou `6`
-(Cartao MP) aparecem no painel somente quando a API confirma `approved` e
-`pagamento_online_liberado`. Pedidos cancelados dessa origem ficam ocultos.
-A projecao abrange etapas, contadores, dados recuperados do cache, notificacoes
-locais e mescla Wi-Fi, sem apagar o JSON original, a fila ou o registro remoto.
-Formas comuns e tipos fora de 5/6 conservam a exibicao existente.
-Copias MP da fila/Wi-Fi nao criam nem substituem o pedido oficial: a resposta
-da API continua sendo a autoridade financeira, inclusive depois de estorno.
+A API 51 mostra as cobranças obrigatórias de Pix e crédito do Mercado Pago
+(tipos 5 e 6) e do C6 Bank (7 e 8) na primeira etapa ativa da empresa.
+O pedido precisa estar com status `Pendente` ou `Aguardando`. O painel inclui
+`pending`, `unknown`, `processing`, `in_process`, `action_required`,
+`authorized` e `rejected`. A lista e os detalhes informam a situação da cobrança.
+Cancelamentos, recusas, estornos e contestações continuam fora do painel.
 
-A consulta periodica de cinco segundos continua mesmo com todas as etapas
-vazias, exibindo automaticamente uma nova aprovacao. Uma resposta que omite
-um MP antes aprovado elimina seu retrato otimista da tela, evitando que um
-estorno/cancelamento volte a aparecer por 45 segundos. Preparo, recebimento
-e impressao conservam as validacoes financeiras anteriores. Recompilar o app
-e publicar a listagem compativel da API; nenhum pagamento ou envio real foi
-executado nesta validacao.
+O botão **Preparar**, a seleção em lote e a impressão ficam bloqueados até
+a API confirmar `pagamento_online_status=approved` e `pagamento_online_liberado=true`.
+O servidor exige que o valor pago cubra o total do pedido. A opção Pagar Depois
+e lançamentos locais não substituem essa confirmação. O operador não pode
+receber manualmente nem mudar a forma de pagamento, mesmo após a aprovação.
 
-Validacao: 213 testes Flutter aprovados (40 de visibilidade/pagamento/Wi-Fi/
-atualizacao e 173 de fluxo comum, fila, finalizacao, ordenacao e preparo).
-Analyze dos cinco arquivos Dart alterados sem apontamentos.
-
-## Pagamento online pelo Mercado Pago (13/10/2026)
-
-O checkout Delivery identifica as cobrancas Pix/cartao pelos campos
-`pagamento_online_obrigatorio`, `pagamento_online_tipo`,
-`pagamento_online_status` e `pagamento_online_liberado`. Na regra inicial, o
-pedido ficava visivel com **Preparar** desabilitado ate a API confirmar
-`approved` e a liberacao; essa exibicao foi substituida pela regra de
-14/10/2026 acima. Saldo local, Pagar Depois e recebimento manual nao
-substituem a confirmacao do provedor financeiro.
-
-Menu/detalhes nao permitem mudar valor, pagamento ou entrega dessa cobranca.
-Preparo e comprovantes ficam bloqueados na geracao, mesmo por uma rota antiga;
-recebimento, conclusao e mudanca de etapa tambem validam o estado. O polling
-existente atualiza a tela depois da aprovacao, e o desktop processa o preparo
-automatico quando sua preferencia estiver ativa. Respostas `jaNaEtapa` nao
-reimprimem uma etapa que outra central ja confirmou. A API prevalece sobre um
-pagamento local antigo depois de rejeicao/estorno.
-
-Validacao isolada:16testes MP e116regressoes Delivery/recebimento/preparo/Wi-Fi
-aprovados, incluindo telas320/1180px e liberacao pela consulta periodica. Nenhum
-pagamento, impressao fisica ou banco vivo usado. Recompilar o app e publicar o
-contrato compativel da API. As formas comuns permanecem no fluxo existente.
-
-Implementacao mobile no `sistemadevenda`, integrada ao contrato da API39.
-O projeto `sistemarestaurante` fornece os mesmos cadastros e regras de entrega.
+A consulta periódica atualiza o pedido na tela. Uma cópia Wi-Fi não substitui
+o pedido oficial. A API de vendas mantém o filtro de exibição separado das
+validações de preparo e de impressão. Para ativar o fluxo, publicar os arquivos
+`listar_opcoes.php`, `acoes_pedido.php` e `mudar_status_delivery.php` em
+`api_restaurantes_venda/api51/delivery/` e atualizar o aplicativo.
 
 ## Fluxo
 
