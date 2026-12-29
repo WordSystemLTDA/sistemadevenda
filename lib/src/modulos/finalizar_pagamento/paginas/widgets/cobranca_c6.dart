@@ -67,8 +67,8 @@ class RecebimentoC6 {
         cobranca.origem != origem ||
         cobranca.pedido != id ||
         !cobranca.sessaoAtiva) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Confira a cobrança anterior antes de continuar.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Confira a cobrança anterior antes de continuar.')));
       return null;
     }
     _aberto = true;
@@ -94,19 +94,16 @@ class RecebimentoC6 {
 class PaginaCobrancaC6 extends StatefulWidget {
   final ServicoC6 cobranca;
   final RecebimentoC6 historico;
-  const PaginaCobrancaC6(
-      {super.key, required this.cobranca, required this.historico});
+  const PaginaCobrancaC6({super.key, required this.cobranca, required this.historico});
   @override
   State<PaginaCobrancaC6> createState() => _PaginaCobrancaC6State();
 }
 
 class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
   Timer? _consulta, _relogio;
+  final _contagem = ValueNotifier('');
   DialogRoute<bool>? _dialogo;
-  bool _consultando = false,
-      _trocando = false,
-      _imprimindo = false,
-      _encerrada = false;
+  bool _consultando = false, _trocando = false, _imprimindo = false, _encerrada = false;
   bool _sandbox = false, _estimado = false, _parou = false;
   bool _recusado = false;
   String get _banco => _c.forma.mercadoPagoPix ? 'Mercado Pago' : 'C6';
@@ -115,32 +112,22 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
   int? _vencimento;
   DateTime? _limite;
   ServicoC6 get _c => widget.cobranca;
-  String get _valor =>
-      NumberFormat.simpleCurrency(locale: 'pt_BR').format(_c.centavos / 100);
+  String get _valor => NumberFormat.simpleCurrency(locale: 'pt_BR').format(_c.centavos / 100);
   bool get _vencido => _limite != null && !clock.now().isBefore(_limite!);
   bool get _ativa =>
-      mounted &&
-      !_encerrada &&
-      !_trocando &&
-      !_parou &&
-      !_vencido &&
-      _codigo.isNotEmpty;
+      mounted && !_encerrada && !_trocando && !_parou && !_vencido && _codigo.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
     _acompanhar();
-    _relogio = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _encerrada || _limite == null) return;
-      if (_vencido) _fecharEnvio();
-      setState(() {});
-    });
   }
 
   @override
   void dispose() {
     _consulta?.cancel();
     _relogio?.cancel();
+    _contagem.dispose();
     super.dispose();
   }
 
@@ -169,10 +156,11 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
     _acompanhar();
   }
 
-  Future<void> _acompanhar() async {
+  Future<void> _acompanhar({bool manual = false}) async {
     if (_consultando || _encerrada) return;
     _consulta?.cancel();
     _consultando = true;
+    if (manual) setState(() {});
     final trocar = _trocando;
     var segundos = 5;
     try {
@@ -181,7 +169,8 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       final status = dados['status'];
       _sandbox = dados['ambiente'] == 'sandbox';
       if (_c.forma.mercadoPagoPix && status == 'pagador') {
-        throw StateError('Atualize a API do caixa para gerar o Pix do Mercado Pago automaticamente.');
+        throw StateError(
+            'Atualize a API do caixa para gerar o Pix do Mercado Pago automaticamente.');
       }
       if (!_c.pix && dados['parcelas'] is int) _parcelas = dados['parcelas'];
       if (!_c.pix && status == 'parcelas') {
@@ -200,15 +189,13 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
         return;
       }
       if (status == 'incerta') {
-        throw StateError(
-            'Confira a cobrança no $_banco antes de receber novamente.');
+        throw StateError('Confira a cobrança no $_banco antes de receber novamente.');
       }
       _codigo = status == 'pending' ? dados['codigo']?.toString() ?? '' : '';
       if (dados['vence_em'] is int && dados['agora'] is int) {
         _estimado = dados['prazo_estimado'] == true;
         _vencimento = dados['vence_em'];
-        _limite = clock.now()
-            .add(Duration(seconds: _vencimento! - (dados['agora'] as int)));
+        _limite = clock.now().add(Duration(seconds: _vencimento! - (dados['agora'] as int)));
       }
       if (trocar) _trocando = false;
       _mensagem = trocar
@@ -228,18 +215,16 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
         _trocando = false;
         _codigo = '';
       }
-      _mensagem =
-          'Sem confirmação do $_banco. Nova consulta automática em instantes.';
+      _mensagem = 'Sem confirmação do $_banco. Nova consulta automática em instantes.';
       segundos = 10;
     } finally {
       _consultando = false;
       if (mounted && !_encerrada) {
         if (!_ativa) _fecharEnvio();
+        _atualizarRelogio();
         setState(() {});
         if (!_parou) {
-          _consulta = Timer(
-              Duration(seconds: !trocar && _trocando ? 0 : segundos),
-              _acompanhar);
+          _consulta = Timer(Duration(seconds: !trocar && _trocando ? 0 : segundos), _acompanhar);
         }
       }
     }
@@ -281,9 +266,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       if (_ativa) widget.historico._impressao = DateTime.now();
     } catch (erro) {
       if (_ativa) {
-        _aviso = erro is StateError
-            ? erro.message
-            : 'Confira a impressora antes de repetir.';
+        _aviso = erro is StateError ? erro.message : 'Confira a impressora antes de repetir.';
       }
     } finally {
       if (mounted) setState(() => _imprimindo = false);
@@ -303,12 +286,26 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
     if (_ativa) setState(() => _aviso = 'Não foi possível abrir o C6 Pay.');
   }
 
-  String get _tempo {
-    if (_limite == null || !_ativa) return '';
-    final segundos = (_limite!.difference(clock.now()).inMilliseconds / 1000).ceil();
+  void _atualizarRelogio() {
+    _relogio?.cancel();
+    final restante = _limite?.difference(clock.now()) ?? Duration.zero;
+    if (restante <= Duration.zero || _parou || _trocando) {
+      _contagem.value = '';
+      return;
+    }
+    final segundos = (restante.inMicroseconds / Duration.microsecondsPerSecond).ceil();
     final minutos = (segundos ~/ 60).toString().padLeft(2, '0');
     final resto = (segundos % 60).toString().padLeft(2, '0');
-    return '${_estimado ? "≈ " : ""}$minutos:$resto';
+    _contagem.value = '${_estimado ? "≈ " : ""}$minutos:$resto';
+    // Alinha cada virada ao prazo do banco, mesmo após uma consulta demorada.
+    _relogio = Timer(restante - Duration(seconds: segundos - 1), () {
+      if (!mounted || _encerrada) return;
+      _atualizarRelogio();
+      if (_vencido) {
+        _fecharEnvio();
+        setState(() {});
+      }
+    });
   }
 
   String get _situacao {
@@ -326,7 +323,9 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: ParcelasC6(
-          centavos: _c.centavos, maximo: _maximo, minimo: _minimo,
+          centavos: _c.centavos,
+          maximo: _maximo,
+          minimo: _minimo,
           confirmar: _escolherParcelas,
         ),
       );
@@ -334,10 +333,13 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
     if (_trocando || _parou || _vencido || (!_ativa && _mensagem.isNotEmpty)) {
       final texto = _trocando
           ? 'Verificando a troca com o $_banco…'
-          : _parou ? _mensagem
-          : _vencido ? 'Consultando o banco. Se já pagou, aguarde a confirmação.'
-          : _mensagem;
-      return Padding(padding: const EdgeInsets.all(24),
+          : _parou
+              ? _mensagem
+              : _vencido
+                  ? 'Consultando o banco. Se já pagou, aguarde a confirmação.'
+                  : _mensagem;
+      return Padding(
+        padding: const EdgeInsets.all(24),
         child: Column(children: [
           if (_parou)
             Icon(Icons.error_outline_rounded, color: Theme.of(context).colorScheme.error, size: 40)
@@ -368,24 +370,31 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       ),
       if (horario != null)
         Text('Último envio às ${DateFormat.Hms().format(horario)}',
-          textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+            textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
     ]);
   }
 
   Widget _acoes(bool liberarSaida) {
     final historico = widget.historico;
-    final trocar = _acao(Icons.swap_horiz_rounded,
-        _codigo.isEmpty ? 'Voltar' : 'Trocar pagamento', liberarSaida ? _trocar : null);
+    final trocar = _acao(Icons.swap_horiz_rounded, _codigo.isEmpty ? 'Voltar' : 'Trocar pagamento',
+        liberarSaida ? _trocar : null);
     if (!_ativa) return liberarSaida ? trocar : const SizedBox.shrink();
-    final imprimir = _acao(Icons.print_outlined,
-      _imprimindo ? 'Imprimindo…'
-          : historico._impressao == null ? 'Imprimir QR Code' : 'Reimprimir QR Code',
-      _imprimindo ? null : _imprimir, historico._impressao);
+    final imprimir = _acao(
+        Icons.print_outlined,
+        _imprimindo
+            ? 'Imprimindo…'
+            : historico._impressao == null
+                ? 'Imprimir QR Code'
+                : 'Reimprimir QR Code',
+        _imprimindo ? null : _imprimir,
+        historico._impressao);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_c.pix) ...[
-        _acao(Icons.chat_outlined,
-          historico._envio == null ? 'Enviar Pix pelo WhatsApp' : 'Reenviar Pix pelo WhatsApp',
-          _enviar, historico._envio),
+        _acao(
+            Icons.chat_outlined,
+            historico._envio == null ? 'Enviar Pix pelo WhatsApp' : 'Reenviar Pix pelo WhatsApp',
+            _enviar,
+            historico._envio),
         const SizedBox(height: 8),
       ],
       LayoutBuilder(builder: (context, limites) {
@@ -394,7 +403,9 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
           return Column(children: [imprimir, const SizedBox(height: 8), trocar]);
         }
         return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: imprimir), const SizedBox(width: 8), Expanded(child: trocar),
+          Expanded(child: imprimir),
+          const SizedBox(width: 8),
+          Expanded(child: trocar),
         ]);
       }),
     ]);
@@ -403,51 +414,68 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final liberarSaida = !_imprimindo && !_trocando &&
-        (_parou || _mensagem.isNotEmpty || _codigo.isNotEmpty);
-    final provedor = _c.forma.mercadoPagoPix ? 'Pix · Mercado Pago'
-        : _c.pix ? 'Pix · C6 Bank' : 'Crédito · C6 Bank';
+    final liberarSaida =
+        !_imprimindo && !_trocando && (_parou || _mensagem.isNotEmpty || _codigo.isNotEmpty);
+    final provedor = _c.forma.mercadoPagoPix
+        ? 'Pix · Mercado Pago'
+        : _c.pix
+            ? 'Pix · C6 Bank'
+            : 'Crédito · C6 Bank';
     final gerando = !_parou && !_trocando && !_vencido && _mensagem.isEmpty;
+    final aviso = _c.pix
+        ? 'A confirmação do $_banco é automática. Mantenha esta tela aberta após o pagamento.'
+        : 'Após pagar no C6 Pay, volte a esta tela para acompanhar a confirmação.';
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (voltou, _) {
         if (!voltou && liberarSaida) _trocar();
       },
       child: Scaffold(
-        appBar: barraPagamento(context, titulo: _c.titulo,
-          voltar: liberarSaida ? _trocar : null,
-          exibirAtualizar: _c.pix || _ativa,
-          atualizar: _ativa && !_consultando ? _acompanhar : null),
-        body: SafeArea(child: SingleChildScrollView(
+        appBar: barraPagamento(context,
+            titulo: _c.titulo,
+            voltar: liberarSaida ? _trocar : null,
+            exibirAtualizar: _c.pix || _ativa,
+            atualizar: _ativa && !_consultando ? () => _acompanhar(manual: true) : null),
+        body: SafeArea(
+            child: SingleChildScrollView(
           padding: const EdgeInsets.all(12),
-          child: Center(child: ConstrainedBox(
+          child: Center(
+              child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              PainelPagamento(
-                centavos: _c.centavos, situacao: _situacao, tempo: _tempo,
-                sandbox: _sandbox,
-                aviso: _ativa || gerando
-                    ? _c.pix
-                        ? 'A confirmação do $_banco é automática. Mantenha esta tela aberta após o pagamento.'
-                        : 'Após pagar no C6 Pay, volte a esta tela para acompanhar a confirmação.'
-                    : '',
+              ValueListenableBuilder<String>(
+                valueListenable: _contagem,
+                // O relógio não deve gerar novamente a imagem nem mover a seleção do Pix.
                 child: _conteudo(),
+                builder: (context, tempo, conteudo) => PainelPagamento(
+                  centavos: _c.centavos,
+                  situacao: _situacao,
+                  tempo: _trocando ? '' : tempo,
+                  sandbox: _sandbox,
+                  aviso: _ativa || gerando ? aviso : '',
+                  child: conteudo!,
+                ),
               ),
               if (_ativa && (_mensagem.isNotEmpty || _aviso.isNotEmpty))
-                Padding(padding: const EdgeInsets.only(top: 12),
-                  child: Text([_mensagem, _aviso].where((s) => s.isNotEmpty).join('\n'),
-                    textAlign: TextAlign.center,
-                    style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.error))),
+                Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text([_mensagem, _aviso].where((s) => s.isNotEmpty).join('\n'),
+                        textAlign: TextAlign.center,
+                        style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.error))),
               const SizedBox(height: 12),
               _acoes(liberarSaida),
               const SizedBox(height: 12),
-              Tooltip(message: _c.forma.nome,
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.lock_outline_rounded, size: 14, color: tema.colorScheme.onSurfaceVariant),
-                  const SizedBox(width: 4),
-                  Flexible(child: Text(provedor,
-                    style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant))),
-                ])),
+              Tooltip(
+                  message: _c.forma.nome,
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(Icons.lock_outline_rounded,
+                        size: 14, color: tema.colorScheme.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Flexible(
+                        child: Text(provedor,
+                            style: tema.textTheme.bodySmall
+                                ?.copyWith(color: tema.colorScheme.onSurfaceVariant))),
+                  ])),
             ]),
           )),
         )),

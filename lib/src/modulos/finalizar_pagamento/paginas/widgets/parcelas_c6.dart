@@ -5,11 +5,8 @@ import 'painel_pagamento.dart';
 
 String planoCreditoC6(int total, int vezes) {
   if (vezes == 1) return '1x · Crédito à vista';
-  final valor =
-      NumberFormat.simpleCurrency(locale: 'pt_BR').format(total / vezes / 100);
-  return total % vezes == 0
-      ? '${vezes}x de $valor'
-      : '${vezes}x de aprox. $valor';
+  final valor = NumberFormat.simpleCurrency(locale: 'pt_BR').format(total / vezes / 100);
+  return total % vezes == 0 ? '${vezes}x de $valor' : '${vezes}x de aprox. $valor';
 }
 
 class ParcelasC6 extends StatefulWidget {
@@ -49,14 +46,14 @@ class _ParcelasC6State extends State<ParcelasC6> {
           initialValue: _vezes,
           isExpanded: true,
           menuMaxHeight: 280,
-          decoration: InputDecoration(labelText: 'Parcelas',
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+          decoration: InputDecoration(
+              labelText: 'Parcelas',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
           items: [
             for (var n = 1; n <= widget.maximo; n++)
               DropdownMenuItem(
                 value: n,
-                child: Text(planoCreditoC6(widget.centavos, n),
-                    overflow: TextOverflow.ellipsis),
+                child: Text(planoCreditoC6(widget.centavos, n), overflow: TextOverflow.ellipsis),
               ),
           ],
           onChanged: (n) => setState(() => _vezes = n ?? 1),

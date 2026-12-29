@@ -17,8 +17,7 @@ const _codigo = '000201010212BR.TESTE.ESTE.CODIGO.NAO.GERA.PAGAMENTO.'
     '123456789012345678901234567890123456789012345678901234567890';
 
 class _Cobranca extends Fake implements ServicoC6 {
-  _Cobranca(int tipo)
-      : forma = BancoPixModelo(id: '1000440', nome: 'Banco', tipoBancoPix: tipo);
+  _Cobranca(int tipo) : forma = BancoPixModelo(id: '1000440', nome: 'Banco', tipoBancoPix: tipo);
 
   @override
   final BancoPixModelo forma;
@@ -38,18 +37,20 @@ class _Cobranca extends Fake implements ServicoC6 {
   }
 
   void liberar({int? segundos}) => resposta.complete({
-    'status': 'pending',
-    'codigo': pix ? _codigo : 'https://example.org/',
-    if (!pix) 'parcelas': 2,
-    if (segundos != null) ...{
-      'agora': 500,
-      'vence_em': 500 + segundos,
-      'prazo_estimado': forma.tipoBancoPix == 7,
-    },
-  });
+        'status': 'pending',
+        'codigo': pix ? _codigo : 'https://example.org/',
+        if (!pix) 'parcelas': 2,
+        if (segundos != null) ...{
+          'agora': 500,
+          'vence_em': 500 + segundos,
+          'prazo_estimado': forma.tipoBancoPix == 7,
+        },
+      });
 }
 
-Future<void> _mostrar(WidgetTester t, Widget pagina, {
+Future<void> _mostrar(
+  WidgetTester t,
+  Widget pagina, {
   Size tamanho = const Size(390, 844),
   double escala = 1,
   bool escuro = false,
@@ -59,24 +60,25 @@ Future<void> _mostrar(WidgetTester t, Widget pagina, {
   t.view.physicalSize = tamanho;
   addTearDown(t.view.reset);
   await t.pumpWidget(RepaintBoundary(
-    key: const ValueKey('captura'),
-    child: MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple,
-            brightness: escuro ? Brightness.dark : Brightness.light),
-        appBarTheme: const AppBarThemeData(actionsPadding: EdgeInsets.only(right: 60)),
-      ),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(escala),
-            disableAnimations: reduzirMovimento),
-        child: child!),
-      home: pagina,
-    )));
+      key: const ValueKey('captura'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+              seedColor: Colors.deepPurple,
+              brightness: escuro ? Brightness.dark : Brightness.light),
+          appBarTheme: const AppBarThemeData(actionsPadding: EdgeInsets.only(right: 60)),
+        ),
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(escala), disableAnimations: reduzirMovimento),
+            child: child!),
+        home: pagina,
+      )));
 }
 
-PaginaCobrancaC6 _pagina(_Cobranca banco) => PaginaCobrancaC6(
-    cobranca: banco, historico: RecebimentoC6());
+PaginaCobrancaC6 _pagina(_Cobranca banco) =>
+    PaginaCobrancaC6(cobranca: banco, historico: RecebimentoC6());
 
 void main() {
   setUpAll(carregarFontesDeTeste);
@@ -149,15 +151,75 @@ void main() {
     await t.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Relógio atualiza sem recriar o QR nem perder a seleção', (t) async {
+    final banco = _Cobranca(5)..liberar(segundos: 90);
+    await _mostrar(t, _pagina(banco));
+    await t.pump();
+    await t.ensureVisible(find.text('Ver código Pix'));
+    await t.tap(find.text('Ver código Pix'));
+    await t.pump();
+    expect(find.text('01:30'), findsOneWidget);
+    final imagem = t.widget<QrImageView>(find.byType(QrImageView));
+    final selecao = t.state(find.byType(SelectableText));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('01:29'), findsOneWidget);
+    expect(t.widget<QrImageView>(find.byType(QrImageView)), same(imagem));
+    expect(t.state(find.byType(SelectableText)), same(selecao));
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Crédito C6 exibe parcelas e o link do banco sem ações de Pix', (t) async {
+    final banco = _Cobranca(8)..liberar();
+    await _mostrar(t, _pagina(banco));
+    await t.pumpAndSettle();
+    expect(find.text('Crédito · C6 Pay'), findsOneWidget);
+    expect(find.text('Abrir C6 Pay'), findsOneWidget);
+    expect(find.text('Copiar Pix'), findsNothing);
+    expect(find.text('Tempo restante'), findsNothing);
+    await capturarTela(t, 'pagamento_cartao_c6');
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Os campos seguros do cartão continuam montados ao abrir o teclado', (t) async {
+    await _mostrar(
+        t,
+        CartaoMercadoPago(
+            titulo: 'Mesa 10',
+            centavos: 3450,
+            consultar: (_) async => {
+                  'status': 'cartao',
+                  'ambiente': 'sandbox',
+                  'cards': [],
+                  'publicKey': 'teste',
+                }),
+        tamanho: const Size(320, 568),
+        escala: 1.6);
+    await t.pump();
+    final campos = find.byType(CamposCartaoMercadoPago);
+    final estado = t.state(campos);
+    t.view.viewInsets = const FakeViewPadding(bottom: 290);
+    await t.pump();
+    expect(t.state(campos), same(estado));
+    expect(t.getSize(campos).height, greaterThan(100));
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final tamanho in [
-    const Size(320, 568), const Size(640, 360), const Size(820, 1180), const Size(1280, 720),
+    const Size(320, 568),
+    const Size(640, 360),
+    const Size(820, 1180),
+    const Size(1280, 720),
   ]) {
     final nome = '${tamanho.width.toInt()}x${tamanho.height.toInt()}';
     testWidgets('Pix e C6 Pay em $nome sem movimento e com fonte ampliada', (t) async {
       for (final tipo in [7, 8]) {
         final banco = _Cobranca(tipo);
-        await _mostrar(t, _pagina(banco), tamanho: tamanho, reduzirMovimento: true,
-            escala: tipo == 7 ? 1 : 1.6, escuro: tipo == 8);
+        await _mostrar(t, _pagina(banco),
+            tamanho: tamanho,
+            reduzirMovimento: true,
+            escala: tipo == 7 ? 1 : 1.6,
+            escuro: tipo == 8);
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);
         banco.liberar(segundos: banco.pix ? 1785 : null);
@@ -181,14 +243,18 @@ void main() {
 
   testWidgets('Crédito MP diferencia a confirmação no banco e a recusa', (t) async {
     var consultas = 0;
-    await _mostrar(t, CartaoMercadoPago(
-      titulo: 'Mesa 10', centavos: 3450,
-      consultar: (dados) async {
-        expect(dados, isEmpty);
-        return ++consultas == 1
-            ? {'status':'pending', 'challengeUrl':'https://example.org/'}
-            : {'status':'rejected','mensagem':'Cartão recusado.'};
-      }), tamanho: const Size(320, 568));
+    await _mostrar(
+        t,
+        CartaoMercadoPago(
+            titulo: 'Mesa 10',
+            centavos: 3450,
+            consultar: (dados) async {
+              expect(dados, isEmpty);
+              return ++consultas == 1
+                  ? {'status': 'pending', 'challengeUrl': 'https://example.org/'}
+                  : {'status': 'rejected', 'mensagem': 'Cartão recusado.'};
+            }),
+        tamanho: const Size(320, 568));
     await t.pumpAndSettle();
     expect(find.text('Confirmar no banco'), findsOneWidget);
     expect(find.text('Cancelar cobrança'), findsOneWidget);

@@ -12,8 +12,7 @@ import 'package:webview_windows/webview_windows.dart' as win;
 
 import 'painel_pagamento.dart';
 
-typedef ConsultarCartao = Future<Map<String, dynamic>> Function(
-    Map<String, dynamic> acao);
+typedef ConsultarCartao = Future<Map<String, dynamic>> Function(Map<String, dynamic> acao);
 
 /// Apenas a API autenticada pode aprovar. O formulário comunica tokens de uso único.
 class CartaoMercadoPago extends StatefulWidget {
@@ -28,13 +27,11 @@ class CartaoMercadoPago extends StatefulWidget {
   final ConsultarCartao consultar;
   final String titulo;
 
-  static Future<bool?> abrir(BuildContext context, int centavos,
-      ConsultarCartao consultar, {required String titulo}) {
-    return Navigator.of(context, rootNavigator: true)
-        .push<bool>(MaterialPageRoute(
+  static Future<bool?> abrir(BuildContext context, int centavos, ConsultarCartao consultar,
+      {required String titulo}) {
+    return Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => CartaoMercadoPago(
-          centavos: centavos, consultar: consultar, titulo: titulo),
+      builder: (_) => CartaoMercadoPago(centavos: centavos, consultar: consultar, titulo: titulo),
     ));
   }
 
@@ -45,10 +42,7 @@ class CartaoMercadoPago extends StatefulWidget {
 class _CartaoMercadoPagoState extends State<CartaoMercadoPago> {
   Timer? _timer;
   Map<String, dynamic>? _formulario;
-  bool _ocupado = false,
-      _rejeitado = false,
-      _pendente = false,
-      _sandbox = false;
+  bool _ocupado = false, _rejeitado = false, _pendente = false, _sandbox = false;
   String _mensagem = 'Preparando o cartão…';
   Uri? _desafio;
 
@@ -94,9 +88,7 @@ class _CartaoMercadoPagoState extends State<CartaoMercadoPago> {
       if (status == 'salvo' && salvar && r['linkedCard'] is Map) {
         return Map<String, dynamic>.from(r['linkedCard']);
       }
-      if (status == 'cartao' &&
-          r['publicKey'] is String &&
-          r['cards'] is List) {
+      if (status == 'cartao' && r['publicKey'] is String && r['cards'] is List) {
         _pendente = false;
         _formulario = r;
         return null;
@@ -150,8 +142,8 @@ class _CartaoMercadoPagoState extends State<CartaoMercadoPago> {
       }
     } catch (_) {}
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Confira o pagamento no app do banco.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Confira o pagamento no app do banco.')));
     }
   }
 
@@ -170,13 +162,17 @@ class _CartaoMercadoPagoState extends State<CartaoMercadoPago> {
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Icon(alerta ? Icons.error_outline_rounded : Icons.credit_card_rounded,
-          size: 40, color: alerta ? tema.colorScheme.error : tema.colorScheme.primary),
+            size: 40, color: alerta ? tema.colorScheme.error : tema.colorScheme.primary),
         const SizedBox(height: 12),
-        Text('Crédito · Mercado Pago', textAlign: TextAlign.center,
-          style: tema.textTheme.titleMedium),
+        Text('Crédito · Mercado Pago',
+            textAlign: TextAlign.center, style: tema.textTheme.titleMedium),
         const SizedBox(height: 8),
-        Semantics(liveRegion: true, child: Text(_mensagem, textAlign: TextAlign.center,
-          style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant))),
+        Semantics(
+            liveRegion: true,
+            child: Text(_mensagem,
+                textAlign: TextAlign.center,
+                style:
+                    tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant))),
         if (_ocupado) ...[
           const SizedBox(height: 16),
           const LinearProgressIndicator(),
@@ -184,26 +180,27 @@ class _CartaoMercadoPagoState extends State<CartaoMercadoPago> {
         if (_desafio != null) ...[
           const SizedBox(height: 16),
           FilledButton.icon(
-            style: PainelPagamento.botaoPrincipal(context),
-            onPressed: _abrirBanco,
-            icon: const Icon(Icons.open_in_new_rounded),
-            label: const Text('Confirmar no banco')),
+              style: PainelPagamento.botaoPrincipal(context),
+              onPressed: _abrirBanco,
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: const Text('Confirmar no banco')),
         ],
         if (!_ocupado) ...[
           const SizedBox(height: 12),
           if (_rejeitado)
-            FilledButton(onPressed: () => Navigator.of(context).pop(false),
-              style: PainelPagamento.botaoPrincipal(context),
-              child: const Text('Voltar ao pagamento'))
+            FilledButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                style: PainelPagamento.botaoPrincipal(context),
+                child: const Text('Voltar ao pagamento'))
           else
             OutlinedButton.icon(
-              style: PainelPagamento.botaoSecundario(context),
-              onPressed: () => _consultar(),
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Consultar')),
+                style: PainelPagamento.botaoSecundario(context),
+                onPressed: () => _consultar(),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Consultar')),
           if (_pendente)
-            TextButton(onPressed: () => _consultar(trocar: true),
-              child: const Text('Cancelar cobrança')),
+            TextButton(
+                onPressed: () => _consultar(trocar: true), child: const Text('Cancelar cobrança')),
         ],
       ]),
     );
@@ -220,26 +217,30 @@ class _CartaoMercadoPagoState extends State<CartaoMercadoPago> {
       aviso: formulario == null && _pendente
           ? 'A confirmação é automática. Não repita o pagamento enquanto aguarda a aprovação.'
           : '',
-      child: formulario == null ? _estado() : Stack(fit: StackFit.expand, children: [
-        CamposCartaoMercadoPago(config: formulario,
-          enviar: (dados) => _consultar(cartao: dados)),
-        if (_ocupado) const Align(alignment: Alignment.topCenter,
-          child: LinearProgressIndicator()),
-      ]),
+      child: formulario == null
+          ? _estado()
+          : Stack(fit: StackFit.expand, children: [
+              CamposCartaoMercadoPago(
+                  config: formulario, enviar: (dados) => _consultar(cartao: dados)),
+              if (_ocupado)
+                const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator()),
+            ]),
     );
     return PopScope(
       canPop: !_ocupado,
       child: Scaffold(
-        appBar: barraPagamento(context, titulo: widget.titulo,
-          voltar: _ocupado ? null : () => Navigator.of(context).pop(_rejeitado ? false : null)),
+        appBar: barraPagamento(context,
+            titulo: widget.titulo,
+            voltar: _ocupado ? null : () => Navigator.of(context).pop(_rejeitado ? false : null)),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Align(alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: formulario == null ? SingleChildScrollView(child: painel) : painel,
-              )),
+            child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: formulario == null ? SingleChildScrollView(child: painel) : painel,
+                )),
           ),
         ),
       ),
@@ -250,20 +251,17 @@ class _CartaoMercadoPagoState extends State<CartaoMercadoPago> {
 /// O HTML empacotado usa o Card Payment Brick e o campo seguro de CVV.
 /// Sessão, credenciais privadas e decisão de baixa ficam fora da WebView.
 class CamposCartaoMercadoPago extends StatefulWidget {
-  const CamposCartaoMercadoPago(
-      {super.key, required this.config, required this.enviar});
+  const CamposCartaoMercadoPago({super.key, required this.config, required this.enviar});
   final Map<String, dynamic> config;
   final Future<Map<String, dynamic>?> Function(Map<String, dynamic>) enviar;
   @override
-  State<CamposCartaoMercadoPago> createState() =>
-      _CamposCartaoMercadoPagoState();
+  State<CamposCartaoMercadoPago> createState() => _CamposCartaoMercadoPagoState();
 }
 
 class _CamposCartaoMercadoPagoState extends State<CamposCartaoMercadoPago> {
   static const _host = 'caixa.example';
   static const _asset = 'assets/mercado_pago/cartao.html';
-  final _canal =
-      base64Url.encode(List.generate(24, (_) => Random.secure().nextInt(256)));
+  final _canal = base64Url.encode(List.generate(24, (_) => Random.secure().nextInt(256)));
   win.WebviewController? _windows;
   WebViewController? _mobile;
   StreamSubscription<dynamic>? _mensagens;
@@ -299,8 +297,7 @@ class _CamposCartaoMercadoPagoState extends State<CamposCartaoMercadoPago> {
             .resolve('data/flutter_assets/$_asset')
             .resolve('.')
             .toFilePath();
-        await web.addVirtualHostNameMapping(
-            _host, pasta, win.WebviewHostResourceAccessKind.deny);
+        await web.addVirtualHostNameMapping(_host, pasta, win.WebviewHostResourceAccessKind.deny);
         await web.loadUrl('https://$_host/cartao.html');
       } else {
         final html = await rootBundle.loadString(_asset);
@@ -308,8 +305,7 @@ class _CamposCartaoMercadoPagoState extends State<CamposCartaoMercadoPago> {
         final web = WebViewController();
         _mobile = web;
         await web.setJavaScriptMode(JavaScriptMode.unrestricted);
-        await web.addJavaScriptChannel('CaixaMP',
-            onMessageReceived: (m) => _mensagem(m.message));
+        await web.addJavaScriptChannel('CaixaMP', onMessageReceived: (m) => _mensagem(m.message));
         await web.setNavigationDelegate(NavigationDelegate(
             onNavigationRequest: (req) => !req.isMainFrame ||
                     req.url == 'about:blank' ||
@@ -370,11 +366,8 @@ class _CamposCartaoMercadoPagoState extends State<CamposCartaoMercadoPago> {
         setState(() => _pronto = true);
         await _executar(
             'if (location.host === "$_host" || location.href === "about:blank") window.iniciar?.(${jsonEncode(config)},${jsonEncode(estilo)},"$_canal");');
-      } else if (msg['evento'] == 'cartao' &&
-          msg['canal'] == _canal &&
-          msg['dados'] is Map) {
-        final salvo =
-            await widget.enviar(Map<String, dynamic>.from(msg['dados']));
+      } else if (msg['evento'] == 'cartao' && msg['canal'] == _canal && msg['dados'] is Map) {
+        final salvo = await widget.enviar(Map<String, dynamic>.from(msg['dados']));
         if (salvo != null && mounted) {
           await _executar(
               'if (location.host === "$_host" || location.href === "about:blank") window.vinculado?.(${jsonEncode(salvo)});');
@@ -398,23 +391,26 @@ class _CamposCartaoMercadoPagoState extends State<CamposCartaoMercadoPago> {
     if (_erro) {
       return const Center(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(16),
-          child: Text('Não foi possível abrir os campos seguros. Confira a conexão e reabra o pagamento.',
-            textAlign: TextAlign.center)),
+            padding: EdgeInsets.all(16),
+            child: Text(
+                'Não foi possível abrir os campos seguros. Confira a conexão e reabra o pagamento.',
+                textAlign: TextAlign.center)),
       );
     }
     return Stack(fit: StackFit.expand, children: [
       if (_windows != null) win.Webview(_windows!),
       if (_mobile != null) WebViewWidget(controller: _mobile!),
-      if (!_pronto) ColoredBox(
-        color: VisualAtendimento.superficie(context),
-        child: const Center(child: SingleChildScrollView(
-          child: Column(children: [
+      if (!_pronto)
+        ColoredBox(
+          color: VisualAtendimento.superficie(context),
+          child: const Center(
+              child: SingleChildScrollView(
+                  child: Column(children: [
             CircularProgressIndicator(),
             SizedBox(height: 12),
             Text('Carregando cartão…'),
           ]))),
-      ),
+        ),
     ]);
   }
 }
