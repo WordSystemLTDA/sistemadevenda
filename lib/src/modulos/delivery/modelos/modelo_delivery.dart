@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/modelos/modelo_dados_cardapio.dart';
 
+const avisoPagamentoOnlineDelivery = 'Aguarde a confirmação do pagamento online.';
+
 double valorDelivery(Object? valor) {
   var texto = (valor ?? '0').toString().trim();
   if (texto.contains(',') && texto.contains('.')) {
@@ -173,14 +175,25 @@ class PedidoDelivery {
       valorDeliverySim(dados['pagamento_online_obrigatorio']);
   String get pagamentoOnlineStatus => texto('pagamento_online_status');
   String get pagamentoOnlineTipo => texto('pagamento_online_tipo');
-  bool get pagamentoMercadoPagoObrigatorio =>
+  bool get pagamentoIntegrado =>
       pagamentoOnlineObrigatorio &&
-      {'5', '6'}.contains(pagamentoOnlineTipo.trim());
-  // Projeta apenas os pedidos liberados para operacao, sem apagar o retrato
-  // original do cache ou da fila. A proxima consulta traz novas aprovacoes.
+      const {'5', '6', '7', '8'}.contains(pagamentoOnlineTipo.trim());
+
+  // O painel acompanha a cobrança. Só a confirmação da API libera o preparo.
   bool get visivelNoPainelDelivery =>
       !encerradoOperacional &&
-      (!pagamentoMercadoPagoObrigatorio || !aguardandoPagamentoOnline);
+      (!pagamentoIntegrado ||
+          !aguardandoPagamentoOnline ||
+          const {
+            'pending',
+            'unknown',
+            'processing',
+            'in_process',
+            'action_required',
+            'authorized',
+            'rejected',
+          }.contains(pagamentoOnlineStatus.trim().toLowerCase()));
+
   bool get aguardandoPagamentoOnline =>
       pagamentoOnlineObrigatorio &&
       !(valorDeliverySim(dados['pagamento_online_liberado']) &&

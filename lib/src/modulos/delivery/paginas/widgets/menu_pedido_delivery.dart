@@ -156,18 +156,18 @@ Future<AcaoPedidoDelivery?> mostrarMenuPedidoDelivery(
           ),
       ]
     ),
-    (
-      'Relatórios',
-      [
-        (AcaoPedidoDelivery.conta, 'Conta', Icons.print_outlined),
-        if (!pedido.aguardandoPagamentoOnline)
+    if (!pedido.aguardandoPagamentoOnline)
+      (
+        'Relatórios',
+        [
+          (AcaoPedidoDelivery.conta, 'Conta', Icons.print_outlined),
           (
             AcaoPedidoDelivery.preparo,
             'Imprimir Preparo',
             Icons.restaurant_outlined
           ),
-      ]
-    ),
+        ]
+      ),
     if (fiscal)
       (
         'Fiscal',

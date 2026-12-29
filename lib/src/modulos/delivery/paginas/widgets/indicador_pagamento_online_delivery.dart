@@ -1,0 +1,111 @@
+import 'package:flutter/material.dart';
+
+/// Situação financeira recebida pela API; não libera preparo nem presume prazo.
+class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
+  const IndicadorPagamentoOnlineDelivery({
+    super.key,
+    required this.tipo,
+    required this.status,
+  });
+
+  final String tipo;
+  final String status;
+
+  ({String titulo, String detalhe}) get _texto {
+    final metodo = switch (tipo.trim()) {
+      '5' => 'Pix',
+      '7' => 'Pix C6',
+      '8' => 'Crédito C6',
+      _ => 'Cartão'
+    };
+    const detalhe = 'Preparo liberado após o pagamento';
+    return switch (status.trim().toLowerCase()) {
+      'in_process' || 'processing' || 'authorized' => (
+          titulo: '$metodo em análise',
+          detalhe: detalhe
+        ),
+      'action_required' => (
+          titulo: 'Confirme o pagamento',
+          detalhe: 'Cliente precisa confirmar no banco'
+        ),
+      'rejected' => (
+          titulo: '$metodo não aprovado',
+          detalhe: 'Preparo aguarda pagamento aprovado'
+        ),
+      'expired' || 'canceled' || 'cancelled' => (
+          titulo: '$metodo encerrado',
+          detalhe: 'Preparo aguarda pagamento aprovado'
+        ),
+      'refunded' || 'partially_refunded' => (
+          titulo: 'Pagamento devolvido',
+          detalhe: 'Preparo não liberado'
+        ),
+      'charged_back' => (
+          titulo: 'Pagamento contestado',
+          detalhe: 'Preparo não liberado'
+        ),
+      'approved' => (
+          titulo: 'Confirmando pagamento',
+          detalhe: 'Preparo liberado após a confirmação'
+        ),
+      _ => (titulo: '$metodo pendente', detalhe: detalhe),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cores = tema.colorScheme;
+    final texto = _texto;
+    final escuro = tema.brightness == Brightness.dark;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: '${texto.titulo}. ${texto.detalhe}.',
+      child: ExcludeSemantics(
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(
+                cores.error.withValues(alpha: escuro ? .09 : .045),
+                cores.surface),
+            border: Border.all(
+                color: cores.error.withValues(alpha: escuro ? .32 : .18)),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                    const {'5', '7'}.contains(tipo.trim())
+                        ? Icons.pix
+                        : Icons.credit_card_outlined,
+                    size: 20,
+                    color: cores.error),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(texto.titulo,
+                        style: tema.textTheme.bodySmall?.copyWith(
+                            color: cores.error, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Text(texto.detalhe,
+                        style: tema.textTheme.bodySmall
+                            ?.copyWith(color: cores.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

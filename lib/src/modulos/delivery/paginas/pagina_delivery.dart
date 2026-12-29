@@ -10,6 +10,7 @@ import 'package:app/src/modulos/delivery/paginas/pagina_detalhes_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/pagina_novo_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/busca_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/filtros_delivery.dart';
+import 'package:app/src/modulos/delivery/paginas/widgets/indicador_pagamento_online_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/indicador_pedido_recorrente.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/menu_pedido_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/acoes_menu_delivery.dart';
@@ -453,7 +454,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
     if (_ocupado != null) return false;
     if (pedido.aguardandoPagamentoOnline) {
       if (exibirFalha) {
-        _mensagem('Aguarde a confirmação do pagamento pelo Mercado Pago.');
+        _mensagem(avisoPagamentoOnlineDelivery);
       }
       return false;
     }
@@ -467,8 +468,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
       var atual = await _provedor.servico.pedido(pedido.id);
       if (!mounted) return false;
       if (atual.aguardandoPagamentoOnline) {
-        throw StateError(
-            'Aguarde a confirmação do pagamento pelo Mercado Pago.');
+        throw StateError(avisoPagamentoOnlineDelivery);
       }
       if (!atual.podeAvancar(origem) || atual.etapa != origem.id) {
         throw StateError(
@@ -590,7 +590,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
 
     String? bloqueio(EtapaDelivery etapa) {
       if (pedidos.any((pedido) => pedido.aguardandoPagamentoOnline)) {
-        return 'Aguarde a confirmação do pagamento pelo Mercado Pago.';
+        return avisoPagamentoOnlineDelivery;
       }
       if (etapa.impressao == '3' &&
           pedidos.any((pedido) => config.exigePagamento(pedido, etapa))) {
@@ -1253,6 +1253,10 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                 !p.aguardandoPagamentoOnline &&
                                 p.quantidade > 0 &&
                                 !_etapaAguardando(etapa);
+                            final mostrarAcoes = podeAvancar ||
+                                podeImprimir ||
+                                podeVerDetalhes ||
+                                p.aguardandoPagamentoOnline;
                             final produtos = p.produtos;
                             final podeMostrarProdutos =
                                 p.quantidade > 0 && produtos.isNotEmpty;
@@ -1273,7 +1277,8 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                         width: widget.modoSelecao && selecionado
                                             ? 1.5
                                             : 1)),
-                                child: InkWell(
+                                child: Column(children: [
+                                  InkWell(
                                     borderRadius: BorderRadius.circular(8),
                                     onTap: widget.ocupado == null
                                         ? widget.modoSelecao
@@ -1283,7 +1288,8 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                             : () => widget.abrir(p)
                                         : null,
                                     child: Padding(
-                                        padding: const EdgeInsets.all(14),
+                                        padding: EdgeInsets.fromLTRB(
+                                            14, 14, 14, mostrarAcoes ? 0 : 14),
                                         child: Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
@@ -1511,11 +1517,10 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                                   padding:
                                                       const EdgeInsets.only(
                                                           top: 6),
-                                                  child: Text(
-                                                      'Aguardando pagamento',
-                                                      style: TextStyle(
-                                                          fontSize: 12,
-                                                          color: cs.error)),
+                                                  child: IndicadorPagamentoOnlineDelivery(
+                                                    tipo: p.pagamentoOnlineTipo,
+                                                    status: p.pagamentoOnlineStatus,
+                                                  ),
                                                 ),
                                               if (p.pago > 0 &&
                                                   !p.aguardandoPagamentoOnline)
@@ -1553,176 +1558,152 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                                                 .compact),
                                                   ),
                                                 ),
-                                              if (podeAvancar ||
-                                                  podeImprimir ||
-                                                  podeVerDetalhes ||
-                                                  p.aguardandoPagamentoOnline) ...[
-                                                const SizedBox(height: 12),
-                                                Row(children: [
-                                                  if (podeExcluirRascunho) ...[
-                                                    Expanded(
-                                                      flex: 5,
+                                            ]))),
+                                  // Um toque no botão desabilitado não deve abrir os detalhes.
+                                  if (mostrarAcoes)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                          14, 12, 14, 14),
+                                      child: Row(children: [
+                                        if (podeExcluirRascunho) ...[
+                                          Expanded(
+                                            flex: 5,
+                                            child: OutlinedButton.icon(
+                                              key: ValueKey(
+                                                  'excluir-delivery-${p.id}'),
+                                              onPressed:
+                                                  widget.ocupado != null ||
+                                                          widget.modoSelecao
+                                                      ? null
+                                                      : () => widget.excluir(p),
+                                              icon: excluindo
+                                                  ? const SizedBox(
+                                                      width: 18,
+                                                      height: 18,
                                                       child:
-                                                          OutlinedButton.icon(
-                                                        key: ValueKey(
-                                                            'excluir-delivery-${p.id}'),
-                                                        onPressed: widget
-                                                                        .ocupado !=
-                                                                    null ||
-                                                                widget
-                                                                    .modoSelecao
-                                                            ? null
-                                                            : () => widget
-                                                                .excluir(p),
-                                                        icon: excluindo
-                                                            ? const SizedBox(
-                                                                width: 18,
-                                                                height: 18,
-                                                                child: CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        2),
-                                                              )
-                                                            : const Icon(
-                                                                Icons
-                                                                    .delete_outline_rounded,
-                                                                size: 19,
-                                                              ),
-                                                        label: Text(excluindo
-                                                            ? 'Excluindo...'
-                                                            : 'Excluir'),
-                                                        style: OutlinedButton
-                                                            .styleFrom(
-                                                          foregroundColor:
-                                                              cs.error,
-                                                          side: BorderSide(
-                                                              color: cs.error),
-                                                          minimumSize:
-                                                              const Size(0, 60),
-                                                          shape: RoundedRectangleBorder(
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                          8)),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                  ],
-                                                  if (podeImprimir) ...[
-                                                    Expanded(
-                                                      flex: 2,
-                                                      child: Tooltip(
-                                                        message:
-                                                            'Imprimir pedido #${p.numero}',
-                                                        child: OutlinedButton(
-                                                          key: ValueKey(
-                                                              'imprimir-delivery-${p.id}'),
-                                                          onPressed: widget
-                                                                          .ocupado !=
-                                                                      null ||
-                                                                  widget
-                                                                      .modoSelecao
-                                                              ? null
-                                                              : () => widget
-                                                                  .imprimir(p),
-                                                          style: OutlinedButton
-                                                              .styleFrom(
-                                                            minimumSize:
-                                                                const Size(
-                                                                    0, 60),
-                                                            padding:
-                                                                EdgeInsets.zero,
-                                                            shape: RoundedRectangleBorder(
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
-                                                                            8)),
-                                                          ),
-                                                          child: imprimindo
-                                                              ? const SizedBox(
-                                                                  width: 18,
-                                                                  height: 18,
-                                                                  child: CircularProgressIndicator(
-                                                                      strokeWidth:
-                                                                          2),
-                                                                )
-                                                              : const Icon(
-                                                                  Icons
-                                                                      .print_rounded,
-                                                                  size: 22,
-                                                                ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                  ],
-                                                  if (podeAvancar ||
-                                                      podeVerDetalhes ||
-                                                      p.aguardandoPagamentoOnline)
-                                                    Expanded(
-                                                      flex:
-                                                          podeExcluirRascunho ||
-                                                                  podeImprimir
-                                                              ? 8
-                                                              : 1,
-                                                      child: FilledButton.icon(
-                                                        key: ValueKey(
-                                                            '${podeVerDetalhes ? 'detalhes-venda-delivery' : 'avancar-delivery'}-${p.id}'),
-                                                        onPressed: (!podeAvancar &&
-                                                                    !podeVerDetalhes) ||
-                                                                widget.ocupado !=
-                                                                    null ||
-                                                                widget
-                                                                    .modoSelecao
-                                                            ? null
-                                                            : podeVerDetalhes
-                                                                ? () => widget
-                                                                    .abrir(p)
-                                                                : () => widget.avancar(
-                                                                    p,
-                                                                    etapa,
-                                                                    etapa.impressao ==
-                                                                            '3'
-                                                                        ? null
-                                                                        : destino),
-                                                        icon: avancando
-                                                            ? const SizedBox(
-                                                                width: 18,
-                                                                height: 18,
-                                                                child: CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        2))
-                                                            : Icon(
-                                                                podeVerDetalhes
-                                                                    ? Icons
-                                                                        .receipt_long_outlined
-                                                                    : Icons
-                                                                        .arrow_forward,
-                                                                size: 18),
-                                                        label: Text(
-                                                            avancando
-                                                                ? 'Aguarde...'
-                                                                : podeVerDetalhes
-                                                                    ? 'Detalhes da Venda'
-                                                                    : label,
-                                                            textAlign: TextAlign
-                                                                .center),
-                                                        style: FilledButton.styleFrom(
-                                                            minimumSize:
-                                                                const Size(
-                                                                    0, 60),
-                                                            shape: RoundedRectangleBorder(
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
-                                                                            8))),
-                                                      ),
+                                                          CircularProgressIndicator(
+                                                              strokeWidth: 2),
                                                     )
-                                                  else if (podeImprimir)
-                                                    const Spacer(flex: 8),
-                                                ]),
-                                              ],
-                                            ]))));
+                                                  : const Icon(
+                                                      Icons
+                                                          .delete_outline_rounded,
+                                                      size: 19,
+                                                    ),
+                                              label: Text(excluindo
+                                                  ? 'Excluindo...'
+                                                  : 'Excluir'),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: cs.error,
+                                                side:
+                                                    BorderSide(color: cs.error),
+                                                minimumSize: const Size(0, 60),
+                                                shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            8)),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        if (podeImprimir) ...[
+                                          Expanded(
+                                            flex: 2,
+                                            child: Tooltip(
+                                              message:
+                                                  'Imprimir pedido #${p.numero}',
+                                              child: OutlinedButton(
+                                                key: ValueKey(
+                                                    'imprimir-delivery-${p.id}'),
+                                                onPressed: widget.ocupado !=
+                                                            null ||
+                                                        widget.modoSelecao
+                                                    ? null
+                                                    : () => widget.imprimir(p),
+                                                style: OutlinedButton.styleFrom(
+                                                  minimumSize:
+                                                      const Size(0, 60),
+                                                  padding: EdgeInsets.zero,
+                                                  shape: RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              8)),
+                                                ),
+                                                child: imprimindo
+                                                    ? const SizedBox(
+                                                        width: 18,
+                                                        height: 18,
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                                strokeWidth: 2),
+                                                      )
+                                                    : const Icon(
+                                                        Icons.print_rounded,
+                                                        size: 22,
+                                                      ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        if (podeAvancar ||
+                                            podeVerDetalhes ||
+                                            p.aguardandoPagamentoOnline)
+                                          Expanded(
+                                            flex: podeExcluirRascunho ||
+                                                    podeImprimir
+                                                ? 8
+                                                : 1,
+                                            child: FilledButton.icon(
+                                              key: ValueKey(
+                                                  '${podeVerDetalhes ? 'detalhes-venda-delivery' : 'avancar-delivery'}-${p.id}'),
+                                              onPressed: (!podeAvancar &&
+                                                          !podeVerDetalhes) ||
+                                                      widget.ocupado != null ||
+                                                      widget.modoSelecao
+                                                  ? null
+                                                  : podeVerDetalhes
+                                                      ? () => widget.abrir(p)
+                                                      : () => widget.avancar(
+                                                          p,
+                                                          etapa,
+                                                          etapa.impressao == '3'
+                                                              ? null
+                                                              : destino),
+                                              icon: avancando
+                                                  ? const SizedBox(
+                                                      width: 18,
+                                                      height: 18,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                              strokeWidth: 2))
+                                                  : Icon(
+                                                      podeVerDetalhes
+                                                          ? Icons
+                                                              .receipt_long_outlined
+                                                          : Icons.arrow_forward,
+                                                      size: 18),
+                                              label: Text(
+                                                  avancando
+                                                      ? 'Aguarde...'
+                                                      : podeVerDetalhes
+                                                          ? 'Detalhes da Venda'
+                                                          : label,
+                                                  textAlign: TextAlign.center),
+                                              style: FilledButton.styleFrom(
+                                                  minimumSize:
+                                                      const Size(0, 60),
+                                                  shape: RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              8))),
+                                            ),
+                                          )
+                                        else if (podeImprimir)
+                                          const Spacer(flex: 8),
+                                      ]),
+                                    ),
+                                ]));
                           }))),
             ]);
           })

@@ -4,11 +4,9 @@ import '../modelos/modelo_delivery.dart';
 /// mas o atendimento ja participa de Aguardando/Preparo na tela operacional.
 List<EtapaDelivery> mesclarEtapasDeliveryRede(
     List<EtapaDelivery> etapas, List<PedidoDelivery> locais) {
-  // MP vem do checkout online. Uma copia antiga do Wi-Fi nao confirma pagamento
-  // nem substitui o pedido oficial depois de estorno/cancelamento remoto.
+  // A fila Wi-Fi não confirma nem substitui cobranças do checkout online.
   final visiveis = locais
-      .where((p) =>
-          p.visivelNoPainelDelivery && !p.pagamentoMercadoPagoObrigatorio)
+      .where((p) => p.visivelNoPainelDelivery && !p.pagamentoIntegrado)
       .toList();
   final rede = visiveis
       .where((p) =>

@@ -613,7 +613,7 @@ class ServicoDelivery {
       String valorEntrega = '0',
       List<String> impressoes = const []}) async {
     if (pedido.aguardandoPagamentoOnline) {
-      throw StateError('Aguarde a confirmação do pagamento pelo Mercado Pago.');
+      throw StateError(avisoPagamentoOnlineDelivery);
     }
     return salvar('delivery/mudar_status_delivery.php', {
       'id': pedido.id,
@@ -631,7 +631,7 @@ class ServicoDelivery {
   Future<void> concluir(PedidoDelivery pedido,
       {bool enviarChavePix = true}) async {
     if (pedido.aguardandoPagamentoOnline) {
-      throw StateError('Aguarde a confirmação do pagamento pelo Mercado Pago.');
+      throw StateError(avisoPagamentoOnlineDelivery);
     }
     if (FilaDeliveryOffline.local(pedido.id)) {
       await (await _exigirFilaLocal()).concluir(pedido.id);
@@ -712,6 +712,10 @@ class ServicoDelivery {
 
   Future<Map<String, dynamic>> acao(String acao, PedidoDelivery pedido,
       [Map<String, dynamic> campos = const {}]) async {
+    if (pedido.pagamentoOnlineObrigatorio &&
+        const {'alterarPagamento', 'editarProduto', 'entrega'}.contains(acao)) {
+      throw StateError('Este pedido usa pagamento online e não permite alterações.');
+    }
     if ({'cancelar', 'recusar'}.contains(acao)) {
       final statusFinal = acao == 'recusar' ? 'Recusado' : 'Cancelado';
       final fila = await _cancelamentos();
@@ -1296,7 +1300,7 @@ class ServicoDelivery {
       List<ParcelasModelo> parcelasLista = const []}) async {
     if (pedido.pagamentoOnlineObrigatorio) {
       throw StateError(
-          'O pagamento deste pedido é confirmado pelo Mercado Pago.');
+          'O pagamento deste pedido é confirmado pelo site.');
     }
     if (cupom != null &&
         (FilaDeliveryOffline.local(pedido.id) ||

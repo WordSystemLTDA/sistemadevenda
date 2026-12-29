@@ -11,6 +11,7 @@ import 'package:app/src/modulos/cardapio/servicos/servico_edicao_pedido.dart';
 import 'package:app/src/modulos/cardapio/servicos/servicos_categoria.dart';
 import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/pagina_novo_delivery.dart';
+import 'package:app/src/modulos/delivery/paginas/widgets/indicador_pagamento_online_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/pagamento_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/impressao_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
@@ -307,6 +308,11 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
                           tooltip: 'Tentar novamente',
                           onPressed: _listar,
                           icon: const Icon(Icons.refresh))),
+                if (pedido != null && pedido.aguardandoPagamentoOnline)
+                  IndicadorPagamentoOnlineDelivery(
+                    tipo: pedido.pagamentoOnlineTipo,
+                    status: pedido.pagamentoOnlineStatus,
+                  ),
                 if (pedido != null)
                   ListenableBuilder(
                       listenable: widget.servico.usuario,

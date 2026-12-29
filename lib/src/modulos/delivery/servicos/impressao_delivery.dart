@@ -32,7 +32,7 @@ class ImpressaoDelivery {
       String? chaveRecorrente,
       ConfigDelivery? config}) async {
     if (pedido.aguardandoPagamentoOnline) {
-      throw StateError('Aguarde a confirmação do pagamento pelo Mercado Pago.');
+      throw StateError(avisoPagamentoOnlineDelivery);
     }
     if ((await servico.pedidosComCancelamentoLocal()).contains(pedido.id)) {
       throw StateError('O cancelamento deste pedido ja esta salvo.');
@@ -571,7 +571,7 @@ class ImpressaoDelivery {
       ConfigDelivery? config,
       Modeloworddadoscardapio? dadosCardapio}) {
     if (pedido.aguardandoPagamentoOnline) {
-      throw StateError('Aguarde a confirmação do pagamento pelo Mercado Pago.');
+      throw StateError(avisoPagamentoOnlineDelivery);
     }
     final numeroPedido = numeroPedidoParaImpressao(pedido.numeroOperacional);
     if (produtos.isEmpty) return const [];

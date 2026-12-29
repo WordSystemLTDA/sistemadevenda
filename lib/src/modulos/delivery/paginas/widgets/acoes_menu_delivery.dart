@@ -38,7 +38,7 @@ Future<String?> executarAcaoDelivery(
     AcaoPedidoDelivery acao) async {
   if (pedido.pagamentoOnlineObrigatorio &&
       {AcaoPedidoDelivery.editar, AcaoPedidoDelivery.receber, AcaoPedidoDelivery.pagamento, AcaoPedidoDelivery.entrega}.contains(acao)) {
-    throw StateError('O pagamento deste pedido é confirmado pelo Mercado Pago.');
+    throw StateError('O pagamento deste pedido é confirmado pelo site.');
   }
   switch (acao) {
     case AcaoPedidoDelivery.editar:

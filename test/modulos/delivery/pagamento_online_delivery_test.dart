@@ -23,8 +23,9 @@ PedidoDelivery pedidoOnline(
     });
 
 void main() {
-  for (final tipo in ['5', '6']) {
-    test('MP $tipo nunca libera preparo por pagamento manual ou Pagar Depois',
+  const metodos = {'5': 'Pix', '6': 'Cartão', '7': 'Pix C6', '8': 'Crédito C6'};
+  for (final tipo in metodos.keys) {
+    test('Tipo $tipo nunca libera preparo por pagamento manual ou Pagar Depois',
         () {
       for (final status in [
         'pending',
@@ -63,7 +64,7 @@ void main() {
     });
 
     test(
-        'MP $tipo bloqueia gravacao direta de etapa e finalizacao antes do HTTP',
+        'Tipo $tipo bloqueia gravacao direta de etapa e finalizacao antes do HTTP',
         () async {
       final servico = ServicoDeliveryTeste();
       final pedido = pedidoOnline(tipo: tipo);
@@ -73,8 +74,53 @@ void main() {
       expect(servico.gravacoes, isEmpty);
     });
 
+    for (final pago in [false, true]) {
+      final pedido = pedidoOnline(
+          tipo: tipo,
+          status: pago ? 'approved' : 'pending',
+          liberado: pago,
+          campos: {'somaValorHistorico': pago ? '86.00' : '0'});
+
+      test('Tipo $tipo não permite troca ou cobrança manual, pago=$pago',
+          () async {
+        final servico = ServicoDeliveryTeste();
+        await expectLater(
+            servico.acao('alterarPagamento', pedido, {'banco': '1'}),
+            throwsStateError);
+        await expectLater(servico.pagar(pedido, 1, 86), throwsStateError);
+        expect(servico.gravacoes, isEmpty);
+      });
+
+      testWidgets(
+          'Menu tipo $tipo só permite preparo após aprovação, pago=$pago',
+          (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(420, 2100);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(MaterialApp(
+            home: Builder(
+                builder: (context) => Scaffold(
+                        body: TextButton(
+                      onPressed: () => mostrarMenuPedidoDelivery(
+                          context, pedido, etapasTeste().first),
+                      child: const Text('Opções'),
+                    )))));
+        await tester.tap(find.text('Opções'));
+        await tester.pumpAndSettle();
+        expect(find.text('Ver Pedido'), findsOneWidget);
+        expect(find.text('Cancelar Venda'), findsOneWidget);
+        expect(find.text('Concluir Pagamento'), findsNothing);
+        expect(find.text('Mudar Forma de Pagamento'), findsNothing);
+        expect(find.text('Alterar Forma de Pagamento'), findsNothing);
+        expect(find.text('Imprimir Preparo'),
+            pago ? findsOneWidget : findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     for (final ambos in [false, true]) {
-      test('MP $tipo bloqueia geracao do preparo; ambos: $ambos', () async {
+      test('Tipo $tipo bloqueia geracao do preparo; ambos: $ambos', () async {
         final servico = ServicoDeliveryTeste();
         await expectLater(
           ImpressaoDelivery.prepararMensagens(servico, pedidoOnline(tipo: tipo),
@@ -87,7 +133,7 @@ void main() {
 
     for (final largura in [320.0, 1180.0]) {
       testWidgets(
-          'MP $tipo em $largura fica oculto e polling approved mostra sem caixa',
+          'Tipo $tipo em $largura exibe pendência e habilita preparo após confirmação',
           (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(largura, 800);
@@ -125,9 +171,21 @@ void main() {
                 })));
         await tester.pumpAndSettle();
         final botao = find.byKey(const ValueKey('avancar-delivery-25'));
-        expect(botao, findsNothing);
-        expect(find.text('Aguardando pagamento'), findsNothing);
-        expect(provedor.etapas.every((etapa) => etapa.pedidos.isEmpty), isTrue);
+        expect(provedor.etapas.first.pedidos.single.id, '25');
+        expect(find.text('${metodos[tipo]} pendente'), findsOneWidget);
+        expect(find.text('Preparo liberado após o pagamento'), findsOneWidget);
+        expect(tester.widget<FilledButton>(botao).onPressed, isNull);
+        await tester.ensureVisible(botao);
+        await tester.tap(botao);
+        await tester.pumpAndSettle();
+        expect(recebimentos, 0);
+        final selecao = find.byKey(const ValueKey('modo-selecao-delivery'));
+        await tester.tap(selecao);
+        await tester.pumpAndSettle();
+        expect(
+            find.byKey(const ValueKey('selecionar-delivery-25')), findsNothing);
+        await tester.tap(selecao);
+        await tester.pumpAndSettle();
         final consultasInicial = servico.consultas;
         expect(servico.gravacoes, isEmpty);
         servico.atual = pedidoOnline(
@@ -138,6 +196,7 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
         await tester.pumpAndSettle();
         expect(servico.consultas, greaterThan(consultasInicial));
+        expect(find.text('Preparo liberado após o pagamento'), findsNothing);
         expect(botao, findsOneWidget);
         expect(tester.widget<FilledButton>(botao).onPressed, isNotNull);
         await tester.ensureVisible(botao);
@@ -180,26 +239,6 @@ void main() {
     servico.atual = pedidoOnline(status: 'refunded');
     await provedor.listar();
     expect(provedor.etapas.single.pedidos, isEmpty);
-  });
-
-  testWidgets('menu MP nao oferece receber, editar valor nem preparo pendente',
-      (tester) async {
-    await tester.pumpWidget(MaterialApp(
-        home: Builder(
-            builder: (context) => Scaffold(
-                    body: TextButton(
-                  onPressed: () => mostrarMenuPedidoDelivery(
-                      context, pedidoOnline(), etapasTeste().first),
-                  child: const Text('Opções'),
-                )))));
-    await tester.tap(find.text('Opções'));
-    await tester.pumpAndSettle();
-    expect(find.text('Concluir Pagamento'), findsNothing);
-    expect(find.text('Mudar Forma de Pagamento'), findsNothing);
-    expect(find.text('Imprimir Preparo'), findsNothing);
-    expect(find.text('Ver Pedido'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets(

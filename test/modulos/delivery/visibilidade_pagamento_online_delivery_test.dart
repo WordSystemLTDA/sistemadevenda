@@ -38,19 +38,16 @@ EtapaDelivery _etapa(List<PedidoDelivery> pedidos) =>
     EtapaDelivery.comPedidos(etapasTeste().first, pedidos);
 
 void main() {
-  for (final tipo in ['5', '6']) {
-    test('somente MP $tipo aprovado e liberado aparece no painel', () {
+  for (final tipo in ['5', '6', '7', '8']) {
+    test('tipo $tipo exibe cobranças em andamento sem liberar o preparo', () {
       for (final status in [
-        '',
         'pending',
+        'unknown',
+        'processing',
         'in_process',
+        'action_required',
         'authorized',
         'rejected',
-        'cancelled',
-        'refunded',
-        'partially_refunded',
-        'charged_back',
-        'desconhecido',
       ]) {
         for (final liberado in [false, true]) {
           final pedido = pedidoOnline(
@@ -58,33 +55,48 @@ void main() {
               status: status,
               liberado: liberado,
               campos: {'somaValorHistorico': '86.00'});
-          expect(pedido.visivelNoPainelDelivery, isFalse,
-              reason: '$status/$liberado');
+          expect(pedido.visivelNoPainelDelivery, isTrue, reason: status);
+          expect(pedido.podeAvancar(etapasTeste().first), isFalse);
         }
       }
-      expect(
-          pedidoOnline(tipo: tipo, status: 'approved').visivelNoPainelDelivery,
-          isFalse);
-      expect(
-          pedidoOnline(tipo: tipo, status: ' APPROVED ', liberado: true)
-              .visivelNoPainelDelivery,
-          isTrue);
-      expect(
-          pedidoOnline(
-              tipo: tipo,
-              status: 'approved',
-              liberado: true,
-              campos: {'status': 'Cancelado'}).visivelNoPainelDelivery,
-          isFalse);
+      for (final status in [
+        '',
+        'approved',
+        'expired',
+        'canceled',
+        'cancelled',
+        'refunded',
+        'partially_refunded',
+        'charged_back',
+        'desconhecido',
+      ]) {
+        expect(pedidoOnline(tipo: tipo, status: status).visivelNoPainelDelivery,
+            isFalse,
+            reason: status);
+      }
+      final aprovado =
+          pedidoOnline(tipo: tipo, status: ' APPROVED ', liberado: true);
+      expect(aprovado.visivelNoPainelDelivery, isTrue);
+      expect(aprovado.podeAvancar(etapasTeste().first), isTrue);
+      for (final estado in ['Cancelado', 'Recusado']) {
+        expect(
+            pedidoOnline(tipo: tipo, campos: {'status': estado})
+                .visivelNoPainelDelivery,
+            isFalse);
+        expect(
+            PedidoDelivery.fromMap({...aprovado.dados, 'status': estado})
+                .visivelNoPainelDelivery,
+            isFalse);
+      }
     });
   }
 
-  test('formas comuns e metadata incompleta fora dos tipos 5/6 permanecem', () {
+  test('formas comuns mantêm a visibilidade sem cobrança obrigatória', () {
     final pedidos = [
       pedidoTeste(),
-      for (final tipo in ['', '1', '2', '3', '4', '7', 'desconhecido'])
+      for (final tipo in ['', '1', '2', '3', '4', '9', 'desconhecido'])
         pedidoOnline(tipo: tipo),
-      for (final tipo in ['5', '6'])
+      for (final tipo in ['5', '6', '7', '8'])
         pedidoOnline(
             tipo: tipo, campos: {'pagamento_online_obrigatorio': false}),
     ];
@@ -92,8 +104,7 @@ void main() {
     expect(_etapa(pedidos).pedidos, hasLength(pedidos.length));
   });
 
-  test('a projecao filtra cache e copia sem alterar os registros originais',
-      () {
+  test('a lista e a cópia preservam pendentes e o JSON original', () {
     final pendente = pedidoOnline();
     final aprovado = pedidoOnline(
         tipo: '6', status: 'approved', liberado: true, campos: {'id': '26'});
@@ -104,10 +115,10 @@ void main() {
     };
     final original = jsonEncode(dados);
     final etapa = EtapaDelivery.fromMap(dados);
-    expect(etapa.pedidos.map((pedido) => pedido.id), ['26', '27']);
+    expect(etapa.pedidos.map((pedido) => pedido.id), ['25', '26', '27']);
     expect(
         _etapa([pendente, aprovado, comum]).pedidos.map((pedido) => pedido.id),
-        ['26', '27']);
+        ['25', '26', '27']);
     expect(jsonEncode(dados), original);
     expect((dados['vendas']! as List), hasLength(3));
   });
@@ -137,7 +148,7 @@ void main() {
     expect(mesclarEtapasDeliveryRede([], [rascunho]), isEmpty);
   });
 
-  test('listar conserva JSON em cache, oculta MP e mostra aprovacao posterior',
+  test('listar mantém o JSON e atualiza o mesmo pedido após a aprovação',
       () async {
     final servico = _ConsultaDelivery();
     servico.resposta = {
@@ -156,7 +167,8 @@ void main() {
           horaInicio: '05:00:00',
           horaFim: '05:00:00',
         );
-    expect((await listar()).single.pedidos, isEmpty);
+    expect((await listar()).single.pedidos.single.aguardandoPagamentoOnline,
+        isTrue);
     expect(jsonEncode(servico.resposta), cache);
     servico.resposta = {
       'sucesso': true,
@@ -167,22 +179,28 @@ void main() {
         },
       ],
     };
-    expect((await listar()).single.pedidos.single.id, '25');
+    final aprovado = (await listar()).single.pedidos.single;
+    expect(aprovado.id, '25');
+    expect(aprovado.aguardandoPagamentoOnline, isFalse);
     expect(servico.consultas, 2);
   });
 
-  test('copia Wi-Fi de MP nao substitui pedido aprovado oficial', () {
-    final aprovado = pedidoOnline(status: 'approved', liberado: true);
+  test('copia Wi-Fi de C6 nao substitui pedido aprovado oficial', () {
+    final aprovado =
+        pedidoOnline(tipo: '8', status: 'approved', liberado: true);
     for (final status in ['pending', 'approved']) {
-      final copia =
-          pedidoOnline(status: status, liberado: status == 'approved', campos: {
-        'id': 'delivery-local:mp',
-        'idDeliveryConfirmado': aprovado.id,
-        'faseLocal': 'enfileirado',
-        'recebidoNaRede': true,
-        'etapaDeliveryRede': 'preparando',
-        'estadoSincronizacao': 'concluido',
-      });
+      final copia = pedidoOnline(
+          tipo: '8',
+          status: status,
+          liberado: status == 'approved',
+          campos: {
+            'id': 'delivery-local:mp',
+            'idDeliveryConfirmado': aprovado.id,
+            'faseLocal': 'enfileirado',
+            'recebidoNaRede': true,
+            'etapaDeliveryRede': 'preparando',
+            'estadoSincronizacao': 'concluido',
+          });
       final etapas = mesclarEtapasDeliveryRede([
         _etapa([aprovado])
       ], [
@@ -208,19 +226,21 @@ void main() {
     expect(copia.pagamentoOnlineStatus, 'approved');
   });
 
-  test(
-      'notificacao oculta pendente e revogado; aprovacao aparece imediatamente',
+  test('notificação exibe o pendente, libera o aprovado e remove o estornado',
       () async {
     final servico = ServicoDeliveryTeste()
       ..respostaLista = () async => [_etapa([])];
     final provedor = ProvedorDelivery(servico);
     addTearDown(provedor.dispose);
     await provedor.listar();
-    provedor.atualizarPedido(pedidoOnline());
-    expect(provedor.etapas.single.pedidos, isEmpty);
-    provedor.atualizarPedido(pedidoOnline(status: 'approved', liberado: true));
-    expect(provedor.etapas.single.pedidos.single.id, '25');
-    provedor.atualizarPedido(pedidoOnline(status: 'refunded'));
+    provedor.atualizarPedido(pedidoOnline(tipo: '7'));
+    expect(provedor.etapas.single.pedidos.single.aguardandoPagamentoOnline,
+        isTrue);
+    provedor.atualizarPedido(
+        pedidoOnline(tipo: '7', status: 'approved', liberado: true));
+    expect(provedor.etapas.single.pedidos.single.aguardandoPagamentoOnline,
+        isFalse);
+    provedor.atualizarPedido(pedidoOnline(tipo: '7', status: 'refunded'));
     expect(provedor.etapas.single.pedidos, isEmpty);
   });
 

@@ -120,7 +120,7 @@ class ProvedorDelivery extends ChangeNotifier {
       return;
     }
     if (!pedido.visivelNoPainelDelivery ||
-        (pedido.salvoNoAparelho && pedido.pagamentoMercadoPagoObrigatorio)) {
+        (pedido.salvoNoAparelho && pedido.pagamentoIntegrado)) {
       removerPedido(pedido.id);
       return;
     }
@@ -255,18 +255,24 @@ class ProvedorDelivery extends ChangeNotifier {
         for (final pedido in etapa.pedidos) pedido.id: pedido
     };
     _pedidosRecentes.removeWhere((id, item) {
+      // Em uma notificação, a origem é a tela anterior, não uma nova
+      // consulta. O status pode mudar sem alterar o total ou os produtos.
+      if (!consultaConcluida && item.pedido.pagamentoIntegrado) {
+        return item.ate.isBefore(agora);
+      }
       final remoto = remotos[id];
-      // A API omite MP nao liberado. Uma aprovacao otimista anterior nao pode
-      // recolocar o pedido depois de estorno/cancelamento ou fora do filtro.
+      // A cópia local não pode reexibir uma cobrança que a API retirou
+      // do painel por estorno, cancelamento ou mudança de filtro.
       final pagamentoOnlineOmitido = consultaConcluida &&
-          item.pedido.pagamentoMercadoPagoObrigatorio &&
+          item.pedido.pagamentoIntegrado &&
           remoto == null;
       // Confirmacao/rejeicao/estorno do provedor financeiro sempre prevalece
       // sobre o retrato otimista guardado no telefone.
       final pagamentoOnlineAtualizado = remoto != null &&
           (remoto.pagamentoOnlineObrigatorio ||
               item.pedido.pagamentoOnlineObrigatorio) &&
-          (remoto.pagamentoOnlineStatus != item.pedido.pagamentoOnlineStatus ||
+          (remoto.pagamentoOnlineTipo != item.pedido.pagamentoOnlineTipo ||
+              remoto.pagamentoOnlineStatus != item.pedido.pagamentoOnlineStatus ||
               remoto.aguardandoPagamentoOnline !=
                   item.pedido.aguardandoPagamentoOnline);
       final confirmado = remoto != null &&
@@ -311,6 +317,7 @@ class ProvedorDelivery extends ChangeNotifier {
   PedidoDelivery _pedidoMaisCompleto(
       PedidoDelivery remoto, PedidoDelivery? recente) {
     if (recente == null || recente.etapa != remoto.etapa) return remoto;
+    if (recente.pagamentoIntegrado) return recente;
     final recenteTemProdutos = recente.quantidade > remoto.quantidade;
     final recenteTemPagamento = recente.pago > remoto.pago + 0.009;
     final recenteTemTotal = recente.total > remoto.total + 0.009;
