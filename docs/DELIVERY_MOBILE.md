@@ -37,6 +37,25 @@ preparo/LAN e dialogos320/1180px. Analyze dos10 Dart alterados sem apontamentos.
 Nenhuma API real, venda, pagamento ou impressao fisica foi acionada. Publicar
 API42 compativel e recompilar/reiniciar o app.
 
+## Pix e crédito no aplicativo do garçom (29/12/2026)
+
+Publique os arquivos `sincronizacao/operacoes.php` e `sincronizacao/delivery.php`
+da API 51 antes de distribuir o app. Uma API anterior recusa a operação
+`delivery_cobranca`. A atualização usa as tabelas existentes.
+
+Ao escolher Pix ou crédito do Mercado Pago (5 e 6) ou C6 Bank (7 e 8), o app
+sincroniza os itens do rascunho com o mesmo identificador da fila local.
+O recibo devolve o ID do Delivery. O status continua `Rascunho Aplicativo`,
+sem envio ao preparo. O app consulta o saldo atual antes de abrir o banco.
+Se a resposta se perder, retome o mesmo pedido em **No aparelho**. A API
+devolve o recibo da operação já registrada sem repetir os produtos.
+
+O Pix abre o QR Code automaticamente. O crédito do Mercado Pago abre o
+formulário do cartão e o crédito C6 abre o fluxo C6 Pay. A baixa exige
+aprovação do banco e aceita cada comprovante uma única vez. Em mesa e
+comanda, a tela aguarda até quatro segundos pelo envio de itens pendentes
+antes de decidir se pode oferecer as formas integradas.
+
 ## Pagamento online no Delivery (29/12/2026)
 
 A API 51 mostra as cobranças obrigatórias de Pix e crédito do Mercado Pago
@@ -73,14 +92,13 @@ validações de preparo e de impressão. Para ativar o fluxo, publicar os arquiv
   selecao de entregador e tipo de impressao da etapa de destino.
 - Detalhes: produtos e complementos, endereco, pagamentos, contato telefonico,
   novos produtos, recebimento parcial e reimpressao.
-- Pagamento registra recebimento, com troco apenas em dinheiro. Nao realiza
-  cobranca de cartao ou Pix no banco/terminal. Venda gerada ou cancelada bloqueia
-  novos lancamentos. O servidor deve continuar validando autorizacoes.
+- O troco é exclusivo do dinheiro. As formas integradas exigem conexão,
+  permissão do usuário e comprovante de aprovação do banco.
 
 ## Integracao
 
 `ServicoDelivery` usa a API de venda configurada no aplicativo, atualmente
-`/sistema/apis_restaurantes/api_restaurantes_venda/api39/`, com empresa e usuario
+`/sistema/apis_restaurantes/api_restaurantes_venda/api51/`, com empresa e usuario
 da sessao. Em Online usa a hospedagem; em Local usa o servidor configurado.
 As consultas de enderecos podem usar o cache offline e sao renovadas pela API.
 

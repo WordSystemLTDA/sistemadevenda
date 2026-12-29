@@ -34,6 +34,28 @@ class RecebimentosAtendimento {
     return texto == null ? null : Map<String, dynamic>.from(jsonDecode(texto));
   }
 
+  /// Ao fechar logo após lançar itens, o envio da abertura ou dos produtos
+  /// pode estar em andamento. Só oferecer o banco com a conta confirmada.
+  Future<String?> idParaFinalizar(String id, Future<void> Function() enviar) async {
+    Future<bool> pendente() async {
+      final operacoes = await banco.db.query('operacoes',
+          columns: ['estado'],
+          where: "escopo = ? AND atendimento = ? AND estado NOT IN ('concluido', 'arquivado', 'registrado')",
+          whereArgs: [escopo, id]);
+      if (operacoes.any((op) => op['estado'] == 'conflito')) {
+        throw StateError(
+            'Existe uma alteração com conflito nesta conta. Confira as pendências antes de receber.');
+      }
+      return operacoes.isNotEmpty || await detalhePendente(id) != null;
+    }
+
+    if (await pendente()) {
+      await enviar().timeout(const Duration(seconds: 4), onTimeout: () {});
+      if (await pendente()) return null;
+    }
+    return AtendimentosLocais(banco, escopo).idServidorParaRecebimento(id);
+  }
+
   Future<Modeloworddadoscardapio?> detalhePendente(String id) async {
     final snapshot = await salvo(id);
     if (snapshot?['ultima_operacao'] == null) return null;

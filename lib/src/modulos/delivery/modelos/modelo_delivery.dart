@@ -117,6 +117,8 @@ class PedidoDelivery {
       dados[chave]?.toString() ?? padrao;
   String get id => texto('id');
   bool get salvoNoAparelho => id.startsWith('delivery-local:');
+  bool get rascunhoEmCobranca =>
+      salvoNoAparelho && texto('faseLocal') == 'cobranca';
   bool get aguardandoSincronizacao =>
       salvoNoAparelho && texto('faseLocal') == 'enfileirado';
   bool get recebidoNaRede =>

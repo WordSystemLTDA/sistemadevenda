@@ -457,44 +457,58 @@ void main() {
   }
 
   for (final origem in ['mesas', 'comandas', 'balcao', 'delivery']) {
-    test(
-        'preserva referência, valor e forma no $origem e rejeita confirmação divergente',
-        () async {
-      final api = _Api();
-      final sessao = _Sessao();
-      final cobranca = ServicoC6(
-          dio: api,
-          sessao: sessao,
-          forma: _Banco().forma,
-          titulo: 'Conta',
-          centavos: 3000,
-          origem: origem,
-          pedido: 17,
-          cliente: '4');
-      final chamadas = <Map>[];
-      api.cliente.interceptors
-          .add(InterceptorsWrapper(onRequest: (op, handler) {
-        final dados = op.data as Map;
-        chamadas.add(dados);
-        handler.resolve(Response(requestOptions: op, data: {
-          'sucesso': true,
-          'status': 'approved',
-          'ambiente': 'sandbox',
-          'tipo': 7,
-          'referencia': dados['referencia'],
-          'centavos': chamadas.length == 1 ? 3001 : 3000
+    for (final tipo in [5, 6, 7, 8]) {
+      test(
+          'preserva referência, valor e forma no $origem tipo $tipo e rejeita confirmação divergente',
+          () async {
+        final api = _Api();
+        final sessao = _Sessao();
+        final cobranca = ServicoC6(
+            dio: api,
+            sessao: sessao,
+            forma: BancoPixModelo(
+                id: '1000438', nome: 'Banco', tipoBancoPix: tipo),
+            titulo: 'Conta',
+            centavos: 3000,
+            origem: origem,
+            pedido: 17,
+            cliente: '4');
+        Future<Map<String, dynamic>> consultar() =>
+            tipo == 6 ? cobranca.consultarCartao({}) : cobranca.acompanhar();
+        final chamadas = <Map>[];
+        api.cliente.interceptors
+            .add(InterceptorsWrapper(onRequest: (op, handler) {
+          final dados = op.data as Map;
+          expect(
+              op.path,
+              switch (tipo) {
+                5 => 'integracoes/mercado_pago_pix.php',
+                6 => 'integracoes/mercado_pago_cartao.php',
+                _ => 'integracoes/c6_cobrar.php',
+              });
+          expect(dados['tipo'], tipo);
+          expect(dados['pedido'], 17);
+          chamadas.add(dados);
+          handler.resolve(Response(requestOptions: op, data: {
+            'sucesso': true,
+            'status': 'approved',
+            'ambiente': 'sandbox',
+            'tipo': tipo,
+            'referencia': dados['referencia'],
+            'centavos': chamadas.length == 1 ? 3001 : 3000
+          }));
         }));
-      }));
-      await expectLater(cobranca.acompanhar(), throwsStateError);
-      expect((await cobranca.acompanhar())['status'], 'approved');
-      expect(chamadas[0]['forma'], 438);
-      expect(chamadas[0]['origem'], origem);
-      expect(chamadas[0]['centavos'], 3000);
-      expect(chamadas[0]['referencia'], matches(RegExp('^[a-f0-9]{32}\$')));
-      expect(chamadas[0], chamadas[1]);
-      sessao.tokenC6 = '';
-      await expectLater(cobranca.acompanhar(), throwsStateError);
-      expect(chamadas, hasLength(2));
-    });
+        await expectLater(consultar(), throwsStateError);
+        expect((await consultar())['status'], 'approved');
+        expect(chamadas[0]['forma'], 438);
+        expect(chamadas[0]['origem'], origem);
+        expect(chamadas[0]['centavos'], 3000);
+        expect(chamadas[0]['referencia'], matches(RegExp('^[a-f0-9]{32}\$')));
+        expect(chamadas[0], chamadas[1]);
+        sessao.tokenC6 = '';
+        await expectLater(consultar(), throwsStateError);
+        expect(chamadas, hasLength(2));
+      });
+    }
   }
 }

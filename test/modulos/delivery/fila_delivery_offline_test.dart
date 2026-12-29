@@ -79,6 +79,102 @@ void main() {
       };
 
   test(
+      'resposta perdida retoma o mesmo rascunho sem criar venda ou envio duplicado',
+      () async {
+    final id = await criar();
+    await adicionar(id);
+    final operacao = id.split(':').last;
+    final envios = <Map<String, dynamic>>[];
+    await expectLater(
+        fila.vincularCobranca(id, (dados) async {
+          envios.add(dados);
+          throw const SocketException('resposta perdida');
+        }),
+        throwsA(isA<SocketException>()));
+    expect((await fila.listar()).single.rascunhoEmCobranca, isTrue);
+    await expectLater(
+        fila.confirmar(id, pagamentoPendente: true), throwsStateError);
+    await expectLater(fila.excluirRascunho(id), throwsStateError);
+    final remoto = await fila.vincularCobranca(id, (dados) async {
+      envios.add(dados);
+      return {
+        'sucesso': true,
+        'protocolo': 1,
+        'id_operacao': operacao,
+        'rascunho_cobranca': true,
+        'idDelivery': 359,
+        'numeroPedido': '72'
+      };
+    });
+    expect(remoto, '359');
+    expect(envios.first, envios.last);
+    expect(envios.first['acao'], 'delivery_cobranca');
+    expect(envios.first['id_operacao'], operacao);
+    final dados = envios.first['dados'] as Map;
+    expect(dados['concluido'], isFalse);
+    expect(dados['pagamento_pendente'], isFalse);
+    expect(dados['pagamentos'], isEmpty);
+    expect(dados['produtos'], hasLength(1));
+    expect(dados['valor_da_entrega'], '4.00');
+    expect(await fila.vincularCobranca(id, (_) => fail('reenvio')), '359');
+    expect((await fila.listar()).single.numero, '72');
+    expect(await banco.db.query('operacoes'), isEmpty);
+    await fila.encerrarVinculo('358');
+    expect(await fila.listar(), hasLength(1));
+    await fila.encerrarVinculo('359');
+    expect(await fila.listar(), isEmpty);
+    await expectLater(
+        fila.vincularCobranca(id, (_) => fail('reenvio')), throwsStateError);
+  });
+
+  test('sem conexão antes do envio mantém o pagamento comum disponível',
+      () async {
+    final id = await criar();
+    await adicionar(id);
+    await expectLater(
+        fila.vincularCobranca(
+            id,
+            (_) async => {
+                  'sucesso': false,
+                  'naoEnviado': true,
+                  'mensagem': 'Sem conexão',
+                }),
+        throwsStateError);
+    expect((await fila.pedido(id)).rascunhoEmCobranca, isFalse);
+    await fila.confirmar(id, pagamentoPendente: true);
+    expect(await banco.db.query('operacoes'), hasLength(1));
+  });
+
+  test('recibo de outro delivery ou sem ID válido não libera a cobrança',
+      () async {
+    final id = await criar();
+    await expectLater(fila.vincularCobranca(id, (_) => fail('sem produtos')),
+        throwsStateError);
+    await adicionar(id);
+    for (final incorreto in [
+      {'id_operacao': 'outro'},
+      {'idDelivery': '0'},
+      {'rascunho_cobranca': false},
+      {'sucesso': false},
+      {'protocolo': 2}
+    ]) {
+      await expectLater(
+          fila.vincularCobranca(
+              id,
+              (dados) async => {
+                    'sucesso': true,
+                    'protocolo': 1,
+                    'id_operacao': dados['id_operacao'],
+                    'rascunho_cobranca': true,
+                    'idDelivery': '359',
+                    ...incorreto,
+                  }),
+          throwsStateError);
+    }
+    expect(await banco.db.query('operacoes'), isEmpty);
+  });
+
+  test(
       'rascunho, taxa e dados do cliente sobrevivem ao reinicio e isolam conta',
       () async {
     final id = await criar();

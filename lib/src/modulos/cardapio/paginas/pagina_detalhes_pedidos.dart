@@ -169,23 +169,19 @@ class _PaginaDetalhesPedidoState extends State<PaginaDetalhesPedido>
       Modeloworddadoscardapio atendimentoServidor;
       if (sincronizador != null) {
         await sincronizador.configurar();
-        final pendentes = await sincronizador.banco.db.query('operacoes',
-            where:
-                "escopo = ? AND atendimento = ? AND estado NOT IN ('concluido', 'arquivado', 'registrado')",
-            whereArgs: [sincronizador.escopo, idComandaPedido]);
-        if (pendentes.any((op) => op['estado'] == 'conflito')) {
-          throw StateError(
-              'Existe uma alteração com conflito nesta conta. Confira as pendências antes de receber.');
+        final escopo = sincronizador.escopo;
+        final original = idComandaPedido;
+        final confirmado = await RecebimentosAtendimento(
+                sincronizador.banco, escopo)
+            .idParaFinalizar(original, sincronizador.enviarPendentes);
+        if (!mounted) return;
+        if (escopo != sincronizador.escopo || original != idComandaPedido) {
+          throw StateError('O atendimento mudou. Atualize a conta.');
         }
-        final recebimento = await RecebimentosAtendimento(
-                sincronizador.banco, sincronizador.escopo)
-            .detalhePendente(idComandaPedido);
-        if (pendentes.isNotEmpty || recebimento != null) {
+        if (confirmado == null) {
           atendimentoServidor = await prepararLocal();
         } else {
-          idServidor = await AtendimentosLocais(
-                  sincronizador.banco, sincronizador.escopo)
-              .idServidorParaRecebimento(idComandaPedido);
+          idServidor = confirmado;
           try {
             atendimentoServidor = await servicoCardapio
                 .listarPorId(idServidor, widget.tipo, 'Não', semCache: true);

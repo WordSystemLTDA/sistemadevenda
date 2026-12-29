@@ -228,14 +228,42 @@ class _PaginaFinalizarFormaPagamentoState
     if (navegador.canPop()) navegador.pop(true);
   }
 
+  Future<void> _prepararDeliveryParaCobranca() async {
+    final id = provedor.idVenda;
+    final anterior = provedor.pedidoDelivery;
+    final pedido = await Modular.get<ServicoDelivery>().pedidoParaCobranca(id);
+    if (!mounted) return;
+    if (provedor.idVenda != id ||
+        provedorCardapio.tipo != TipoCardapio.delivery ||
+        (anterior != null && anterior.id != id)) {
+      throw StateError('O atendimento mudou. Confira o pedido.');
+    }
+    final esperado = anterior?.restante ?? valorDelivery(widget.totalPedido);
+    if (pedido.encerradoOperacional ||
+        pedido.pagamentoOnlineObrigatorio ||
+        pedido.restante <= .009 ||
+        (pedido.restante * 100).round() != (esperado * 100).round()) {
+      throw StateError('O saldo do Delivery mudou. Reabra o pedido para conferir.');
+    }
+    if (pedido.id != id) {
+      provedorCardapio.id = pedido.id;
+      provedor.idVenda = pedido.id;
+      provedor.atualizarPedidoDelivery(pedido);
+    }
+  }
+
   Future<void> _finalizarDelivery(Map<String, String>? comprovantes) async {
     final servico = Modular.get<ServicoDelivery>();
     final valorRecebido = double.tryParse(_dinheiroController.text) ?? 0;
-    final desconto = widget.desconto > 0 ? widget.desconto : 0.0;
-    final acrescimo = widget.desconto < 0
-        ? widget.desconto.abs()
-        : (double.tryParse(widget.acrescimo) ?? 0);
     final pedido = await servico.pedido(provedor.idVenda);
+    // O saldo parcial já inclui os ajustes registrados no Delivery.
+    final manterAjustes = pedido.possuiPagamentoRegistrado;
+    final desconto = manterAjustes
+        ? valorDelivery(pedido.dados['valorDesconto'])
+        : widget.desconto > 0 ? widget.desconto : 0.0;
+    final acrescimo = manterAjustes
+        ? valorDelivery(pedido.dados['valorAcrescimo'])
+        : widget.desconto < 0 ? widget.desconto.abs() : 0.0;
     if (!mounted) return;
     final enviarChavePix = provedor.recebimentoObrigatorioDelivery &&
         provedor.confirmarEnvioChavePixNaEntrega &&
@@ -294,7 +322,7 @@ class _PaginaFinalizarFormaPagamentoState
             (falha) => _mostrarFalhaConfirmacaoAposRetorno(mensageiro, falha)));
         return;
       }
-      await servico.concluir(atualizado);
+      await servico.concluir(atualizado, enviarChavePix: comprovantes == null);
       await servico.confirmar(provedor.idVenda);
       final confirmarWhatsApp =
           _enviarConfirmacaoPedidoAposFinalizar(servico, atualizado);
@@ -315,11 +343,13 @@ class _PaginaFinalizarFormaPagamentoState
       return;
     }
 
+    provedor.atualizarPedidoDelivery(atualizado);
     provedor.valor = atualizado.restante > 0
         ? atualizado.restante
         : widget.totalReceber - valorRecebido;
     if (!mounted) return;
-    if (pedido.salvoNoAparelho) {
+    if (pedido.salvoNoAparelho ||
+        pedido.texto('status') == 'Rascunho Aplicativo') {
       // O saldo e o pagamento parcial ja estao duraveis no rascunho. A lista
       // permite retoma-los mesmo depois de reiniciar, com os ajustes originais.
       Navigator.of(context, rootNavigator: true).popUntil((rota) =>
@@ -429,8 +459,13 @@ class _PaginaFinalizarFormaPagamentoState
                   size: 18, color: cs.onPrimaryContainer),
             ),
             const SizedBox(width: 10),
-            const Text('Método de Pagamento',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Método de Pagamento',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+            ),
           ],
         ),
       ),
@@ -524,6 +559,27 @@ class _PaginaFinalizarFormaPagamentoState
                           }
                           final servico =
                               context.read<ServicoFinalizarPagamento>();
+                          if (provedorCardapio.tipo == TipoCardapio.delivery &&
+                              servico.usuarioProvedor.tokenC6.isNotEmpty) {
+                            final sessao = servico.usuarioProvedor.tokenC6;
+                            try {
+                              await _prepararDeliveryParaCobranca();
+                              if (sessao != servico.usuarioProvedor.tokenC6 ||
+                                  _baseTaxa != (valor * 100).round()) {
+                                throw StateError('Confira a sessão e o valor antes de cobrar.');
+                              }
+                            } catch (erro) {
+                              if (!mounted) return;
+                              finalizando.value = false;
+                              _mostrarRetornoMensagem(
+                                  erro is StateError
+                                      ? erro.message
+                                      : 'Não foi possível conferir o pedido. Tente novamente com conexão.',
+                                  false);
+                              return;
+                            }
+                            if (!context.mounted) return;
+                          }
                           comprovantes = await _c6.receber(context,
                               dio: servico.dio,
                               sessao: servico.usuarioProvedor,

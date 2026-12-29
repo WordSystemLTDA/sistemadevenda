@@ -279,14 +279,19 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
                   size: 18, color: cs.onPrimaryContainer),
             ),
             const SizedBox(width: 10),
-            const Text('Forma de Pagamento',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Forma de Pagamento',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ),
+            ),
           ],
         ),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(14, 6, 14, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -436,7 +441,7 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
         visible: !aguardarFormas,
         replacement: const Center(child: CircularProgressIndicator()),
         child: ListView(
-          padding: EdgeInsets.fromLTRB(12, 12, 12, ehDelivery ? 210 : 90),
+          padding: const EdgeInsets.all(12),
           children: [
             if (carregando) const LinearProgressIndicator(minHeight: 2),
             if (_erro != null) ...[

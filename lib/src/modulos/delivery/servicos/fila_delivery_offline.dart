@@ -11,7 +11,7 @@ import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:sqflite/sqflite.dart';
 
 /// Um novo Delivery fica duravel no aparelho antes de qualquer envio. A API
-/// recebe um unico snapshot idempotente somente depois da confirmacao.
+/// recebe os itens uma vez, na cobrança integrada ou na confirmação comum.
 class FilaDeliveryOffline {
   final BancoLocal banco;
   final String escopo, empresa, usuario, destino;
@@ -340,26 +340,25 @@ class FilaDeliveryOffline {
         });
       });
 
-  Future<void> confirmar(String id, {bool pagamentoPendente = false}) async {
-    await banco.db.transaction((tx) async {
-      final todos = await _todos(tx);
-      final r = await _obter(tx, id);
-      if (r['fase'] == 'enfileirado') return;
-      if ((r['produtos'] as List).isEmpty) {
-        throw StateError('Adicione produtos antes de confirmar o Delivery.');
-      }
-      final contexto = ContextoCarrinho(
-          empresa: empresa, tipo: 'delivery', idAtendimento: id);
-      final carrinhos = jsonDecode(
-              await BancoLocal.lerDocumento(tx, banco.chaveCarrinhos) ?? '{}')
-          as Map;
-      if (((carrinhos[contexto.chave] as Map?)?['itens'] as List? ?? [])
-          .isNotEmpty) {
-        throw StateError(
-            'Há novos produtos no carrinho deste Delivery. Confira e finalize esses itens antes de confirmar.');
-      }
-      final operacao = id.substring('delivery-local:'.length);
-      final dados = {
+  Future<void> _validarProdutos(
+      Transaction tx, String id, Map<String, dynamic> r) async {
+    if ((r['produtos'] as List).isEmpty) {
+      throw StateError('Adicione produtos antes de confirmar o Delivery.');
+    }
+    final contexto =
+        ContextoCarrinho(empresa: empresa, tipo: 'delivery', idAtendimento: id);
+    final carrinhos = jsonDecode(
+        await BancoLocal.lerDocumento(tx, banco.chaveCarrinhos) ?? '{}') as Map;
+    if (((carrinhos[contexto.chave] as Map?)?['itens'] as List? ?? [])
+        .isNotEmpty) {
+      throw StateError(
+          'Há novos produtos no carrinho deste Delivery. Confira e finalize esses itens antes de confirmar.');
+    }
+  }
+
+  Map<String, dynamic> _dadosEnvio(Map<String, dynamic> r,
+          {required bool concluido, bool pagamentoPendente = false}) =>
+      {
         'empresa': empresa,
         'id_usuario': usuario,
         'tipo': 'delivery',
@@ -378,8 +377,103 @@ class FilaDeliveryOffline {
         ])
           campo: r[campo],
         'pagamento_pendente': pagamentoPendente,
-        'concluido': true,
+        'concluido': concluido,
       };
+
+  // A cobrança precisa de um ID numérico antes da baixa. Reservar o mesmo
+  // UUID do envio offline impede um segundo pedido mesmo após perda da resposta.
+  Future<String> vincularCobranca(
+      String id,
+      Future<Map<String, dynamic>> Function(Map<String, dynamic>)
+          enviar) async {
+    final operacao = id.substring('delivery-local:'.length);
+    final registro = await banco.db.transaction((tx) async {
+      final r = await _obter(tx, id);
+      if (r['fase'] == 'cobranca') return r;
+      if (r['fase'] != 'rascunho' || _total(r) <= _pago(r)) {
+        throw StateError('Confira o saldo e a sincronização do Delivery.');
+      }
+      await _validarProdutos(tx, id, r);
+      final todos = await _todos(tx);
+      todos[id] = {...r, 'fase': 'cobranca'};
+      await BancoLocal.gravarDocumento(tx, _chave, jsonEncode(todos));
+      return r;
+    });
+    final salvo = registro['idServidor'] as String?;
+    if (salvo != null) return salvo;
+    final recibo = await enviar({
+      'id_operacao': operacao,
+      'acao': 'delivery_cobranca',
+      'empresa': empresa,
+      'id_usuario': usuario,
+      'dados': _dadosEnvio(registro, concluido: false),
+    });
+    // Uma recusa explícita não deixou pedido no servidor. Em caso de
+    // resposta incerta, manter a mesma operação para a próxima consulta.
+    if (recibo['sucesso'] == false && recibo['naoEnviado'] == true) {
+      if (registro['fase'] == 'rascunho') {
+        await banco.db.transaction((tx) async {
+          final todos = await _todos(tx);
+          final r = await _obter(tx, id);
+          if (r['fase'] == 'cobranca' && r['idServidor'] == null) {
+            todos[id] = {...r, 'fase': 'rascunho'};
+            await BancoLocal.gravarDocumento(tx, _chave, jsonEncode(todos));
+          }
+        });
+      }
+      throw StateError(recibo['mensagem'] as String);
+    }
+    final remoto = '${recibo['idDelivery']}';
+    if (recibo['protocolo'] != 1 ||
+        recibo['sucesso'] != true ||
+        recibo['id_operacao'] != operacao ||
+        recibo['rascunho_cobranca'] != true ||
+        (int.tryParse(remoto) ?? 0) <= 0) {
+      throw StateError('O servidor não confirmou o rascunho. Tente novamente.');
+    }
+    await banco.db.transaction((tx) async {
+      final todos = await _todos(tx);
+      final r = await _obter(tx, id);
+      if (r['fase'] != 'cobranca' ||
+          (r['idServidor'] != null && r['idServidor'] != remoto)) {
+        throw StateError('O pedido mudou. Confira o Delivery.');
+      }
+      todos[id] = {
+        ...r,
+        'idServidor': remoto,
+        'numeroPedido': recibo['numeroPedido']
+      };
+      await BancoLocal.gravarDocumento(tx, _chave, jsonEncode(todos));
+    });
+    return remoto;
+  }
+
+  Future<void> encerrarVinculo(String remoto) async {
+    await banco.db.transaction((tx) async {
+      final todos = await _todos(tx);
+      final mudou = todos.values
+          .whereType<Map>()
+          .where((r) => r['fase'] == 'cobranca' && r['idServidor'] == remoto);
+      if (mudou.isEmpty) return;
+      for (final r in mudou) {
+        r['fase'] = 'confirmado';
+      }
+      await BancoLocal.gravarDocumento(tx, _chave, jsonEncode(todos));
+    });
+  }
+
+  Future<void> confirmar(String id, {bool pagamentoPendente = false}) async {
+    await banco.db.transaction((tx) async {
+      final todos = await _todos(tx);
+      final r = await _obter(tx, id);
+      if (r['fase'] == 'enfileirado') return;
+      if (r['fase'] != 'rascunho') {
+        throw StateError('Retome o pagamento do pedido sincronizado.');
+      }
+      await _validarProdutos(tx, id, r);
+      final operacao = id.substring('delivery-local:'.length);
+      final dados =
+          _dadosEnvio(r, concluido: true, pagamentoPendente: pagamentoPendente);
       await tx.insert('operacoes', {
         'id': operacao,
         'escopo': escopo,
@@ -430,6 +524,7 @@ class FilaDeliveryOffline {
     final pedidos = <PedidoDelivery>[];
     for (final valor in todos.values.whereType<Map>()) {
       final r = Map<String, dynamic>.from(valor);
+      if (r['fase'] == 'confirmado') continue;
       final op = await _operacao(r['id'] as String);
       if (op?['estado'] == 'arquivado' ||
           op?['estado'] == 'concluido' && !_preparoPendente(op)) {
@@ -469,7 +564,8 @@ class FilaDeliveryOffline {
       ...exibicao,
       'id': id,
       'idVenda': '0',
-      'numeroPedido': recibo['numeroPedido']?.toString() ?? '',
+      'numeroPedido':
+          (recibo['numeroPedido'] ?? r['numeroPedido'])?.toString() ?? '',
       'idDeliveryConfirmado': recibo['idDelivery']?.toString() ?? '',
       'origemPedido': 'garcom',
       'idCliente': r['cliente'],

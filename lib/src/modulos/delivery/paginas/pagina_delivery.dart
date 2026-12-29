@@ -129,7 +129,22 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
       }
       return;
     }
-    if (!pedido.produtosConfirmadosLocal || pedido.possuiRascunhoLocal) {
+    if (pedido.rascunhoEmCobranca) {
+      setState(() => _ocupado = pedido.id);
+      try {
+        pedido = await _provedor.servico.pedidoParaCobranca(pedido.id);
+      } catch (erro) {
+        if (mounted) {
+          _mensagem(erro is StateError
+              ? erro.message
+              : 'Reconecte para retomar o pagamento do Delivery.');
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _ocupado = null);
+      }
+      if (!mounted) return;
+    } else if (!pedido.produtosConfirmadosLocal || pedido.possuiRascunhoLocal) {
       await _cardapio(pedido);
       return;
     }
@@ -138,8 +153,9 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
       try {
         await _provedor.servico.concluir(pedido);
         await _provedor.servico.confirmar(pedido.id);
-        _mensagem(
-            'Pedido salvo no aparelho. A sincronização será feita ao conectar.');
+        _mensagem(pedido.salvoNoAparelho
+            ? 'Pedido salvo no aparelho. A sincronização será feita ao conectar.'
+            : 'Pedido confirmado.');
       } catch (erro) {
         _mensagem(erro is StateError
             ? erro.message.toString()
@@ -1243,7 +1259,8 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                 _podeSelecionar(p, etapa, destino);
                             final selecionado = _selecionados.contains(p.id);
                             final podeExcluirRascunho =
-                                p.salvoNoAparelho && !p.aguardandoSincronizacao;
+                                p.salvoNoAparelho && !p.aguardandoSincronizacao &&
+                                !p.rascunhoEmCobranca;
                             final excluindo = widget.excluindo == p.id;
                             final imprimindo = widget.imprimindo == p.id;
                             final avancando = widget.ocupado == p.id &&

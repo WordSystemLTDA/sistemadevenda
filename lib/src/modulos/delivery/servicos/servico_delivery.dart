@@ -368,6 +368,73 @@ class ServicoDelivery {
     };
   }
 
+  /// O rascunho continua fora do preparo até a confirmação do Delivery.
+  Future<PedidoDelivery> pedidoParaCobranca(String id) async {
+    if (!FilaDeliveryOffline.local(id)) return pedido(id);
+    final conta = usuario.usuario;
+    final fila = await _exigirFilaLocal();
+    final servidor = Sincronizador.instancia!.servidor;
+    final remoto = await fila.vincularCobranca(id, (operacao) async {
+      if (!identical(conta, usuario.usuario) ||
+          Sincronizador.instancia?.escopo != fila.escopo) {
+        throw StateError('A sessão mudou. Confira o pedido.');
+      }
+      var iniciouEnvio = false;
+      try {
+        final resposta = await dio.cliente.post('sincronizacao/operacao.php',
+            data: jsonEncode(operacao),
+            onSendProgress: (bytes, _) {
+              if (bytes > 0) iniciouEnvio = true;
+            },
+            options: Options(
+              receiveTimeout: const Duration(seconds: 45),
+              extra: {'servidorFixo': servidor, 'semCache': true},
+            ));
+        final dados = resposta.data is String
+            ? jsonDecode(resposta.data as String)
+            : resposta.data;
+        return Map<String, dynamic>.from(dados as Map);
+      } on DioException catch (erro) {
+        final resposta = erro.response;
+        final dados = resposta?.data;
+        final recusado = const {403, 409, 422}.contains(resposta?.statusCode) &&
+            dados is Map && dados['protocolo'] == 1 &&
+            dados['sucesso'] == false && dados['codigo'] != 'operacao_id_reutilizado';
+        final semEnvio = !iniciouEnvio &&
+            (erro.type == DioExceptionType.connectionError ||
+                erro.type == DioExceptionType.connectionTimeout);
+        if (recusado || semEnvio) {
+          return {
+            'naoEnviado': true, 'sucesso': false,
+            'mensagem': recusado
+                ? (dados['mensagem'] == 'Operacao invalida.'
+                    ? 'Atualize a API de venda para cobrar este Delivery.'
+                    : dados['mensagem']?.toString() ?? 'Confira o pedido.')
+                : 'Conecte-se ao servidor para receber pelo banco.',
+          };
+        }
+        throw StateError('Sem confirmação do servidor. Tente novamente no mesmo pedido.');
+      }
+    });
+    if (!identical(conta, usuario.usuario) ||
+        Sincronizador.instancia?.escopo != fila.escopo) {
+      throw StateError('A sessão mudou. Confira o pedido.');
+    }
+    final atual = await pedido(remoto);
+    if (!identical(conta, usuario.usuario) ||
+        Sincronizador.instancia?.escopo != fila.escopo) {
+      throw StateError('A sessão mudou. Confira o pedido.');
+    }
+    if (atual.texto('status').isEmpty) {
+      throw StateError('Não foi possível conferir o estado do Delivery.');
+    }
+    if (atual.texto('status') != 'Rascunho Aplicativo') {
+      await fila.encerrarVinculo(remoto);
+      throw StateError('Pedido já processado. Atualize o Delivery.');
+    }
+    return atual;
+  }
+
   Future<PedidoDelivery> pedido(String id) async {
     if (FilaDeliveryOffline.local(id)) {
       return (await _exigirFilaLocal()).pedido(id);
@@ -700,6 +767,11 @@ class ServicoDelivery {
       if (pagarDepois) 'pagar_depois': true,
     });
     atualizarPedidoEmSegundoPlano(id);
+    try {
+      await (await _filaLocal())?.encerrarVinculo(id);
+    } catch (_) {
+      // A confirmação já foi gravada. A retomada reconcilia o estado local.
+    }
   }
 
   Future<void> excluirRascunho(String id) async {

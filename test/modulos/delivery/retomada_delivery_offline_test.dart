@@ -1,4 +1,8 @@
 import 'package:app/src/app_widget.dart' as app;
+import 'package:app/src/modulos/balcao/provedores/provedor_balcao.dart';
+import 'package:app/src/modulos/balcao/servicos/servico_balcao.dart';
+import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
+import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/cartao_mercado_pago.dart';
 import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/pagina_delivery.dart';
 import 'package:app/src/modulos/delivery/provedores/provedor_delivery.dart';
@@ -23,6 +27,30 @@ class _DeliveryLocal extends ServicoDelivery {
 
   String fase = 'rascunho';
   int confirmacoes = 0;
+  int preparacoes = 0;
+  String saldoServidor = '1.00';
+
+  @override
+  Future<PedidoDelivery> pedidoParaCobranca(String id) async {
+    expect(id, _DeliveryLocal.id);
+    preparacoes++;
+    return PedidoDelivery.fromMap({
+      ...retirada.dados,
+      'id': '359',
+      'status': 'Rascunho Aplicativo',
+      'valorVenda': saldoServidor,
+    });
+  }
+
+  PedidoDelivery get retirada => PedidoDelivery.fromMap({
+        'id': id,
+        'idCliente': '0',
+        'status': 'Pendente',
+        'tipodeentrega': '2',
+        'valorVenda': '1.00',
+        'produtosConfirmadosLocal': true,
+        'faseLocal': 'rascunho',
+      });
   int consultasRemotas = 0;
   double? descontoSalvo, acrescimoSalvo;
   static const id = 'delivery-local:teste-retomada';
@@ -123,6 +151,7 @@ class _ModuloLocal extends ModuloFinalizacaoTeste {
   @override
   void binds(Injector i) {
     super.binds(i);
+    i.addInstance<ProvedorBalcao>(ProvedorBalcao(ServicoBalcao(api, usuario)));
     i.addInstance<ServicoDelivery>(delivery);
     i.addInstance<ServicoFinalizarPagamento>(
         ServicoFinalizarPagamento(api, usuario));
@@ -131,6 +160,114 @@ class _ModuloLocal extends ModuloFinalizacaoTeste {
 
 void main() {
   setUpAll(carregarFontesDeTeste);
+
+  for (final tipo in [5, 6, 7, 8, 0]) {
+    testWidgets(
+        'retirada local de R\$ 1 confere saldo e ID antes do banco ($tipo)',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final m = _ModuloLocal();
+      m.usuario.tokenC6 = 'sessao-teste';
+      if (tipo == 0) m.delivery.saldoServidor = '0.50';
+      final chamadas = <Map>[];
+      m.api.cliente.interceptors.insert(0,
+          InterceptorsWrapper(onRequest: (options, handler) {
+        if (options.path.startsWith('/tela_nfe_saida/listar_bancos.php')) {
+          handler.resolve(Response(requestOptions: options, data: {
+            'formasRecebimento': [
+              {
+                'id': 440,
+                'nome': 'Banco teste',
+                'ativo': 'Sim',
+                'tipoBancoPix': tipo == 0 ? 5 : tipo
+              },
+            ]
+          }));
+        } else if (options.path.startsWith('integracoes/')) {
+          final dados = options.data as Map;
+          chamadas.add(dados);
+          handler.resolve(Response(requestOptions: options, data: {
+            'sucesso': true,
+            'ambiente': 'sandbox',
+            'centavos': 100,
+            'tipo': tipo,
+            'referencia': dados['referencia'],
+            'status': tipo == 6 ? 'cartao' : 'pending',
+            'codigo':
+                tipo == 8 ? 'https://example.org/' : '000201010212BR.TESTE6304',
+            if (tipo == 6) ...{
+              'cards': [],
+              'publicKey': 'publica',
+              'canSave': false,
+              'maxInstallments': 1
+            },
+          }));
+        } else {
+          handler.next(options);
+        }
+      }));
+      app.usuarioProvedor = m.usuario;
+      Modular.init(m);
+      addTearDown(() {
+        m.servidor.dispose();
+        m.carrinho.dispose();
+        m.recorrentes.dispose();
+        m.cardapio.dispose();
+        m.usuario.dispose();
+        m.api.cliente.close();
+        Modular.destroy();
+      });
+      m.cardapio.tipo = TipoCardapio.delivery;
+      m.cardapio.id = _DeliveryLocal.id;
+      final provedor = Modular.get<ProvedorFinalizarPagamento>();
+      provedor.idVenda = _DeliveryLocal.id;
+      provedor.valor = 1;
+      provedor.definirContextoDelivery(pedido: m.delivery.retirada);
+      await tester.pumpWidget(const MaterialApp(
+          home: PaginaSelecionarPagamento(
+        totalReceber: 1,
+        desconto: 0,
+        acrescimo: '0',
+        descontoPercentual: '0',
+        totalPedido: '1.00',
+      )));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Banco teste'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Banco teste'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Avançar'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finalizar'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(m.delivery.preparacoes, 1);
+      expect(m.delivery.confirmacoes, 0);
+      if (tipo == 0) {
+        expect(chamadas, isEmpty);
+        expect(find.textContaining('saldo do Delivery mudou'), findsOneWidget);
+      } else {
+        expect(provedor.idVenda, '359');
+        expect(chamadas.single['pedido'], 359);
+        expect(chamadas.single['centavos'], 100);
+        expect(chamadas.single['forma'], 440);
+        expect(chamadas.single['origem'], 'delivery');
+        expect(chamadas.single['tipo'], tipo);
+        if (tipo == 6) {
+          expect(find.byType(CamposCartaoMercadoPago), findsOneWidget);
+        } else {
+          expect(find.text(tipo == 8 ? 'Abrir C6 Pay' : 'Copiar Pix'),
+              findsOneWidget);
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets(
       'retoma Delivery no aparelho pelo saldo parcial e Pagar depois preserva ajustes',

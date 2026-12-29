@@ -10,6 +10,9 @@ import 'package:app/src/essencial/sincronizacao/banco_local.dart';
 import 'package:app/src/essencial/sincronizacao/cache_consultas.dart';
 import 'package:app/src/essencial/sincronizacao/recebimentos_atendimento.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
+import 'package:app/src/modulos/cardapio/modelos/contexto_carrinho.dart';
+import 'package:app/src/modulos/cardapio/servicos/armazenamento_carrinhos.dart';
+import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/servicos/servico_cardapio.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_pagamento.dart';
@@ -194,6 +197,75 @@ void main() {
       'criado': DateTime.now().millisecondsSinceEpoch
     });
     return id;
+  }
+
+  test('delivery usa o recibo da API na cobrança e na baixa, sem reenfileirar', () async {
+    await banco.gravar('estado:${sync.escopo}', jsonEncode({'offline_delivery': 1}));
+    final delivery = ServicoDelivery(api, usuario);
+    final local = await delivery.criar(cliente: '0', endereco: '0',
+        tipo: '2', observacao: '');
+    final item = produto();
+    await ArmazenamentoCarrinhos.instancia.alterar(
+        ContextoCarrinho(empresa: '2', tipo: 'delivery', idAtendimento: local),
+        (itens) => itens.add(item));
+    await delivery.inserirProdutos(local, [item]);
+    final saldo = (await delivery.pedido(local)).restante;
+    var tentativas = 0;
+    final baixas = <Map>[];
+    api.cliente.interceptors.insert(0, InterceptorsWrapper(onRequest: (op, handler) {
+      if (op.path == 'sincronizacao/operacao.php') {
+        final payload = jsonDecode(op.data as String);
+        expect(payload['id_operacao'], local.split(':').last);
+        expect(payload['acao'], 'delivery_cobranca');
+        expect(payload['dados']['produtos'], hasLength(1));
+        if (++tentativas == 1) {
+          handler.reject(DioException(requestOptions: op, type: DioExceptionType.receiveTimeout));
+          return;
+        }
+        handler.resolve(Response(requestOptions: op, data: {
+          'sucesso': true, 'protocolo': 1, 'rascunho_cobranca': true,
+          'id_operacao': payload['id_operacao'], 'idDelivery': '359', 'numeroPedido': '72',
+        }));
+      } else if (op.path == 'delivery/listar_opcoes_por_id.php') {
+        expect(op.queryParameters['id'], '359');
+        handler.resolve(Response(requestOptions: op, data: {
+          'sucesso': true, 'dados': {
+            'id': '359', 'valorVenda': saldo.toString(), 'status': 'Rascunho Aplicativo',
+          },
+        }));
+      } else if (op.path == 'delivery/pagar_pedido.php') {
+        baixas.add(jsonDecode(op.data as String));
+        handler.resolve(Response(requestOptions: op, data: {'sucesso': true}));
+      } else {
+        handler.next(op);
+      }
+    }));
+    await expectLater(delivery.pedidoParaCobranca(local), throwsStateError);
+    final remoto = await delivery.pedidoParaCobranca(local);
+    expect(remoto.id, '359');
+    expect((await delivery.pedidoParaCobranca(local)).id, '359');
+    expect(tentativas, 2);
+    expect(baixas, isEmpty);
+    await delivery.pagar(remoto, 1000440, saldo, cobrancasC6: {'440': 'referencia'});
+    expect(baixas.single['id'], '359');
+    expect(baixas.single['cobrancas_c6'], {'440': 'referencia'});
+    expect(await banco.db.query('operacoes'), isEmpty);
+  });
+
+  for (final tipo in [TipoCardapio.mesa, TipoCardapio.comanda]) {
+    test('aguarda abertura e itens de ${tipo.nome} antes do Pix ou cartão', () async {
+      final local = await abrir(tipo);
+      conectado = true;
+      expect(await recebimentos.idParaFinalizar(local, sync.enviarPendentes), '201');
+      expect(enviados.map((d) => d['acao']), ['abertura', 'produtos']);
+      expect(await recebimentos.idParaFinalizar(local, () => fail('reenviou')), '201');
+    });
+
+    test('sem confirmação de ${tipo.nome} preserva recebimento offline', () async {
+      final local = await abrir(tipo);
+      expect(await recebimentos.idParaFinalizar(local, sync.enviarPendentes), isNull);
+      expect(recibos, isEmpty);
+    });
   }
 
   Future<
