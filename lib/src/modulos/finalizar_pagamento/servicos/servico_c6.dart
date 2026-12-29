@@ -18,7 +18,8 @@ class ServicoC6 {
   final String origem;
   final int pedido;
   final String cliente;
-  final String referencia;
+  String _referencia;
+  String get referencia => _referencia;
   final String _token;
   final String? _empresa, _usuario;
 
@@ -31,7 +32,7 @@ class ServicoC6 {
     required this.origem,
     required this.pedido,
     required this.cliente,
-  })  : referencia = _novaReferencia(),
+  })  : _referencia = _novaReferencia(),
         _token = sessao.tokenC6,
         _empresa = sessao.usuario?.empresa,
         _usuario = sessao.usuario?.id;
@@ -91,12 +92,18 @@ class ServicoC6 {
       if (trocar) 'trocar': true,
       if (!pix) 'parcelas': parcelas,
     });
-    if (dados['referencia'] != referencia ||
+    final anterior = dados['referencia'];
+    final retomada = dados['status'] == 'approved' &&
+        dados['referencia_solicitada'] == referencia &&
+        anterior is String &&
+        RegExp(r'^[0-9a-f]{32}$').hasMatch(anterior);
+    if ((anterior != referencia && !retomada) ||
         dados['centavos'] != centavos ||
         dados['tipo'] != forma.tipoBancoPix ||
         !const {'sandbox', 'producao'}.contains(dados['ambiente'])) {
       throw StateError('Os dados do pagamento mudaram. Confira a conta.');
     }
+    if (retomada) _referencia = anterior;
     return dados;
   }
 
