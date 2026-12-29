@@ -282,6 +282,33 @@ void main() {
     return modulo;
   }
 
+  testWidgets('exibe itens locais enquanto aguarda a conta sem liberar envio',
+      (tester) async {
+    final m = iniciar();
+    await m.selecionar('4');
+    await m.adicionar('Suco', '1012');
+    final liberar = Completer<void>();
+    m.api.cliente.interceptors.insert(0, InterceptorsWrapper(
+      onRequest: (opcoes, handler) async {
+        if (opcoes.path.startsWith('cardapio/listar_por_id.php')) {
+          await liberar.future;
+        }
+        handler.next(opcoes);
+      },
+    ));
+    await tester.pumpWidget(const MaterialApp(home: PaginaCarrinho()));
+    await tester.pump();
+    final card = find.byType(CardCarrinho);
+    expect(tester.widget<CardCarrinho>(card).somenteLeitura, isTrue);
+    expect(find.text('Finalizar'), findsNothing);
+    expect(m.api.pedidos, isEmpty);
+    liberar.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<CardCarrinho>(card).somenteLeitura, isFalse);
+    expect(find.text('Finalizar'), findsOneWidget);
+    expect(m.api.pedidos, isEmpty);
+  });
+
   testWidgets('abrir o cardápio mostra o brinde sem enviar nem criar um rascunho', (tester) async {
     final m = iniciar();
     m.usuario.setUsuario(UsuarioModelo(empresa: '32', id: '1', nome: 'Garcom',

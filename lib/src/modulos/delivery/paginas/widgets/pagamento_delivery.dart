@@ -50,6 +50,7 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
     4: 'Cartão de crédito'
   };
   int _forma = 1;
+  int get _taxaCliente => _adicionais[_forma]?.taxaCliente((valorDelivery(_valor.text) * 100).round()) ?? 0;
   DateTime _vencimentoConta = DateTime.now().add(const Duration(days: 1));
   bool _carregando = true, _salvando = false;
   String? _erro;
@@ -174,11 +175,12 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
             titulo: 'Delivery #${atual.numero}',
             origem: 'delivery',
             pedido: atual.id,
-            centavos: (valor * 100).round(),
+            centavos: (valor * 100).round() + _taxaCliente,
             offline: FilaDeliveryOffline.local(atual.id));
         if (!mounted || comprovantes == null) return;
       }
       final resposta = await widget.servico.pagar(atual, _forma, valor,
+          taxaClienteCentavos: _taxaCliente,
           cobrancasC6: comprovantes,
           chavePagamento: _chavePagamento,
           nomePagamento: _formas[_forma],
@@ -290,6 +292,10 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
                                   : 'Valor recebido',
                               prefixText: 'R\$ ',
                               border: OutlineInputBorder())),
+                      if (_taxaCliente > 0) ...[
+                        Text('Taxa de conveniência · ${(_taxaCliente / 100).obterReal()}'),
+                        Text('Total a cobrar · ${(valorDelivery(_valor.text) + _taxaCliente / 100).obterReal()}', style: Theme.of(context).textTheme.titleMedium),
+                      ],
                       if (_forma == 2 && _recorrencia?.vencimento == null)
                         TextButton.icon(
                           onPressed: _salvando ? null : _escolherVencimento,

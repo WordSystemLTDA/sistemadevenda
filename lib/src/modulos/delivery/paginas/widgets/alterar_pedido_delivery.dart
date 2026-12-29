@@ -85,7 +85,8 @@ class _AlterarPedidoDeliveryState extends State<AlterarPedidoDelivery> {
         final bancos = await widget.servico.consultar(
             'tela_nfe_saida/listar_bancos.php',
             {'id_empresa': widget.servico.usuario.usuario?.empresa});
-        final catalogo = BancosAtivosPdvModelo.fromMap(Map<String, dynamic>.from(bancos as Map));
+        final catalogo = BancosAtivosPdvModelo.fromMap(
+            Map<String, dynamic>.from(bancos as Map));
         for (final forma in catalogo.opcoesAdicionais().entries) {
           _bancos[forma.key.toString()] = forma.value;
         }
@@ -155,6 +156,14 @@ class _AlterarPedidoDeliveryState extends State<AlterarPedidoDelivery> {
         case AlteracaoDelivery.entrega:
           if (_tipo == '1' && _endereco == null) {
             throw StateError('Selecione o endereço da entrega.');
+          }
+          if (_tipo == '1') {
+            final endereco =
+                _enderecos.where((e) => '${e['id']}' == _endereco).firstOrNull;
+            if (!ConfigDelivery.bairroValido(endereco, _config)) {
+              throw StateError(
+                  'Selecione um endereço com bairro cadastrado pela empresa.');
+            }
           }
           final taxa = valorDelivery(_taxa.text);
           if (taxa < 0) throw StateError('Informe uma taxa válida.');

@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart' as developer;
+import 'package:app/src/essencial/diagnosticos/registrador_diagnostico.dart'
+    as developer;
 
 import 'package:app/src/modulos/balcao/servicos/servico_balcao.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
@@ -65,7 +66,8 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
   bool _consultandoModalidades = false;
 
   bool get _novoDelivery => widget.editarPedido == null && !widget.recorrente;
-  bool get _modalidadePronta => !_novoDelivery ||
+  bool get _modalidadePronta =>
+      !_novoDelivery ||
       _idCriado != null ||
       (!_consultandoModalidades && _podeEscolher(_tipo));
 
@@ -93,6 +95,7 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
       if (mounted) setState(() => _consultandoModalidades = false);
     }
   }
+
   TabController? _controladorAbas;
   int _abaRecorrente = 0;
   double get _taxa {
@@ -393,6 +396,9 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
   }
 
   String _resumoTaxaEndereco(Map<String, dynamic> endereco) {
+    if (!ConfigDelivery.bairroValido(endereco, _config)) {
+      return 'Edite o endereço e selecione o bairro.';
+    }
     final origem = _rotuloTaxaEndereco(endereco['origemtaxaentrega']);
     final tipoLocal = _rotuloTaxaEndereco(endereco['tipolocalentrega']);
     final periodo = _rotuloTaxaEndereco(endereco['periodotaxaentrega']);
@@ -631,6 +637,15 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
       _irParaAba(0);
       return;
     }
+    if (_tipo == '1' && !ConfigDelivery.bairroValido(_endereco, _config)) {
+      setState(() {
+        _exibirErroRecorrencia = false;
+        _erro =
+            'Edite o endereço e selecione um bairro cadastrado pela empresa.';
+      });
+      _irParaAba(0);
+      return;
+    }
     if (widget.recorrente && _recorrencia.erro != null) {
       final erroRecorrencia = _recorrencia.erro!;
       setState(() {
@@ -652,7 +667,8 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
         final tipoSolicitado = _tipo;
         await _consultarModalidades();
         if (!mounted) return;
-        if (_modalidades == null || tipoSolicitado != _tipo ||
+        if (_modalidades == null ||
+            tipoSolicitado != _tipo ||
             !_podeEscolher(tipoSolicitado)) {
           setState(() => _erro = _modalidades == null
               ? 'Não foi possível conferir as modalidades de entrega.'
@@ -774,7 +790,8 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
               child: SizedBox(
                   height: 52,
                   child: FilledButton.icon(
-                      onPressed: _salvando || !_modalidadePronta ? null : _abrir,
+                      onPressed:
+                          _salvando || !_modalidadePronta ? null : _abrir,
                       icon: _salvando
                           ? const SizedBox(
                               width: 20,
@@ -873,25 +890,34 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
                                       'Tipo de entrega', Icons.delivery_dining),
                                   if (_consultandoModalidades)
                                     const LinearProgressIndicator()
-                                  else if (_novoDelivery && _modalidades == null)
+                                  else if (_novoDelivery &&
+                                      _modalidades == null)
                                     Row(children: [
-                                      const Expanded(child: Text('Modalidades indisponíveis.')),
-                                      TextButton(onPressed: _consultarModalidades, child: const Text('Tentar novamente')),
+                                      const Expanded(
+                                          child: Text(
+                                              'Modalidades indisponíveis.')),
+                                      TextButton(
+                                          onPressed: _consultarModalidades,
+                                          child:
+                                              const Text('Tentar novamente')),
                                     ])
                                   else if (opcoes.isEmpty)
-                                    const Text('Nenhuma modalidade disponível para novos pedidos.')
-                                  else Row(children: [
-                                    for (final (indice, opcao) in opcoes.indexed) ...[
-                                      Expanded(
-                                        child: _cardTipoEntrega(
-                                            valor: opcao.$1,
-                                            texto: opcao.$2,
-                                            icone: opcao.$3),
-                                      ),
-                                      if (indice < opcoes.length - 1)
-                                        const SizedBox(width: 8),
-                                    ]
-                                  ]),
+                                    const Text(
+                                        'Nenhuma modalidade disponível para novos pedidos.')
+                                  else
+                                    Row(children: [
+                                      for (final (indice, opcao)
+                                          in opcoes.indexed) ...[
+                                        Expanded(
+                                          child: _cardTipoEntrega(
+                                              valor: opcao.$1,
+                                              texto: opcao.$2,
+                                              icone: opcao.$3),
+                                        ),
+                                        if (indice < opcoes.length - 1)
+                                          const SizedBox(width: 8),
+                                      ]
+                                    ]),
                                   const SizedBox(height: 20),
                                   _titulo('Cliente', Icons.person_outline),
                                   ListTile(
@@ -1087,7 +1113,10 @@ class _PaginaNovoDeliveryState extends State<PaginaNovoDelivery>
                                                 .add_location_alt_outlined),
                                             label:
                                                 const Text('Novo endereço'))),
-                                    if (_endereco != null && !_carregando)
+                                    if (_endereco != null &&
+                                        !_carregando &&
+                                        ConfigDelivery.bairroValido(
+                                            _endereco, _config))
                                       Padding(
                                           padding:
                                               const EdgeInsets.only(top: 12),

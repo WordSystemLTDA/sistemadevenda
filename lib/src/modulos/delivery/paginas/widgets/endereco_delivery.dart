@@ -1,3 +1,4 @@
+import 'package:app/src/modulos/delivery/paginas/widgets/campo_bairro_entrega.dart';
 import 'package:app/src/modulos/delivery/modelos/configuracao_endereco_cliente.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +22,8 @@ class EnderecoDelivery extends StatefulWidget {
 }
 
 class _EnderecoDeliveryState extends State<EnderecoDelivery> {
+  Map<String, String>? _bairrosEntrega;
+  String? _idBairro;
   final _form = GlobalKey<FormState>();
   final _campos = {
     for (final k in [
@@ -95,6 +98,8 @@ class _EnderecoDeliveryState extends State<EnderecoDelivery> {
       if (mounted) {
         setState(() {
           if (configuracao != null) {
+            _bairrosEntrega = configuracao.bairrosEntrega;
+            _idBairro = widget.endereco?['idbairro']?.toString();
             _preencherSeVazio('cep', configuracao.cep);
             _preencherSeVazio('cidade', configuracao.cidade);
             _preencherSeVazio('uf', configuracao.uf);
@@ -203,6 +208,7 @@ class _EnderecoDeliveryState extends State<EnderecoDelivery> {
       // Uma falha não deve desmarcar o endereço anterior em outra requisição.
       final campos = <String, dynamic>{
         for (final e in _campos.entries) e.key: e.value.text.trim(),
+        if (_bairrosEntrega != null) 'idBairro': _idBairro,
         'uf': _campos['uf']!.text.trim().toUpperCase(),
         'id': widget.endereco?['id']?.toString() ?? '',
         'idCliente': widget.cliente,
@@ -280,29 +286,42 @@ class _EnderecoDeliveryState extends State<EnderecoDelivery> {
                           ])
                             Padding(
                                 padding: const EdgeInsets.only(bottom: 16),
-                                child: TextFormField(
-                                  key: ValueKey('endereco-${campo.$1}'),
-                                  controller: _campos[campo.$1],
-                                  enabled: !_salvando && !_carregandoPadrao,
-                                  readOnly: _bloquearCidade &&
-                                      (campo.$1 == 'cidade' ||
-                                          campo.$1 == 'uf'),
-                                  textCapitalization: campo.$1 == 'uf'
-                                      ? TextCapitalization.characters
-                                      : TextCapitalization.words,
-                                  textInputAction: TextInputAction.next,
-                                  maxLength: campo.$1 == 'uf' ? 2 : null,
-                                  onTapOutside: (_) => FocusManager
-                                      .instance.primaryFocus
-                                      ?.unfocus(),
-                                  validator: (v) =>
-                                      campo.$3 && (v?.trim().isEmpty ?? true)
-                                          ? 'Campo obrigatório'
-                                          : null,
-                                  decoration: InputDecoration(
-                                      labelText: campo.$2,
-                                      border: const OutlineInputBorder()),
-                                )),
+                                child: campo.$1 == 'bairro' &&
+                                        _bairrosEntrega != null
+                                    ? CampoBairroEntrega(
+                                        bairros: _bairrosEntrega!,
+                                        id: _idBairro,
+                                        habilitado: !_salvando,
+                                        aoSelecionar: (id) {
+                                          _idBairro = id;
+                                          _campos['bairro']!.text =
+                                              _bairrosEntrega![id] ?? '';
+                                        },
+                                      )
+                                    : TextFormField(
+                                        key: ValueKey('endereco-${campo.$1}'),
+                                        controller: _campos[campo.$1],
+                                        enabled:
+                                            !_salvando && !_carregandoPadrao,
+                                        readOnly: _bloquearCidade &&
+                                            (campo.$1 == 'cidade' ||
+                                                campo.$1 == 'uf'),
+                                        textCapitalization: campo.$1 == 'uf'
+                                            ? TextCapitalization.characters
+                                            : TextCapitalization.words,
+                                        textInputAction: TextInputAction.next,
+                                        maxLength: campo.$1 == 'uf' ? 2 : null,
+                                        onTapOutside: (_) => FocusManager
+                                            .instance.primaryFocus
+                                            ?.unfocus(),
+                                        validator: (v) => campo.$3 &&
+                                                (v?.trim().isEmpty ?? true)
+                                            ? 'Campo obrigatório'
+                                            : null,
+                                        decoration: InputDecoration(
+                                            labelText: campo.$2,
+                                            border: const OutlineInputBorder()),
+                                      )),
                           if (widget.permitirDefinirPadrao)
                             SwitchListTile(
                                 contentPadding: EdgeInsets.zero,

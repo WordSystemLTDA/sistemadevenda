@@ -1,18 +1,11 @@
 // ignore_for_file: public_member_api_docs, sort_constructors_first
 
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:app/src/essencial/api/socket/server.dart';
-import 'package:app/src/essencial/config_sistema.dart';
-import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
-import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
+import 'package:app/src/modulos/finalizar_pagamento/servicos/comprovantes_balcao.dart';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
-import 'package:app/src/essencial/utils/impressao.dart';
-import 'package:app/src/essencial/utils/numero_pedido_operacional.dart';
 import 'package:app/src/modulos/balcao/provedores/provedor_balcao.dart';
 import 'package:app/src/modulos/balcao/servicos/servico_balcao.dart';
-import 'package:app/src/modulos/cardapio/modelos/modelo_nome_lancamento.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_carrinho.dart';
@@ -71,14 +64,12 @@ class _PaginaFinalizarFormaPagamentoState
       Modular.get<ProvedorFinalizarPagamento>();
   final ProvedorCardapio provedorCardapio = Modular.get<ProvedorCardapio>();
   final ProvedorCarrinho carrinhoProvedor = Modular.get<ProvedorCarrinho>();
-  final UsuarioProvedor usuarioProvedor = Modular.get<UsuarioProvedor>();
   final ProvedorBalcao provedorBalcao = Modular.get<ProvedorBalcao>();
-  final Server server = Modular.get<Server>();
 
-  final ValueNotifier<List<BancoPixModelo>> listaBancoPix = ValueNotifier([]);
   final ValueNotifier<bool> finalizando = ValueNotifier(false);
   final _c6 = RecebimentoC6();
-  final List<TextEditingController> listaBancosControllers = [];
+  int get _baseTaxa => ((double.tryParse(_dinheiroController.text) ?? 0) * 100).round();
+  int get _taxaCliente => widget.forma?.taxaCliente(_baseTaxa) ?? 0;
 
   final _dinheiroController = TextEditingController();
   final _chavePagamento = ServicosRecorrentes.novaChave();
@@ -89,7 +80,6 @@ class _PaginaFinalizarFormaPagamentoState
 
   double _totalRegistrado = 0;
   double _desconto = 0;
-  bool _carregando = true;
   bool _confirmacaoPedidoHabilitada = false;
   bool _preferenciaConfirmacaoCarregada = false;
   bool _salvandoPreferenciaConfirmacao = false;
@@ -107,7 +97,6 @@ class _PaginaFinalizarFormaPagamentoState
     _dinheiroController.text = widget.totalReceber.toStringAsFixed(2);
     _dinheiroController.selection = TextSelection(
         baseOffset: 0, extentOffset: _dinheiroController.text.length);
-    listarBancoPix();
     _carregarPreferenciaConfirmacao();
   }
 
@@ -220,39 +209,11 @@ class _PaginaFinalizarFormaPagamentoState
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void listarBancoPix() async {
-    setState(() => _carregando = true);
-    final res =
-        await context.read<ServicoFinalizarPagamento>().listarBancoPix();
-    if (!mounted) return;
-
-    res
-        .map((_) => listaBancosControllers.add(TextEditingController()))
-        .toList();
-    listaBancoPix.value = res;
-    if (mounted) return setState(() => _carregando = false);
-  }
-
   void calcular() {
-    final double dinheiro = _dinheiroController.text.isEmpty
-        ? 0
-        : double.parse(_dinheiroController.text);
-    // final double promissoria = _promissoriaController.text.isEmpty ? 0 : double.parse(_promissoriaController.text);
-    // final double cartaoDebito = _cartaoDebitoController.text.isEmpty ? 0 : double.parse(_cartaoDebitoController.text);
-    // final double cartaoCredito = _cartaoCreditoController.text.isEmpty ? 0 : double.parse(_cartaoCreditoController.text);
-
-    // double totalRegistrado = dinheiro + promissoria + cartaoDebito + cartaoCredito;
-    double totalRegistrado = dinheiro;
-
-    listaBancosControllers.map((e) {
-      final double banco = e.text.isEmpty ? 0 : double.parse(e.text);
-
-      totalRegistrado += banco;
-    }).toList();
-
+    final valor = double.tryParse(_dinheiroController.text) ?? 0;
     setState(() {
-      _desconto = (widget.totalReceber - totalRegistrado) * -1;
-      _totalRegistrado = totalRegistrado;
+      _desconto = valor - widget.totalReceber;
+      _totalRegistrado = valor;
     });
   }
 
@@ -299,6 +260,7 @@ class _PaginaFinalizarFormaPagamentoState
           widget.cupom == null ? acrescimo : valorDelivery(widget.acrescimo),
       chavePagamento: _chavePagamento,
       nomePagamento: widget.nomePagamentoSelecionado,
+      taxaClienteCentavos: _taxaCliente,
       cobrancasC6: comprovantes,
       enviarChavePix: enviarChavePix,
       dataLancamento: widget.recorrencia?.vencimento == null
@@ -571,7 +533,7 @@ class _PaginaFinalizarFormaPagamentoState
                               pedido: provedor.idVenda,
                               cliente: provedorCardapio.idCliente,
                               origem: provedorCardapio.tipo.nomeSimplificado,
-                              centavos: (valor * 100).round());
+                              centavos: (valor * 100).round() + _taxaCliente);
                           if (!context.mounted) return;
                           if (comprovantes == null) {
                             finalizando.value = false;
@@ -602,6 +564,7 @@ class _PaginaFinalizarFormaPagamentoState
                           return;
                         }
 
+                        final tipoSelecionado = provedorCardapio.tipodeentrega;
                         final resultadoPagamento = await context
                             .read<ServicoFinalizarPagamento>()
                             .pagarPedido(
@@ -627,13 +590,14 @@ class _PaginaFinalizarFormaPagamentoState
                               carrinhoProvedor.itensCarrinho.precoTotal
                                   .toStringAsFixed(2), // valoresProduto,
                               false, // novo,
-                              provedorCardapio.tipodeentrega,
+                              tipoSelecionado,
                               carrinhoProvedor
                                   .itensCarrinho.listaComandosPedidos,
                               widget.totalReceber
                                   .toStringAsFixed(2), // valorAPagarOriginal,
                               provedorBalcao.observacaoDoPedido,
                               nomeForma: widget.nomePagamentoSelecionado,
+                              taxaClienteCentavos: _taxaCliente,
                               cobrancasC6: comprovantes,
                             );
                         if (!mounted) {
@@ -674,108 +638,27 @@ class _PaginaFinalizarFormaPagamentoState
 
                           if (double.parse(_dinheiroController.text) >=
                               widget.totalReceber) {
-                            var provedorBalcao = Modular.get<ProvedorBalcao>();
-                            var servico = Modular.get<ServicoBalcao>();
-                            await provedorBalcao.listar();
-
-                            var vendaBalcao = provedorBalcao.dados
-                                .where((element) => element.id == idvenda)
-                                .firstOrNull;
-
-                            if (vendaBalcao != null) {
-                              final numeroPedido = numeroPedidoParaImpressao(
-                                resultadoPagamento.numeroPedido,
-                                alternativo: vendaBalcao.numeropedido,
-                              );
-                              server.write(jsonEncode({
-                                'tipo': TipoCardapio.balcao.nome,
-                                'nomeConexao': usuarioProvedor.usuario!.nome,
-                              }));
-
-                              final configuracaoImpressao =
-                                  await Modular.get<ServicoConfigBigchef>()
-                                      .listar(forcarAtualizacao: true);
-                              final imprimirPreparoNoComprovante = configuracaoImpressao
-                                      ?.imprimePreparoNoComprovanteConsumacao ??
-                                  provedorCardapio.configBigchef
-                                      ?.imprimePreparoNoComprovanteConsumacao ??
-                                  false;
-                              if (configuracaoImpressao != null) {
-                                provedorCardapio.configBigchef =
-                                    configuracaoImpressao;
-                              }
-
-                              if (!imprimirPreparoNoComprovante) {
-                                await Impressao.comprovanteDePedido(
-                                  local: '',
-                                  tipoTela: provedorCardapio.tipo,
-                                  comanda: "Balcão $idvenda",
-                                  numeroPedido: numeroPedido,
-                                  nomeCliente: vendaBalcao.nomecliente,
-                                  observacaoDoPedido:
-                                      vendaBalcao.observacaoDoPedido,
-                                  nomeEmpresa: vendaBalcao.nomeEmpresa,
-                                  produtos: carrinhoProvedor
-                                      .itensCarrinho.listaComandosPedidos,
-                                  tipodeentrega: vendaBalcao.idtipodeentrega,
-                                );
-                              }
-
-                              var informacoes =
-                                  await servico.listarPorId(idvenda);
-                              var parcelas =
-                                  await servico.listarFinanceiroVenda(idvenda);
-
-                              final duration = DateTime.now().difference(
-                                  DateTime.parse(vendaBalcao.dataHora));
-                              final newDuration =
-                                  ConfigSistema.formatarHora(duration);
-
-                              Impressao.comprovanteDeConsumo(
-                                tipoTela: TipoCardapio.balcao,
-                                agruparPorDestino: false,
-                                valorentrega:
-                                    informacoes.informacoes.valorentrega,
-                                nomeEmpresa: vendaBalcao.nomeEmpresa,
-                                produtos: informacoes.produtos,
-                                nomelancamento: List<ModeloNomeLancamento>.from(
-                                    parcelas.map((elemento) {
-                                  return ModeloNomeLancamento(
-                                      nome: elemento.entradaMov,
-                                      valor: UtilBrasilFields
-                                              .converterMoedaParaDouble(
-                                                  elemento.valorMovF)
-                                          .toStringAsExponential(2));
-                                })),
-                                somaValorHistorico:
-                                    informacoes.informacoes.subtotal,
-                                cnpjEmpresa: informacoes.informacoes.docempresa,
-                                celularEmpresa:
-                                    informacoes.informacoes.celularempresa,
-                                enderecoEmpresa:
-                                    informacoes.informacoes.enderecoempresa,
-                                permanencia: newDuration,
-                                local: '',
-                                total: informacoes.informacoes.subtotal,
-                                valordesconto: informacoes.informacoes.valordodesconto,
-                                valoracrescimo: informacoes.informacoes.acrescimo,
-                                codigoCupom: informacoes.informacoes.codigoCupom,
-                                descontoCupom: informacoes.informacoes.descontoCupom,
-                                numeroPedido: numeroPedido,
-                                comanda: 'Balcão $idvenda',
-                                tipodeentrega:
-                                    informacoes.informacoes.tipodeentrega,
-                                nomeCliente:
-                                    (informacoes.informacoes.nomeCliente == ''
-                                            ? null
-                                            : informacoes
-                                                .informacoes.nomeCliente) ??
-                                        'Sem Cliente',
-                              );
-                              FeedbackUsuario.pedidoFinalizado();
+                            final contexto = carrinhoProvedor.contexto;
+                            final enviados = await emitirComprovantesBalcao(
+                              idvenda: idvenda,
+                              numeroConfirmado: resultadoPagamento.numeroPedido,
+                              tipoSelecionado: tipoSelecionado,
+                              provedorBalcao: provedorBalcao,
+                              provedorCardapio: provedorCardapio,
+                              carrinhoProvedor: carrinhoProvedor,
+                            );
+                            if (contexto != null) {
+                              await carrinhoProvedor.removerComandasPedidos(
+                                  contexto: contexto);
                             }
-
-                            carrinhoProvedor.removerComandasPedidos();
+                            FeedbackUsuario.pedidoFinalizado();
+                            if (!enviados && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text(
+                                  'Pagamento confirmado. Confira os comprovantes no Balcão antes de reimprimir.',
+                                )),
+                              );
+                            }
 
                             if (context.mounted) {
                               Navigator.popUntil(
@@ -850,9 +733,7 @@ class _PaginaFinalizarFormaPagamentoState
         top: false,
         child: GestureDetector(
           onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-          child: _carregando
-              ? const Center(child: CircularProgressIndicator())
-              : Stack(
+          child: Stack(
                   children: [
                     Positioned(
                       bottom: ehDinheiroDelivery
@@ -1014,6 +895,13 @@ class _PaginaFinalizarFormaPagamentoState
                               ),
                             ],
                           ),
+                        ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _dinheiroController,
+                          builder: (_, __, ___) => _taxaCliente <= 0 ? const SizedBox.shrink() : Column(children: [
+                            Text('Taxa de conveniência · ${(_taxaCliente / 100).obterReal()}'),
+                            Text('Total a cobrar · ${((_baseTaxa + _taxaCliente) / 100).obterReal()}', style: Theme.of(context).textTheme.titleMedium),
+                          ]),
                         ),
                         const SizedBox(height: 18),
                         Row(

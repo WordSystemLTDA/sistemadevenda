@@ -1,3 +1,4 @@
+import 'package:app/src/modulos/delivery/paginas/widgets/campo_bairro_entrega.dart';
 import 'package:app/src/modulos/comandas/provedores/provedor_comandas.dart';
 import 'package:app/src/modulos/delivery/modelos/configuracao_endereco_cliente.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
@@ -37,6 +38,8 @@ class InserirCliente extends StatefulWidget {
 }
 
 class _InserirClienteState extends State<InserirCliente> {
+  Map<String, String>? _bairrosEntrega;
+  String? _idBairro;
   final _form = GlobalKey<FormState>();
   final _nomeController = TextEditingController();
   final _celularController = TextEditingController();
@@ -101,6 +104,7 @@ class _InserirClienteState extends State<InserirCliente> {
       final configuracao = ConfiguracaoEnderecoCliente.fromResposta(resposta);
       if (!mounted) return;
       setState(() {
+        _bairrosEntrega = configuracao.bairrosEntrega;
         _preencherEnderecoSeVazio('cep', configuracao.cep);
         _preencherEnderecoSeVazio('cidade', configuracao.cidade);
         _preencherEnderecoSeVazio('uf', configuracao.uf);
@@ -156,6 +160,7 @@ class _InserirClienteState extends State<InserirCliente> {
     await widget.servicoEndereco!.salvar('clientes/inserir_endereco.php', {
       for (final campo in _enderecoControllers.entries)
         campo.key: campo.value.text.trim(),
+      if (_bairrosEntrega != null) 'idBairro': _idBairro,
       'uf': _enderecoControllers['uf']!.text.trim().toUpperCase(),
       'complemento': '',
       'id': '',
@@ -376,28 +381,41 @@ class _InserirClienteState extends State<InserirCliente> {
                     _LabelCampo(
                       icone: campo.$3,
                       texto: campo.$2,
-                      obrigatorio:
-                          campo.$1 == 'endereco' || campo.$1 == 'numero',
+                      obrigatorio: campo.$1 == 'endereco' ||
+                          campo.$1 == 'numero' ||
+                          (campo.$1 == 'bairro' && _bairrosEntrega != null),
                     ),
                     const SizedBox(height: 8),
-                    _CampoTexto(
-                      campoKey: ValueKey('cliente-${campo.$1}'),
-                      controller: _enderecoControllers[campo.$1]!,
-                      hint: campo.$2,
-                      icone: campo.$3,
-                      keyboardType: campo.$1 == 'cep' || campo.$1 == 'numero'
-                          ? TextInputType.number
-                          : TextInputType.streetAddress,
-                      textInputAction: TextInputAction.next,
-                      textCapitalization: TextCapitalization.words,
-                      inputFormatters: campo.$1 == 'cep'
-                          ? [
-                              FilteringTextInputFormatter.digitsOnly,
-                              CepInputFormatter(),
-                            ]
-                          : null,
-                      validator: (valor) => _validarEndereco(campo.$1, valor),
-                    ),
+                    if (campo.$1 == 'bairro' && _bairrosEntrega != null)
+                      CampoBairroEntrega(
+                        bairros: _bairrosEntrega!,
+                        id: _idBairro,
+                        habilitado: !_salvando,
+                        aoSelecionar: (id) {
+                          _idBairro = id;
+                          _enderecoControllers['bairro']!.text =
+                              _bairrosEntrega![id] ?? '';
+                        },
+                      )
+                    else
+                      _CampoTexto(
+                        campoKey: ValueKey('cliente-${campo.$1}'),
+                        controller: _enderecoControllers[campo.$1]!,
+                        hint: campo.$2,
+                        icone: campo.$3,
+                        keyboardType: campo.$1 == 'cep' || campo.$1 == 'numero'
+                            ? TextInputType.number
+                            : TextInputType.streetAddress,
+                        textInputAction: TextInputAction.next,
+                        textCapitalization: TextCapitalization.words,
+                        inputFormatters: campo.$1 == 'cep'
+                            ? [
+                                FilteringTextInputFormatter.digitsOnly,
+                                CepInputFormatter(),
+                              ]
+                            : null,
+                        validator: (valor) => _validarEndereco(campo.$1, valor),
+                      ),
                     const SizedBox(height: 18),
                   ],
               ],

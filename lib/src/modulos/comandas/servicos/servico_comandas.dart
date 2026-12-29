@@ -90,18 +90,18 @@ class ServicoComandas {
   }
 
   Future<void> _sincronizarCarrinhos(
-      String empresa, Iterable<ModeloComanda> comandas) async {
-    for (final comanda in comandas) {
-      await ArmazenamentoCarrinhos.instancia.sincronizarRecurso(
+          String empresa, Iterable<ModeloComanda> comandas) =>
+      ArmazenamentoCarrinhos.instancia.sincronizarRecursos(
         empresa: empresa,
         tipo: 'comanda',
-        idRecurso: comanda.id,
-        idAtendimento: comanda.idComandaPedido,
-        aberto: comanda.comandaOcupada,
-        bloqueado: comanda.fechamento == true,
+        recursos: comandas.map((comanda) => (
+              idRecurso: comanda.id,
+              idAtendimento: comanda.idComandaPedido,
+              idServidorDaAbertura: null,
+              aberto: comanda.comandaOcupada,
+              bloqueado: comanda.fechamento == true,
+            )),
       );
-    }
-  }
 
   Future<Map<String, dynamic>> excluirComanda(String id) async {
     final empresa = usuarioProvedor.usuario!.empresa;

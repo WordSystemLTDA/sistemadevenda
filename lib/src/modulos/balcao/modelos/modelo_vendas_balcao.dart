@@ -38,6 +38,14 @@ class ModeloVendasBalcao {
     this.observacaoDoPedido,
   });
 
+  String tipoEntregaComprovante({String? registrado, String? selecionado}) {
+    for (final valor in [registrado, idtipodeentrega, selecionado]) {
+      final codigo = valor?.trim() ?? '';
+      if (codigo == '1' || codigo == '2' || codigo == '3') return codigo;
+    }
+    return '0';
+  }
+
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
       'id': id,
@@ -73,7 +81,7 @@ class ModeloVendasBalcao {
       dataHora: map['dataHora'] as String,
       valorTotalF: map['valorTotalF'] as String,
       tamanhoLista: map['tamanhoLista'] as int,
-      idtipodeentrega: map['idtipodeentrega'] as String,
+      idtipodeentrega: map['idtipodeentrega']?.toString() ?? '',
       tipodeentrega: map['tipodeentrega'] as String,
       nomeEmpresa: map['nomeEmpresa'] as String,
       observacaoDoPedido: map['observacaoDoPedido'] != null ? map['observacaoDoPedido'] as String : null,

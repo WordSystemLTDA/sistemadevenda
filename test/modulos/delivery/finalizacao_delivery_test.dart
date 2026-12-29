@@ -62,6 +62,7 @@ class _DeliveryFinalizacao extends ServicoDelivery {
       'id': '17',
       'endereco': 'Rua Atual',
       'numero': '10',
+      'idbairro': '1',
       'bairro': 'Centro',
       'cidade': 'Cidade',
       'padrao': 'Sim',
@@ -71,6 +72,7 @@ class _DeliveryFinalizacao extends ServicoDelivery {
       'id': '18',
       'endereco': 'Rua Nova',
       'numero': '20',
+      'idbairro': '2',
       'bairro': 'Bairro 2',
       'cidade': 'Cidade',
       'padrao': 'Não',
@@ -104,7 +106,13 @@ class _DeliveryFinalizacao extends ServicoDelivery {
   Future<dynamic> consultar(String rota,
       [Map<String, dynamic> campos = const {}]) async {
     if (rota == 'config_clientes/listar_cliente.php') {
-      return <String, dynamic>{};
+      return {
+        'bairrosEntrega': [
+          {'id': '1', 'nome': 'Centro'},
+          {'id': '2', 'nome': 'Bairro 2'},
+          {'id': '3', 'nome': 'Monte Alto'},
+        ],
+      };
     }
     if (rota == 'delivery/notificarenviarchavepix.php') {
       return {'sucesso': true, 'ignorado': true};
@@ -175,6 +183,7 @@ class _DeliveryFinalizacao extends ServicoDelivery {
       enderecosCliente.add({
         ...campos,
         'id': id,
+        'idbairro': campos['idBairro'],
         'taxaentregacalculada': '9.50',
         'valortaxabairro': '2.00',
       });
@@ -477,6 +486,12 @@ void main() {
     await tester.enterText(
         find.byKey(const ValueKey('endereco-endereco')), rua);
     await tester.enterText(find.byKey(const ValueKey('endereco-numero')), '30');
+    final bairro = find.byType(DropdownButton<String>);
+    await tester.ensureVisible(bairro);
+    await tester.tap(bairro);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Monte Alto').last);
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, -650));
     await tester.pumpAndSettle();
     expect(
@@ -505,6 +520,7 @@ void main() {
 
       expect(m.delivery.cadastrosEndereco, 1);
       expect(m.delivery.camposEnderecoCadastrado!['idCliente'], '209');
+      expect(m.delivery.camposEnderecoCadastrado!['idBairro'], '3');
       expect(m.delivery.camposEnderecoCadastrado!['padrao'], 'Não');
       expect(m.delivery.camposEnderecoCadastrado!['substituirPadrao'], isFalse);
       expect(m.delivery.enderecosCliente.first['padrao'], 'Sim');
@@ -668,6 +684,24 @@ void main() {
     expect(m.delivery.enderecoSelecionado, '19');
     expect(Modular.get<ProvedorFinalizarPagamento>().valor, 19.5);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('finalização recusa troca para endereço sem bairro da loja',
+      (tester) async {
+    final m = await abrir(tester);
+    m.delivery.enderecosCliente.last['bairrovalido'] = false;
+    await tester.tap(find.text('Finalizar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('opcoes-endereco-finalizacao')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Rua Nova').hitTestable());
+    await tester.pumpAndSettle();
+    expect(
+        find.textContaining('bairro cadastrado pela empresa'), findsOneWidget);
+    expect(m.delivery.alteracoesEntrega, 0);
+    expect(m.delivery.enderecoSelecionado, '17');
+    expect(Modular.get<ProvedorFinalizarPagamento>().valor, 14);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

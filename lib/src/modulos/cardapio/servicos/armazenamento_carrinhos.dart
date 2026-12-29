@@ -8,6 +8,14 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+typedef SituacaoRecurso = ({
+  String idRecurso,
+  String? idAtendimento,
+  String? idServidorDaAbertura,
+  bool aberto,
+  bool bloqueado,
+});
+
 class ArmazenamentoCarrinhos extends ChangeNotifier {
   static final instancia = ArmazenamentoCarrinhos();
   static const chavePreferencias = 'carrinhos_por_atendimento_v1';
@@ -384,69 +392,110 @@ class ArmazenamentoCarrinhos extends ChangeNotifier {
     bool bloqueado = false,
     String? idServidorDaAbertura,
   }) =>
-      _executar((prefs) async {
-        final dados = await _ler(prefs);
-        var mudou = aberto &&
-            idAtendimento != null &&
-            idServidorDaAbertura != null &&
-            _reunirRascunhosDaAbertura(
-                dados,
-                ContextoCarrinho(
-                  empresa: empresa,
-                  tipo: tipo,
-                  idAtendimento: idAtendimento,
-                  idRecurso: idRecurso,
-                ),
-                idServidorDaAbertura);
-        for (final registro in dados.values) {
-          if (registro['empresa'] != empresa) continue;
-          final mesmoAtendimento = idAtendimento != null &&
-              idAtendimento != '0' &&
-              registro['idAtendimento'] == idAtendimento &&
-              (registro['tipo'] == 'mesa' || registro['tipo'] == 'comanda');
-          final mesmoRecurso = idRecurso.isNotEmpty &&
-              idRecurso != '0' &&
-              registro['tipo'] == tipo &&
-              registro['idRecurso'] == idRecurso;
-          if (!mesmoAtendimento && !mesmoRecurso) continue;
-          final encerrar =
-              !aberto || registro['idAtendimento'] != idAtendimento;
-          if (encerrar && registro['encerrado'] != true) {
-            // Preserva rascunhos para recuperacao; nunca os transfere ao novo atendimento.
-            registro['encerrado'] = true;
-            registro['recorrentesImportados'] = true;
-            mudou = true;
-          } else if (!encerrar && registro['encerradoConfirmado'] != true) {
-            if (registro['encerrado'] == true ||
-                registro['bloqueado'] != bloqueado) {
-              registro['encerrado'] = false;
-              registro['bloqueado'] = bloqueado;
-              mudou = true;
-            }
-          }
+      sincronizarRecursos(
+        empresa: empresa,
+        tipo: tipo,
+        recursos: [
+          (
+            idRecurso: idRecurso,
+            idAtendimento: idAtendimento,
+            idServidorDaAbertura: idServidorDaAbertura,
+            aberto: aberto,
+            bloqueado: bloqueado,
+          ),
+        ],
+      );
+
+  // Uma lista ocupa a mesma fila de uma adição ao carrinho. Ler e publicar o
+  // conjunto uma única vez evita bloquear os toques com uma leitura por mesa.
+  Future<void> sincronizarRecursos({
+    required String empresa,
+    required String tipo,
+    required Iterable<SituacaoRecurso> recursos,
+  }) {
+    final lista = recursos.toList(growable: false);
+    if (lista.isEmpty) return Future.value();
+    return _executar((prefs) async {
+      final dados = await _ler(prefs);
+      var mudou = false;
+      for (final recurso in lista) {
+        if (_aplicarSituacao(dados, empresa, tipo, recurso)) {
+          mudou = true;
         }
-        if (!aberto &&
-            idAtendimento != null &&
-            idAtendimento.isNotEmpty &&
-            idAtendimento != '0') {
-          final contexto = ContextoCarrinho(
+      }
+      if (mudou) await _salvar(prefs, dados);
+    });
+  }
+
+  bool _aplicarSituacao(Map<String, dynamic> dados, String empresa, String tipo,
+      SituacaoRecurso recurso) {
+    final (
+      :idRecurso,
+      :idAtendimento,
+      :idServidorDaAbertura,
+      :aberto,
+      :bloqueado
+    ) = recurso;
+    var mudou = aberto &&
+        idAtendimento != null &&
+        idServidorDaAbertura != null &&
+        _reunirRascunhosDaAbertura(
+            dados,
+            ContextoCarrinho(
               empresa: empresa,
               tipo: tipo,
               idAtendimento: idAtendimento,
-              idRecurso: idRecurso);
-          if (!dados.containsKey(contexto.chave)) {
-            dados[contexto.chave] = {
-              ...contexto.toMap(),
-              'encerrado': true,
-              'recorrentesImportados': true,
-              'itens': [],
-              'recorrentes': []
-            };
-            mudou = true;
-          }
+              idRecurso: idRecurso,
+            ),
+            idServidorDaAbertura);
+    for (final registro in dados.values) {
+      if (registro['empresa'] != empresa) continue;
+      final mesmoAtendimento = idAtendimento != null &&
+          idAtendimento != '0' &&
+          registro['idAtendimento'] == idAtendimento &&
+          (registro['tipo'] == 'mesa' || registro['tipo'] == 'comanda');
+      final mesmoRecurso = idRecurso.isNotEmpty &&
+          idRecurso != '0' &&
+          registro['tipo'] == tipo &&
+          registro['idRecurso'] == idRecurso;
+      if (!mesmoAtendimento && !mesmoRecurso) continue;
+      final encerrar = !aberto || registro['idAtendimento'] != idAtendimento;
+      if (encerrar && registro['encerrado'] != true) {
+        // Preserva rascunhos para recuperacao; nunca os transfere ao novo atendimento.
+        registro['encerrado'] = true;
+        registro['recorrentesImportados'] = true;
+        mudou = true;
+      } else if (!encerrar && registro['encerradoConfirmado'] != true) {
+        if (registro['encerrado'] == true ||
+            registro['bloqueado'] != bloqueado) {
+          registro['encerrado'] = false;
+          registro['bloqueado'] = bloqueado;
+          mudou = true;
         }
-        if (mudou) await _salvar(prefs, dados);
-      });
+      }
+    }
+    if (!aberto &&
+        idAtendimento != null &&
+        idAtendimento.isNotEmpty &&
+        idAtendimento != '0') {
+      final contexto = ContextoCarrinho(
+          empresa: empresa,
+          tipo: tipo,
+          idAtendimento: idAtendimento,
+          idRecurso: idRecurso);
+      if (!dados.containsKey(contexto.chave)) {
+        dados[contexto.chave] = {
+          ...contexto.toMap(),
+          'encerrado': true,
+          'recorrentesImportados': true,
+          'itens': [],
+          'recorrentes': []
+        };
+        mudou = true;
+      }
+    }
+    return mudou;
+  }
 
   bool _reunirRascunhosDaAbertura(
       Map<String, dynamic> dados, ContextoCarrinho local, String idServidor) {

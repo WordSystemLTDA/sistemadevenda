@@ -37,6 +37,7 @@ class _ApiPreparacao implements HttpClientAdapter {
   String? falharDetalheId;
   bool offline = false;
   List<Map<String, dynamic>> clientes = [];
+  List<Map<String, dynamic>> mesas = [];
   List<Map<String, dynamic>> produtos = [
     {'id': '5', 'nome': 'Produto', 'valorVenda': '10.00'},
   ];
@@ -53,6 +54,15 @@ class _ApiPreparacao implements HttpClientAdapter {
           requestOptions: options, type: DioExceptionType.connectionError);
     }
     final rota = CacheConsultas.caminho(options);
+    if (rota == 'mesas/listar.php') return _json(mesas);
+    if (rota == 'cardapio/listar_por_id.php') {
+      return _json({
+        'id': options.uri.queryParameters['id'],
+        'produtos': [
+          {'id': '5'}
+        ],
+      });
+    }
     if (rota == 'comandas/listar_clientes.php') {
       if (options.uri.queryParameters['paginado'] != '1') {
         return _json(clientes.take(15).toList());
@@ -206,17 +216,21 @@ void main() {
     return id;
   }
 
-  test('avisos em rajada adiam somente o estado e enviam novo pedido', () async {
+  test('avisos em rajada adiam somente o estado e enviam novo pedido',
+      () async {
     transporte.produtos.single['detalhesCompletos'] = true;
     await sync.sincronizar();
     await sync.aguardarPreparacaoOffline();
     final id = await incluirPedidoPendente();
-    for (var i = 0; i < 100; i++) { sync.solicitar(); }
+    for (var i = 0; i < 100; i++) {
+      sync.solicitar();
+    }
     await sync.enviarPendentes();
     expect(transporte.quantidade('sincronizacao/operacao.php'), 1);
     expect(transporte.quantidade('sincronizacao/estado.php'), 1);
     expect(await banco.operacoes(sync.escopo), isEmpty);
-    final operacao = await banco.db.query('operacoes', where: 'id = ?', whereArgs: [id]);
+    final operacao =
+        await banco.db.query('operacoes', where: 'id = ?', whereArgs: [id]);
     expect(operacao.single['estado'], 'concluido');
     // Atualizacao explicita continua disponivel durante a pausa automatica.
     await sync.sincronizar();
@@ -246,6 +260,32 @@ void main() {
     transporte.liberarDetalhe!.complete();
     await sync.aguardarPreparacaoOffline();
     expect(sync.catalogoPronto, isTrue);
+  });
+
+  test('33 mesas preparam resumo e itens com uma consulta por atendimento',
+      () async {
+    transporte.mesas = [
+      {
+        'mesas': List.generate(33, (i) => {'idComandaPedido': '${i + 1}'})
+      },
+    ];
+    await sync.sincronizar();
+    await sync.aguardarPreparacaoOffline();
+    const rota = 'cardapio/listar_por_id.php';
+    expect(transporte.quantidade(rota), 33);
+    for (final pedido in transporte.chamadas
+        .where((o) => CacheConsultas.caminho(o) == rota)) {
+      expect(pedido.queryParameters['mostrar_itens'], 'Sim');
+      for (final mostrar in ['Não', 'Sim']) {
+        final chave = CacheConsultas.chave(pedido.copyWith(queryParameters: {
+          ...pedido.queryParameters,
+          'mostrar_itens': mostrar,
+        }));
+        final salvo = await banco.consulta(sync.escopo, chave);
+        expect(jsonDecode(salvo!['valor'] as String)['id'],
+            pedido.queryParameters['id']);
+      }
+    }
   });
 
   test('estado igual nao redesenha telas nem repete listas e bancos preparados',

@@ -17,6 +17,9 @@ class ServicoConfigBigchef {
 
   static const caminhoAPI = 'config_bigchef';
   static final Map<String, ModeloConfigBigchef> _cachePorDestino = {};
+  // O Modular cria serviços distintos para o carrinho, cardápio e detalhes.
+  // Compartilha só a leitura em curso, nunca uma resposta já concluída.
+  static final _consultas = <(DioCliente, UsuarioProvedor, UsuarioModelo, String, bool), Future<ModeloConfigBigchef?>>{};
   static const _prazoConexao = Duration(seconds: 3);
   static const _prazoResposta = Duration(seconds: 8);
 
@@ -35,6 +38,19 @@ class ServicoConfigBigchef {
     final idEmpresa = conta?.empresa;
     if (conta == null || idEmpresa == null || idEmpresa.isEmpty) return null;
     final servidor = await dio.obterServidor();
+    if (!identical(usuarioProvedor.usuario, conta)) return null;
+    final chave = (dio, usuarioProvedor, conta, servidor, forcarAtualizacao);
+    return _consultas.putIfAbsent(
+      chave,
+      () => _listar(conta, servidor, idEmpresa, forcarAtualizacao)
+          .whenComplete(() {
+        _consultas.remove(chave);
+      }),
+    );
+  }
+
+  Future<ModeloConfigBigchef?> _listar(UsuarioModelo conta, String servidor,
+      String idEmpresa, bool forcarAtualizacao) async {
     final chaveCache = BancoLocal.escopo(servidor, idEmpresa, conta.id ?? '');
 
     try {

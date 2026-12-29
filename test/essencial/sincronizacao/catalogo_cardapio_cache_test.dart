@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -15,17 +16,20 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 class _CatalogoAdapter implements HttpClientAdapter {
   dynamic resposta;
   bool offline = false;
+  Completer<void>? liberar;
+  int status = 200;
   int consultas = 0;
 
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     consultas++;
+    await liberar?.future;
     if (offline) {
       throw DioException(
           requestOptions: options, type: DioExceptionType.connectionError);
     }
-    return ResponseBody.fromString(jsonEncode(resposta), 200, headers: {
+    return ResponseBody.fromString(jsonEncode(resposta), status, headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType]
     });
   }
@@ -65,6 +69,7 @@ void main() {
   });
 
   tearDown(() async {
+    if (adapter.liberar?.isCompleted == false) adapter.liberar!.complete();
     api.cliente.close(force: true);
     usuario.dispose();
     BancoLocal.instancia = null;
@@ -145,6 +150,71 @@ void main() {
     expect(adapter.consultas, 1);
   });
 
+  test('33 leituras iguais usam um GET e liberam o produto antes da resposta',
+      () async {
+    await guardar('produtos/listar_por_id.php', getDetalhe(), almoco);
+    adapter.resposta = {...almoco, 'valorVenda': '47.00'};
+    final liberar = adapter.liberar = Completer<void>();
+    final atualizado = Completer<void>();
+    api.cliente.interceptors
+        .add(InterceptorsWrapper(onResponse: (res, handler) {
+      if (!atualizado.isCompleted) atualizado.complete();
+      handler.next(res);
+    }));
+    final lista = await Future.wait(
+      List.generate(33, (_) => produtos.listarPorId('436', '0')),
+    ).timeout(const Duration(seconds: 3));
+    expect(adapter.consultas, 1);
+    expect(lista.map((p) => p?.valorVenda), everyElement('45.00'));
+    expect(lista.first!.opcoesPacotes!.first.dados, hasLength(3));
+    expect(api.cache!.servidorDisponivel, isTrue);
+    liberar.complete();
+    await atualizado.future.timeout(const Duration(seconds: 3));
+    final salva = await banco.consulta(
+        api.cache!.escopo,
+        CacheConsultas.chave(RequestOptions(
+            path: 'produtos/listar_por_id.php',
+            queryParameters: getDetalhe())));
+    expect(jsonDecode(salva!['valor'] as String)['valorVenda'], '47.00');
+  });
+
+  test('lentidao nao libera dados expirados, invalidados ou de outra sessao',
+      () async {
+    final parametros = getDetalhe();
+    const rota = 'produtos/listar_por_id.php';
+    for (final caso in ['expirado', 'evento', 'outra loja', 'promocao']) {
+      await guardar(rota, parametros, {
+        ...almoco,
+        if (caso == 'promocao') 'descontoProduto': {'ativo': 'Sim'},
+      });
+      if (caso == 'expirado') {
+        await banco.db.update('consultas', {'atualizado': 1});
+      }
+      if (caso == 'evento') api.cache!.invalidarProdutos();
+      if (caso == 'outra loja') api.cache!.escopo = 'outra';
+      adapter.resposta = {...almoco, 'valorVenda': '50.00'};
+      final liberar = adapter.liberar = Completer<void>();
+      final busca = produtos.listarPorId('436', '0');
+      await Future<void>.delayed(const Duration(milliseconds: 550));
+      liberar.complete();
+      expect((await busca)!.valorVenda, '50.00', reason: caso);
+      api.cache!.escopo = 'teste-cardapio';
+    }
+  });
+
+  test(
+      'recusa do servidor prevalece sobre produto salvo e permite nova leitura',
+      () async {
+    await guardar('produtos/listar_por_id.php', getDetalhe(), almoco);
+    adapter.status = 403;
+    await expectLater(
+        produtos.listarPorId('436', '0'), throwsA(isA<DioException>()));
+    adapter.status = 200;
+    adapter.resposta = {...almoco, 'valorVenda': '52.00'};
+    expect((await produtos.listarPorId('436', '0'))!.valorVenda, '52.00');
+    expect(adapter.consultas, 2);
+  });
+
   test('produto novo aparece na proxima leitura sem esperar expirar cache',
       () async {
     adapter.resposta = [almoco];
@@ -192,6 +262,38 @@ void main() {
     final offline = await produtos.listarPorCategoria('64', 1);
     expect(offline.single.id, '999');
   });
+
+  for (final mudou in [false, true]) {
+    test('revalidação só avisa as telas se o catálogo mudou (mudou=$mudou)',
+        () async {
+      await guardar('produtos/listar_por_categoria.php', {
+        'categoria': '62',
+        'empresa': '32',
+        'id_usuario': '1',
+        'pagina': '1',
+      }, [
+        almoco
+      ]);
+      adapter.resposta = [
+        {...almoco, if (mudou) 'valorVenda': '49.00'}
+      ];
+      var avisos = 0;
+      api.cache!.aoAtualizar = () => avisos++;
+      final resposta = Completer<void>();
+      api.cliente.interceptors
+          .add(InterceptorsWrapper(onResponse: (res, handler) {
+        handler.next(res);
+        if (res.requestOptions.extra['semCache'] == true) resposta.complete();
+      }));
+      final lista =
+          await produtos.listarPorCategoria('62', 1, cachePrimeiro: true);
+      expect(lista.single.id, '436');
+      await resposta.future.timeout(const Duration(seconds: 3));
+      await Future<void>.delayed(Duration.zero);
+      expect(avisos, mudou ? 1 : 0);
+      expect(adapter.consultas, 1);
+    });
+  }
 
   test('servidor local pode preencher uma primeira pagina salva vazia',
       () async {

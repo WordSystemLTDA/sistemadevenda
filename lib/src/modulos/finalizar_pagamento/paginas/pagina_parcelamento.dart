@@ -1,15 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:app/src/essencial/api/socket/server.dart';
-import 'package:app/src/essencial/config_sistema.dart';
-import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
-import 'package:app/src/essencial/servicos/servico_config_bigchef.dart';
+import 'package:app/src/modulos/finalizar_pagamento/servicos/comprovantes_balcao.dart';
 import 'package:app/src/essencial/utils/feedback_usuario.dart';
-import 'package:app/src/essencial/utils/impressao.dart';
-import 'package:app/src/essencial/utils/numero_pedido_operacional.dart';
-import 'package:app/src/modulos/balcao/servicos/servico_balcao.dart';
-import 'package:app/src/modulos/cardapio/modelos/modelo_nome_lancamento.dart';
 import 'package:app/src/modulos/balcao/provedores/provedor_balcao.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
@@ -20,7 +12,6 @@ import 'package:app/src/modulos/finalizar_pagamento/modelos/parcelas_modelo_pdv.
 import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/bottom_editar_parcelamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/provedores/provedor_finalizar_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_finalizar_pagamento.dart';
-import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:intl/intl.dart';
@@ -81,9 +72,7 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
       Modular.get<ProvedorFinalizarPagamento>();
   final ProvedorCardapio provedorCardapio = Modular.get<ProvedorCardapio>();
   final ProvedorCarrinho carrinhoProvedor = Modular.get<ProvedorCarrinho>();
-  final UsuarioProvedor usuarioProvedor = Modular.get<UsuarioProvedor>();
   final ProvedorBalcao provedorBalcao = Modular.get<ProvedorBalcao>();
-  final Server server = Modular.get<Server>();
 
   final _valorController = TextEditingController();
   late final TextEditingController _dataController;
@@ -379,6 +368,7 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
       return;
     }
 
+    final tipoSelecionado = provedorCardapio.tipodeentrega;
     final resultadoPagamento =
         await context.read<ServicoFinalizarPagamento>().pagarPedido(
               provedor.idVenda,
@@ -401,7 +391,7 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
               carrinhoProvedor.itensCarrinho.precoTotal
                   .toStringAsFixed(2), // valoresProduto,
               false, // novo,
-              provedorCardapio.tipodeentrega,
+              tipoSelecionado,
               carrinhoProvedor.itensCarrinho.listaComandosPedidos,
               widget.totalReceber, // valorAPagarOriginal,
               provedorBalcao.observacaoDoPedido,
@@ -435,104 +425,27 @@ class _PaginaParcelamentoState extends State<PaginaParcelamento> {
       provedorBalcao.observacaoDoPedido = '';
 
       if (widget.valor >= double.parse(widget.totalReceber)) {
-        var provedorBalcao = Modular.get<ProvedorBalcao>();
-        var servico = Modular.get<ServicoBalcao>();
-        await provedorBalcao.listar();
-
-        var vendaBalcao = provedorBalcao.dados
-            .where((element) => element.id == idvenda)
-            .firstOrNull;
-
-        if (vendaBalcao != null) {
-          final numeroPedido = numeroPedidoParaImpressao(
-            resultadoPagamento.numeroPedido,
-            alternativo: vendaBalcao.numeropedido,
-          );
-          server.write(jsonEncode({
-            'tipo': TipoCardapio.balcao.nome,
-            'nomeConexao': usuarioProvedor.usuario!.nome,
-          }));
-
-          final configuracaoImpressao =
-              await Modular.get<ServicoConfigBigchef>()
-                  .listar(forcarAtualizacao: true);
-          final imprimirPreparoNoComprovante =
-              configuracaoImpressao?.imprimePreparoNoComprovanteConsumacao ??
-                  provedorCardapio
-                      .configBigchef?.imprimePreparoNoComprovanteConsumacao ??
-                  false;
-          if (configuracaoImpressao != null) {
-            provedorCardapio.configBigchef = configuracaoImpressao;
-          }
-
-          if (!imprimirPreparoNoComprovante) {
-            await Impressao.comprovanteDePedido(
-              local: '',
-              tipoTela: provedorCardapio.tipo,
-              comanda: "Balcão $idvenda",
-              numeroPedido: numeroPedido,
-              nomeCliente: vendaBalcao.nomecliente,
-              observacaoDoPedido: vendaBalcao.observacaoDoPedido,
-              nomeEmpresa: vendaBalcao.nomeEmpresa,
-              produtos: carrinhoProvedor.itensCarrinho.listaComandosPedidos,
-              tipodeentrega: vendaBalcao.idtipodeentrega,
-            );
-          }
-
-          var informacoes = await servico.listarPorId(idvenda);
-          var parcelas = await servico.listarFinanceiroVenda(idvenda);
-
-          final duration =
-              DateTime.now().difference(DateTime.parse(vendaBalcao.dataHora));
-          final newDuration = ConfigSistema.formatarHora(duration);
-
-          Impressao.comprovanteDeConsumo(
-            tipoTela: TipoCardapio.balcao,
-            agruparPorDestino: false,
-            valorentrega: informacoes.informacoes.valorentrega,
-            nomeEmpresa: vendaBalcao.nomeEmpresa,
-            produtos: informacoes.produtos,
-            nomelancamento:
-                List<ModeloNomeLancamento>.from(parcelas.map((elemento) {
-              return ModeloNomeLancamento(
-                  nome: elemento.entradaMov,
-                  valor: UtilBrasilFields.converterMoedaParaDouble(
-                          elemento.valorMovF)
-                      .toStringAsExponential(2));
-            })),
-            somaValorHistorico: informacoes.informacoes.subtotal,
-            cnpjEmpresa: informacoes.informacoes.docempresa,
-            celularEmpresa: informacoes.informacoes.celularempresa,
-            enderecoEmpresa: informacoes.informacoes.enderecoempresa,
-            permanencia: newDuration,
-            local: '',
-            total: informacoes.informacoes.subtotal,
-            valordesconto: informacoes.informacoes.valordodesconto,
-            valoracrescimo: informacoes.informacoes.acrescimo,
-            codigoCupom: informacoes.informacoes.codigoCupom,
-            descontoCupom: informacoes.informacoes.descontoCupom,
-            numeroPedido: numeroPedido,
-            comanda: 'Balcão $idvenda',
-            tipodeentrega: informacoes.informacoes.tipodeentrega,
-            nomeCliente: (informacoes.informacoes.nomeCliente == ''
-                    ? null
-                    : informacoes.informacoes.nomeCliente) ??
-                'Sem Cliente',
-          );
-          FeedbackUsuario.pedidoFinalizado();
-
-          // Impressao.enviarImpressao(
-          //   tipoImpressao: '1',
-          //   tipo: provedorCardapio.tipo,
-          //   comanda: "Balcão ${provedorCardapio.id}",
-          //   numeroPedido: vendaBalcao.numeropedido,
-          //   nomeCliente: vendaBalcao.nomecliente,
-          //   nomeEmpresa: vendaBalcao.nomeEmpresa,
-          //   produtos: carrinhoProvedor.itensCarrinho.listaComandosPedidos,
-          // );
+        final contexto = carrinhoProvedor.contexto;
+        final enviados = await emitirComprovantesBalcao(
+          idvenda: idvenda,
+          numeroConfirmado: resultadoPagamento.numeroPedido,
+          tipoSelecionado: tipoSelecionado,
+          provedorBalcao: provedorBalcao,
+          provedorCardapio: provedorCardapio,
+          carrinhoProvedor: carrinhoProvedor,
+        );
+        if (contexto != null) {
+          await carrinhoProvedor.removerComandasPedidos(
+              contexto: contexto);
         }
-
-        carrinhoProvedor.removerComandasPedidos();
+        FeedbackUsuario.pedidoFinalizado();
+        if (!enviados && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text(
+              'Pagamento confirmado. Confira os comprovantes no Balcão antes de reimprimir.',
+            )),
+          );
+        }
 
         if (mounted) {
           Navigator.popUntil(context, ModalRoute.withName('PaginaBalcao'));

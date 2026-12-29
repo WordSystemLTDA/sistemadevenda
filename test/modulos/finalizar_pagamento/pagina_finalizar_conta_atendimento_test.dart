@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:app/src/essencial/api/socket/server.dart';
@@ -264,9 +265,12 @@ class _PagamentoFinalizacaoFake extends Fake
   int? ultimaQuantidadePessoas;
   int? ultimaBase;
   List<Map<String, dynamic>>? formasRecebimento;
+  Completer<void>? consultaBancos;
 
   @override
-  Future<BancosAtivosPdvModelo> listarBancos() async => BancosAtivosPdvModelo(
+  Future<BancosAtivosPdvModelo> listarBancos() async {
+    await consultaBancos?.future;
+    return BancosAtivosPdvModelo(
         formasRecebimento: formasRecebimento,
         idBancoPix: '0',
         idBancoOpcao2: '0',
@@ -289,6 +293,7 @@ class _PagamentoFinalizacaoFake extends Fake
         pixdinamicoopcao4: 'Não',
         pixdinamicoopcao5: 'Não',
       );
+  }
 
   @override
   Future<
@@ -299,6 +304,7 @@ class _PagamentoFinalizacaoFake extends Fake
         String idVenda,
         double totalPago,
       })> pagarContaAtendimento({
+    int taxaClienteCentavos = 0,
     required String id,
     required String idComanda,
     required String idMesa,
@@ -807,6 +813,33 @@ void main() {
     expect(pagamento.pagamentos, 0);
     await tocar(find.text('Confirmar'));
     expect(pagamento.pagamentos, 1);
+  });
+
+  testWidgets('dinheiro fica disponivel enquanto os bancos ainda carregam',
+      (tester) async {
+    final liberar = pagamento.consultaBancos = Completer<void>();
+    pagamento.formasRecebimento = [
+      {'id': '443', 'nome': 'Pix', 'ativo': 'Sim', 'ativoDelivery': 'Sim'},
+    ];
+    await abrir(tester);
+    await tester.tap(find.byKey(const ValueKey('avancar_finalizacao_atendimento')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('avancar_acrescimos_atendimento')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Dinheiro'), findsOneWidget);
+    expect(find.text('Pix'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('avancar_forma_pagamento_atendimento')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Método de Pagamento'), findsOneWidget);
+    expect(pagamento.pagamentos, 0);
+    liberar.complete();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Pix'), findsOneWidget);
+    expect(pagamento.pagamentos, 0);
   });
 
   testWidgets('segue conferencia, ajustes, forma e metodo de pagamento',

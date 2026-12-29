@@ -18,6 +18,7 @@ class ProvedorCarrinho extends ChangeNotifier {
   ContextoCarrinho? _contexto;
   ContextoCarrinho? get contexto => _contexto;
   int _consulta = 0;
+  Future<void>? _leituraNotificada;
   bool _descartado = false;
   int _numeroAdicoes = 0;
   int get numeroAdicoes => _numeroAdicoes;
@@ -47,6 +48,7 @@ class ProvedorCarrinho extends ChangeNotifier {
       permitirBloqueado: permitirBloqueado,
     );
     _contexto = novo;
+    _leituraNotificada = null;
     ++_consulta;
     _atualizarItens([]);
     if (novo.valido) {
@@ -58,6 +60,7 @@ class ProvedorCarrinho extends ChangeNotifier {
   void restringirAtendimentoBloqueado() {
     final atual = _contexto;
     if (atual == null || !atual.permitirBloqueado) return;
+    _leituraNotificada = null;
     _contexto = ContextoCarrinho(
       empresa: atual.empresa,
       tipo: atual.tipo,
@@ -91,7 +94,11 @@ class ProvedorCarrinho extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> listarComandasPedidos() async {
+  // A gravação já notificou o provedor antes de devolver o controle ao botão.
+  // Reutilizar apenas essa leitura em andamento, nunca a de outro atendimento.
+  Future<void> listarComandasPedidos() => _leituraNotificada ?? _lerItens();
+
+  Future<void> _lerItens() async {
     final contexto = _contexto;
     final consulta = ++_consulta;
     final itens = contexto == null
@@ -112,9 +119,11 @@ class ProvedorCarrinho extends ChangeNotifier {
   }
 
   void _aoAlterarArmazenamento() {
-    unawaited(
-        listarComandasPedidos().catchError((Object erro, StackTrace stack) {
+    final leitura = _leituraNotificada = _lerItens();
+    unawaited(leitura.catchError((Object erro, StackTrace stack) {
       log('Falha ao atualizar carrinho local', error: erro, stackTrace: stack);
+    }).whenComplete(() {
+      if (identical(leitura, _leituraNotificada)) _leituraNotificada = null;
     }));
   }
 

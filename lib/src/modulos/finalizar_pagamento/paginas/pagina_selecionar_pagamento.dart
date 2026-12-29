@@ -6,6 +6,7 @@ import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
 import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/banco_pix_modelo.dart';
+import 'package:app/src/modulos/finalizar_pagamento/modelos/bancos_ativos_pdv_modelo.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_finalizar_forma_pagamento.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/opcoes_entrega_finalizacao.dart';
 import 'package:app/src/modulos/finalizar_pagamento/provedores/provedor_finalizar_pagamento.dart';
@@ -107,6 +108,10 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
   Future<void> _atualizarFormas() async {
     final dados =
         await context.read<ServicoFinalizarPagamento>().listarBancos();
+    _aplicarFormas(dados);
+  }
+
+  void _aplicarFormas(BancosAtivosPdvModelo dados) {
     if (!mounted) return;
     final novas = [
       ...bancos.take(4),
@@ -126,19 +131,26 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
       _erro = null;
     });
     try {
-      await _atualizarFormas();
-      if (!mounted) return;
-
       final consultarRecorrencia =
-          provedor.deliveryRecorrenteVinculado == true ||
-              provedor.deliveryComPagamentoParcial;
-      if (provedorCardapio.tipo == TipoCardapio.delivery &&
-          consultarRecorrencia) {
-        _recorrencia = await Modular.get<ServicoDelivery>()
-            .pagamentoRecorrente(provedor.idVenda);
-        if (!mounted) return;
-        if (_recorrencia != null) await _atualizarFormas();
-        if (!mounted) return;
+          provedorCardapio.tipo == TipoCardapio.delivery &&
+              (provedor.deliveryRecorrenteVinculado == true ||
+                  provedor.deliveryComPagamentoParcial);
+      // A recorrência muda apenas o mapeamento das formas já consultadas.
+      final servico = context.read<ServicoFinalizarPagamento>();
+      late BancosAtivosPdvModelo dados;
+      PagamentoRecorrente? recorrencia;
+      // Future.wait preserva a mensagem original da validação do Delivery.
+      await Future.wait<void>([
+        servico.listarBancos().then((valor) => dados = valor),
+        if (consultarRecorrencia)
+          Modular.get<ServicoDelivery>()
+              .pagamentoRecorrente(provedor.idVenda)
+              .then((valor) => recorrencia = valor),
+      ]);
+      if (!mounted) return;
+      _recorrencia = recorrencia;
+      _aplicarFormas(dados);
+      if (consultarRecorrencia) {
         if (_recorrencia?.mensal == true) {
           pagamentoSelecionado = '2';
         } else if (_recorrencia?.definida == true &&
@@ -243,6 +255,11 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final ehDelivery = provedorCardapio.tipo == TipoCardapio.delivery;
+
+    // No Balcão as quatro formas fixas independem da lista de bancos.
+    // No Delivery aguardar as restrições e os pagamentos já vinculados.
+    final aguardarFormas =
+        carregando && provedorCardapio.tipo != TipoCardapio.balcao;
 
     return Scaffold(
       backgroundColor:
@@ -364,7 +381,7 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
                   onTap: () {
-                    if (carregando ||
+                    if (aguardarFormas ||
                         _erro != null ||
                         _perguntandoPagamento ||
                         _alterandoEntrega ||
@@ -416,11 +433,12 @@ class _PaginaSelecionarPagamentoState extends State<PaginaSelecionarPagamento> {
         ),
       ),
       body: Visibility(
-        visible: carregando == false,
+        visible: !aguardarFormas,
         replacement: const Center(child: CircularProgressIndicator()),
         child: ListView(
           padding: EdgeInsets.fromLTRB(12, 12, 12, ehDelivery ? 210 : 90),
           children: [
+            if (carregando) const LinearProgressIndicator(minHeight: 2),
             if (_erro != null) ...[
               Text(_erro!, style: TextStyle(color: cs.error)),
               TextButton(

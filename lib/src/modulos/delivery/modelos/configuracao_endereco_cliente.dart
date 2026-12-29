@@ -1,10 +1,12 @@
 class ConfiguracaoEnderecoCliente {
+  final Map<String, String>? bairrosEntrega;
   final String cep;
   final String cidade;
   final String uf;
   final bool bloquearCidade;
 
   const ConfiguracaoEnderecoCliente({
+    this.bairrosEntrega,
     this.cep = '',
     this.cidade = '',
     this.uf = '',
@@ -18,7 +20,15 @@ class ConfiguracaoEnderecoCliente {
         Map<String, dynamic>.from(valor.first as Map),
       _ => <String, dynamic>{},
     };
+    final bairros = dados['bairrosEntrega'];
     return ConfiguracaoEnderecoCliente(
+      bairrosEntrega: bairros is List
+          ? {
+              for (final bairro in bairros.whereType<Map>())
+                if (bairro['id'] != null && bairro['nome'] != null)
+                  bairro['id'].toString(): bairro['nome'].toString(),
+            }
+          : null,
       cep: _texto(dados, ['padrao_cep', 'padraoCep']),
       cidade: _texto(dados, ['padrao_nome_cidade', 'padraoNomeCidade']),
       uf: _texto(dados, ['padrao_estado', 'padraoEstado']).toUpperCase(),

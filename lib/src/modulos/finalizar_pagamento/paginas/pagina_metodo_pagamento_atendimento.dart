@@ -58,6 +58,7 @@ class _PaginaMetodoPagamentoAtendimentoState
       '${_vencimento.month.toString().padLeft(2, '0')}/${_vencimento.year}';
 
   int get _idForma => int.tryParse(widget.forma.id) ?? 1;
+  int get _taxaCliente => widget.forma.taxaCliente(_valorRegistradoCentavos);
   int get _valorPagamentoCentavos => widget.fluxo.valorPagamentoCentavos;
   int get _valorRecebidoCentavos => _idForma == 1
       ? centavosMonetarios(_valorRecebido.text)
@@ -173,7 +174,7 @@ class _PaginaMetodoPagamentoAtendimentoState
             titulo: widget.fluxo.titulo,
             origem: widget.fluxo.tipo.nomeSimplificado,
             pedido: widget.fluxo.idAtendimento,
-            centavos: _valorRegistradoCentavos,
+            centavos: _valorRegistradoCentavos + _taxaCliente,
             offline: widget.fluxo.offline);
         if (!mounted) return;
         if (comprovantes == null) {
@@ -189,6 +190,7 @@ class _PaginaMetodoPagamentoAtendimentoState
           perguntarEnvioChavePix && await confirmarEnvioChavePix(context);
       if (!mounted) return;
       final resultado = await _servico.pagarContaAtendimento(
+        taxaClienteCentavos: _taxaCliente,
         cobrancasC6: comprovantes,
         enviarChavePixDelivery: enviarChavePix,
         id: widget.fluxo.idAtendimento,
@@ -385,7 +387,8 @@ class _PaginaMetodoPagamentoAtendimentoState
                   letterSpacing: 2,
                   fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          _ValorPagamento(centavos: _valorPagamentoCentavos, cor: cs.primary),
+          _ValorPagamento(centavos: _valorPagamentoCentavos + _taxaCliente, cor: cs.primary),
+          if (_taxaCliente > 0) Text('Taxa de conveniência incluída · ${valorDosCentavos(_taxaCliente).obterReal()}'),
           const SizedBox(height: 12),
           ..._identificacao(),
         ]),
@@ -528,7 +531,8 @@ class _PaginaMetodoPagamentoAtendimentoState
           Text('Valor do pagamento',
               style: TextStyle(color: cs.onSurfaceVariant)),
           const SizedBox(height: 4),
-          _ValorPagamento(centavos: _valorRegistradoCentavos, cor: cor),
+          _ValorPagamento(centavos: _valorRegistradoCentavos + _taxaCliente, cor: cor),
+          if (_taxaCliente > 0) Text('Taxa de conveniência incluída · ${valorDosCentavos(_taxaCliente).obterReal()}'),
           const Divider(height: 30),
           ..._identificacao(),
           if (_idForma == 2)

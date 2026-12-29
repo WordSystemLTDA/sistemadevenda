@@ -1,6 +1,7 @@
 import 'package:app/src/essencial/api/dio_cliente.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
+import 'package:app/src/essencial/sincronizacao/cache_consultas.dart';
 import 'package:app/src/modulos/balcao/servicos/servico_balcao.dart';
 import 'package:app/src/modulos/comandas/servicos/servico_comandas.dart';
 import 'package:app/src/modulos/mesas/servicos/servico_mesas.dart';
@@ -10,6 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 class DioPesquisa extends Fake implements DioCliente {
   final requisicoes = <RequestOptions>[];
+  @override
+  CacheConsultas? get cache => null;
+
   @override
   final cliente = Dio(BaseOptions(baseUrl: 'http://localhost/'));
 

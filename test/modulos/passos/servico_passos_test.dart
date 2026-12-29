@@ -12,6 +12,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
+  // O Windows mantém o arquivo em uso até concluir a última gravação e o close.
+  Future<void> encerrar(ServicoPassos servico) async {
+    servico.dispose();
+    await servico.fechamentoBanco;
+  }
+
   test('o dia muda às 05h inclusive ao atravessar o ano', () {
     expect(inicioDiaOperacional(DateTime(2026, 1, 1, 4, 59, 59)),
         DateTime(2025, 12, 31, 5));
@@ -117,8 +123,7 @@ void main() {
       servico =
           ServicoPassos(fabrica: databaseFactoryFfi, relogio: () => agora);
       addTearDown(() async {
-        servico.dispose();
-        await Future<void>.delayed(Duration.zero);
+        await encerrar(servico);
         canais.setMockMethodCallHandler(ServicoPassos.canal, null);
       });
       servico.iniciar();
@@ -287,11 +292,11 @@ void main() {
     expect(leituras, 0);
     await primeiraExecucao.alternarAtendimento();
     expect(primeiraExecucao.emAtendimento, isTrue);
-    primeiraExecucao.dispose();
+    await encerrar(primeiraExecucao);
 
     agora = DateTime(2026, 12, 10, 4, 59, 30);
     final reaberto = abrir();
-    addTearDown(reaberto.dispose);
+    addTearDown(() => encerrar(reaberto));
     await reaberto.atualizar();
     expect(reaberto.emAtendimento, isTrue);
     expect(reaberto.totais, {DateTime(2026, 12, 9, 5): 2});
@@ -317,7 +322,7 @@ void main() {
 
     caminho = await pasta.createTemp('segundo_');
     final outroAparelho = abrir();
-    addTearDown(outroAparelho.dispose);
+    addTearDown(() => encerrar(outroAparelho));
     await outroAparelho.atualizar();
     expect(outroAparelho.emAtendimento, isFalse);
     expect(outroAparelho.totais, isEmpty);

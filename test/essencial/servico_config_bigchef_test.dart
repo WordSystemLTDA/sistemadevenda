@@ -157,6 +157,32 @@ void main() {
       expect(http.chamadas, 0);
     });
 
+    test('abertura simultânea do carrinho compartilha apenas a consulta em andamento', () async {
+      http.liberar = Completer<void>();
+      Future<void> consultar() async {
+        final config = await ServicoConfigBigchef(api, usuario)
+            .listar(forcarAtualizacao: true);
+        expect(config?.recorrentesHabilitados, isTrue);
+      }
+      final consultas = Future.wait([consultar(), consultar(), consultar()]);
+      await http.iniciou.future;
+      http.liberar!.complete();
+      await consultas;
+      expect(http.chamadas, 1);
+      await consultar();
+      expect(http.chamadas, 2);
+    });
+
+    test('falha de rede libera uma nova tentativa de atualizar a configuração', () async {
+      final servico = ServicoConfigBigchef(api, usuario);
+      http.offline = true;
+      await servico.listar(forcarAtualizacao: true);
+      http.offline = false;
+      final atualizada = await servico.listar(forcarAtualizacao: true);
+      expect(http.chamadas, 2);
+      expect(atualizada?.recorrentesHabilitados, isTrue);
+    });
+
     test('consulta forcada salva configuracao para o proximo inicio', () async {
       await ServicoConfigBigchef(api, usuario).listar(forcarAtualizacao: true);
       final registro = await banco.consulta(
@@ -333,6 +359,19 @@ void main() {
       expect(
           await ServicoConfigBigchef(outraApi, usuario).listarSalva(), isNull);
       expect(http.chamadas, 0);
+    });
+
+    test('consultas simultâneas de sessões diferentes permanecem isoladas', () async {
+      http.liberar = Completer<void>();
+      final servico = ServicoConfigBigchef(api, usuario);
+      final primeira = servico.listar(forcarAtualizacao: true);
+      await http.iniciou.future;
+      usuario.setUsuario(UsuarioModelo(id: '276', empresa: '33'));
+      final segunda = servico.listar(forcarAtualizacao: true);
+      http.liberar!.complete();
+      expect(await primeira, isNull);
+      expect((await segunda)?.recorrentesHabilitados, isTrue);
+      expect(http.chamadas, 2);
     });
 
     test('resposta atrasada nao aplica configuracao a outra sessao', () async {

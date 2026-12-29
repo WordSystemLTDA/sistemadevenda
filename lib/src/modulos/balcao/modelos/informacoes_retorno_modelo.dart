@@ -306,7 +306,7 @@ class InformacoesRetornoModelo {
       idcomanda: map['idcomanda'] as String,
       idmesa: map['idmesa'] as String,
       enderecoempresa: map['enderecoempresa'] as String,
-      tipodeentrega: map['tipodeentrega'] as String,
+      tipodeentrega: map['tipodeentrega']?.toString().trim() ?? '',
       valortroco: map['valortroco'] as String,
       valorentrega: map['valorentrega'] as String,
       dataAbertura: map['dataAbertura'] as String,

@@ -361,6 +361,29 @@ void main() {
     await expectLater(fila.pagar(id, pagamento('novo', 5)), throwsStateError);
   });
 
+  test('taxa já recebida não desconta produtos do saldo nem duplica na fila',
+      () async {
+    final id = await criar();
+    await adicionar(id);
+    final pix = pagamento('pix', 20)
+      ..['pagamentoSelecionado'] = 1000440
+      ..['taxa_cliente_centavos'] = 99;
+    await fila.pagar(id, pix);
+    await fila.pagar(id, pix);
+    final parcial = await fila.pedido(id);
+    expect(parcial.pago, 20.99);
+    expect(parcial.restante, 34);
+    await fila.pagar(id, pagamento('restante', 34));
+    await fila.concluir(id);
+    await fila.confirmar(id);
+    final dados =
+        jsonDecode((await banco.operacoes(escopo)).single['dados'] as String)
+            as Map;
+    expect(dados['valor_acrescimo'], '0.00');
+    expect(dados['pagamentos'][0]['taxa_cliente_centavos'], 99);
+    expect((await fila.pedido(id)).pago, 54.99);
+  });
+
   test('pagamentos parciais preservam saldo, chave e troco sem duplicacao',
       () async {
     final id = await criar();
