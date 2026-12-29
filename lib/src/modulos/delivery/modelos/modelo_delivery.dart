@@ -171,10 +171,18 @@ class PedidoDelivery {
   bool get cancelado => texto('status') == 'Cancelado';
   bool get recusado => texto('status') == 'Recusado';
   bool get encerradoOperacional => cancelado || recusado;
+  bool get pagamentoIntegradoConfirmado =>
+      valorDeliverySim(dados['pagamento_integrado_confirmado']);
+
   bool get pagamentoOnlineObrigatorio =>
       valorDeliverySim(dados['pagamento_online_obrigatorio']);
   String get pagamentoOnlineStatus => texto('pagamento_online_status');
   String get pagamentoOnlineTipo => texto('pagamento_online_tipo');
+  bool get pixMercadoPagoPendente =>
+      aguardandoPagamentoOnline &&
+      pagamentoOnlineTipo.trim() == '5' &&
+      pagamentoOnlineStatus.trim() == 'pending';
+
   bool get pagamentoIntegrado =>
       pagamentoOnlineObrigatorio &&
       const {'5', '6', '7', '8'}.contains(pagamentoOnlineTipo.trim());

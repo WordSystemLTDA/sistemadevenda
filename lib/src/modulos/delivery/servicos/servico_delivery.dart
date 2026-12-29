@@ -712,6 +712,9 @@ class ServicoDelivery {
 
   Future<Map<String, dynamic>> acao(String acao, PedidoDelivery pedido,
       [Map<String, dynamic> campos = const {}]) async {
+    if (acao == 'alterarPagamento' && pedido.pagamentoIntegradoConfirmado) {
+      throw StateError('Pagamento integrado já confirmado. A troca está bloqueada.');
+    }
     if (pedido.pagamentoOnlineObrigatorio &&
         const {'alterarPagamento', 'editarProduto', 'entrega'}.contains(acao)) {
       throw StateError('Este pedido usa pagamento online e não permite alterações.');

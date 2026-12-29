@@ -251,7 +251,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
         context: context,
         barrierDismissible: false,
         builder: (_) => EnvioPixWhatsapp(
-            cobranca: _c,
+            acao: _c.whatsapp,
             ativa: () => _ativa,
             resumo: '${_c.titulo} · $_valor${_sandbox ? " · Sandbox" : ""}'));
     final enviado = await Navigator.of(context).push(dialogo);

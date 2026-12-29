@@ -4,7 +4,9 @@ import 'package:app/src/modulos/delivery/paginas/pagina_detalhes_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/pagina_novo_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/impressao_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
+import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/envio_pix_whatsapp.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'alterar_pedido_delivery.dart';
@@ -39,6 +41,40 @@ Future<String?> executarAcaoDelivery(
   if (pedido.pagamentoOnlineObrigatorio &&
       {AcaoPedidoDelivery.editar, AcaoPedidoDelivery.receber, AcaoPedidoDelivery.pagamento, AcaoPedidoDelivery.entrega}.contains(acao)) {
     throw StateError('O pagamento deste pedido é confirmado pelo site.');
+  }
+  if (acao == AcaoPedidoDelivery.pix && pedido.pixMercadoPagoPendente) {
+    Future<Map<String, dynamic>> compartilhar(String destino, {String? celular, String? referencia}) =>
+        servico.salvar('delivery/acoes_pedido.php', {
+          'id': pedido.id,
+          'acao': 'pixMercadoPago',
+          'whatsapp': {
+            'destinatario': destino,
+            if (celular != null) 'celular': celular,
+            if (referencia != null) 'referencia': referencia,
+          },
+        });
+
+    final contato = await compartilhar('consultar');
+    if (!context.mounted) return null;
+    final referencia = contato['referencia'];
+    final centavos = contato['centavos'];
+    if (referencia is! String || referencia.isEmpty || centavos is! int || centavos <= 0) {
+      throw StateError('Pix indisponível. Atualize o pedido.');
+    }
+    final valor = NumberFormat.simpleCurrency(locale: 'pt_BR').format(centavos / 100);
+    final enviado = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => EnvioPixWhatsapp(
+        ativa: () => context.mounted,
+        resumo: 'Pix · Mercado Pago · #${pedido.numero} · $valor',
+        acao: (destino, [celular]) async {
+          if (destino == 'consultar') return contato;
+          return compartilhar(destino, celular: celular, referencia: referencia);
+        },
+      ),
+    );
+    return enviado == true ? 'Pix enviado pelo WhatsApp.' : null;
   }
   switch (acao) {
     case AcaoPedidoDelivery.editar:

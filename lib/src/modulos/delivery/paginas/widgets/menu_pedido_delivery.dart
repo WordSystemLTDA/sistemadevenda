@@ -42,7 +42,8 @@ Future<AcaoPedidoDelivery?> mostrarMenuPedidoDelivery(
     (
       'Pedido',
       [
-        if (pedido.podeAvancar(etapa) && !pedido.pagamentoOnlineObrigatorio)
+        if (pedido.podeAvancar(etapa) && !pedido.pagamentoOnlineObrigatorio &&
+            !pedido.pagamentoIntegradoConfirmado)
           (
             AcaoPedidoDelivery.editar,
             'Editar Pedido',
@@ -105,7 +106,9 @@ Future<AcaoPedidoDelivery?> mostrarMenuPedidoDelivery(
             pedido.texto(chave).isEmpty ? padrao : pedido.texto(chave),
             icone
           ),
-        (AcaoPedidoDelivery.pix, 'Enviar Chave Pix', Icons.pix_outlined),
+        if (pedido.pixMercadoPagoPendente ||
+            (!pedido.pagamentoOnlineObrigatorio && !pedido.pagamentoIntegradoConfirmado))
+          (AcaoPedidoDelivery.pix, pedido.pixMercadoPagoPendente ? 'Enviar Pix do Mercado Pago' : 'Enviar Chave Pix', Icons.pix_outlined),
         (
           AcaoPedidoDelivery.endereco,
           'Confirmar Endereço',
@@ -140,7 +143,8 @@ Future<AcaoPedidoDelivery?> mostrarMenuPedidoDelivery(
             'Concluir Pagamento',
             Icons.task_alt_outlined
           ),
-        if (pedido.quantidade > 0 && !pedido.pagamentoOnlineObrigatorio)
+        if (pedido.quantidade > 0 && !pedido.pagamentoOnlineObrigatorio &&
+            !pedido.pagamentoIntegradoConfirmado)
           (
             AcaoPedidoDelivery.pagamento,
             pedido.possuiPagamentoRegistrado

@@ -2,15 +2,13 @@ import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../servicos/servico_c6.dart';
-
 class EnvioPixWhatsapp extends StatefulWidget {
-  final ServicoC6 cobranca;
+  final Future<Map<String, dynamic>> Function(String destino, [String? celular]) acao;
   final bool Function() ativa;
   final String resumo;
   const EnvioPixWhatsapp(
       {super.key,
-      required this.cobranca,
+      required this.acao,
       required this.ativa,
       required this.resumo});
 
@@ -42,7 +40,7 @@ class _EnvioPixWhatsappState extends State<EnvioPixWhatsapp> {
 
   Future<void> _consultar() async {
     try {
-      final dados = await widget.cobranca.whatsapp('consultar');
+      final dados = await widget.acao('consultar');
       if (!mounted) return;
       _cliente = dados['nome']?.toString() ?? '';
       _celular = dados['celular']?.toString() ?? '';
@@ -64,7 +62,7 @@ class _EnvioPixWhatsappState extends State<EnvioPixWhatsapp> {
     });
     try {
       final dados =
-          await widget.cobranca.whatsapp(_outro ? 'outro' : 'cliente', _numero);
+          await widget.acao(_outro ? 'outro' : 'cliente', _numero);
       if (dados['enviado'] != true) throw const FormatException();
       if (mounted) Navigator.pop(context, true);
     } catch (erro) {
@@ -118,7 +116,7 @@ class _EnvioPixWhatsappState extends State<EnvioPixWhatsapp> {
                     Text(widget.resumo, style: tema.textTheme.titleMedium),
                     const SizedBox(height: 6),
                     const Text(
-                        'O contato receberá o código Pix Copia e Cola em texto.'),
+                        'O contato receberá o valor e o botão “Copiar Pix” no WhatsApp.'),
                     const SizedBox(height: 16),
                     if (_carregando)
                       const LinearProgressIndicator()
