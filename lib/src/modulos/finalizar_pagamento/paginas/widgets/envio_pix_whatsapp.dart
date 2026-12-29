@@ -19,6 +19,7 @@ class EnvioPixWhatsapp extends StatefulWidget {
 class _EnvioPixWhatsappState extends State<EnvioPixWhatsapp> {
   final _telefone = TextEditingController();
   String _cliente = '', _celular = '', _erro = '';
+  String? _avisoEnvio;
   bool _outro = false, _carregando = true, _enviando = false;
 
   String get _numero =>
@@ -63,8 +64,18 @@ class _EnvioPixWhatsappState extends State<EnvioPixWhatsapp> {
     try {
       final dados =
           await widget.acao(_outro ? 'outro' : 'cliente', _numero);
+      if (!mounted) return;
+      if (dados['estado_envio'] == 'registro_indisponivel' ||
+          dados['estado_envio'] == 'confirmacao_indisponivel') {
+        setState(() {
+          _enviando = false;
+          _avisoEnvio = dados['mensagem']?.toString() ??
+              'Confira a conversa antes de reenviar o Pix.';
+        });
+        return;
+      }
       if (dados['enviado'] != true) throw const FormatException();
-      if (mounted) Navigator.pop(context, true);
+      Navigator.pop(context, true);
     } catch (erro) {
       if (!mounted) return;
       setState(() {
@@ -101,6 +112,18 @@ class _EnvioPixWhatsappState extends State<EnvioPixWhatsapp> {
 
   @override
   Widget build(BuildContext context) {
+    if (_avisoEnvio != null) {
+      return AlertDialog(
+        scrollable: true,
+        title: const Text('Pix pelo WhatsApp'),
+        content: Semantics(liveRegion: true, child: Text(_avisoEnvio!)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar')),
+        ],
+      );
+    }
     final tema = Theme.of(context);
     return PopScope(
         canPop: !_enviando,
