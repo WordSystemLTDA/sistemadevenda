@@ -3,30 +3,38 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:app/src/essencial/widgets/visual_atendimento.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_windows/webview_windows.dart' as win;
 
+import 'painel_pagamento.dart';
+
 typedef ConsultarCartao = Future<Map<String, dynamic>> Function(
     Map<String, dynamic> acao);
 
 /// Apenas a API autenticada pode aprovar. O formulário comunica tokens de uso único.
 class CartaoMercadoPago extends StatefulWidget {
-  const CartaoMercadoPago(
-      {super.key, required this.centavos, required this.consultar});
+  const CartaoMercadoPago({
+    super.key,
+    required this.centavos,
+    required this.consultar,
+    required this.titulo,
+  });
 
   final int centavos;
   final ConsultarCartao consultar;
+  final String titulo;
 
-  static Future<bool?> abrir(
-      BuildContext context, int centavos, ConsultarCartao consultar) {
+  static Future<bool?> abrir(BuildContext context, int centavos,
+      ConsultarCartao consultar, {required String titulo}) {
     return Navigator.of(context, rootNavigator: true)
         .push<bool>(MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) =>
-          CartaoMercadoPago(centavos: centavos, consultar: consultar),
+      builder: (_) => CartaoMercadoPago(
+          centavos: centavos, consultar: consultar, titulo: titulo),
     ));
   }
 
@@ -147,87 +155,93 @@ class _CartaoMercadoPagoState extends State<CartaoMercadoPago> {
     }
   }
 
+  String get _situacao {
+    if (_rejeitado) return 'Pagamento recusado ou cancelado';
+    if (_formulario != null) return _ocupado ? 'Salvando cartão' : 'Aguardando pagamento';
+    if (_desafio != null) return 'Confirmação necessária';
+    if (_pendente) return 'Pagamento em análise';
+    return _ocupado ? 'Preparando pagamento' : 'Pagamento não confirmado';
+  }
+
+  Widget _estado() {
+    final tema = Theme.of(context);
+    final alerta = _rejeitado || (!_pendente && !_ocupado);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Icon(alerta ? Icons.error_outline_rounded : Icons.credit_card_rounded,
+          size: 40, color: alerta ? tema.colorScheme.error : tema.colorScheme.primary),
+        const SizedBox(height: 12),
+        Text('Crédito · Mercado Pago', textAlign: TextAlign.center,
+          style: tema.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Semantics(liveRegion: true, child: Text(_mensagem, textAlign: TextAlign.center,
+          style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.onSurfaceVariant))),
+        if (_ocupado) ...[
+          const SizedBox(height: 16),
+          const LinearProgressIndicator(),
+        ],
+        if (_desafio != null) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            style: PainelPagamento.botaoPrincipal(context),
+            onPressed: _abrirBanco,
+            icon: const Icon(Icons.open_in_new_rounded),
+            label: const Text('Confirmar no banco')),
+        ],
+        if (!_ocupado) ...[
+          const SizedBox(height: 12),
+          if (_rejeitado)
+            FilledButton(onPressed: () => Navigator.of(context).pop(false),
+              style: PainelPagamento.botaoPrincipal(context),
+              child: const Text('Voltar ao pagamento'))
+          else
+            OutlinedButton.icon(
+              style: PainelPagamento.botaoSecundario(context),
+              onPressed: () => _consultar(),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Consultar')),
+          if (_pendente)
+            TextButton(onPressed: () => _consultar(trocar: true),
+              child: const Text('Cancelar cobrança')),
+        ],
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final valor =
-        (widget.centavos / 100).toStringAsFixed(2).replaceFirst('.', ',');
     final formulario = _formulario;
+    final painel = PainelPagamento(
+      centavos: widget.centavos,
+      situacao: _situacao,
+      sandbox: _sandbox,
+      formulario: formulario != null,
+      aviso: formulario == null && _pendente
+          ? 'A confirmação é automática. Não repita o pagamento enquanto aguarda a aprovação.'
+          : '',
+      child: formulario == null ? _estado() : Stack(fit: StackFit.expand, children: [
+        CamposCartaoMercadoPago(config: formulario,
+          enviar: (dados) => _consultar(cartao: dados)),
+        if (_ocupado) const Align(alignment: Alignment.topCenter,
+          child: LinearProgressIndicator()),
+      ]),
+    );
     return PopScope(
       canPop: !_ocupado,
       child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          title:
-              Text('Crédito · Mercado Pago', style: tema.textTheme.titleMedium),
-          actions: [
-            IconButton(
-                tooltip: 'Voltar',
-                icon: const Icon(Icons.close),
-                onPressed: _ocupado
-                    ? null
-                    : () =>
-                        Navigator.of(context).pop(_rejeitado ? false : null))
-          ],
-        ),
+        appBar: barraPagamento(context, titulo: widget.titulo,
+          voltar: _ocupado ? null : () => Navigator.of(context).pop(_rejeitado ? false : null)),
         body: SafeArea(
-            child: Center(
-                child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 600),
-          child: Column(children: [
-            Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Text('${_sandbox ? "Teste · " : ""}R\$ $valor',
-                    style: tema.textTheme.titleLarge)),
-            if (_ocupado)
-              const LinearProgressIndicator()
-            else
-              const SizedBox(height: 4),
-            Expanded(
-                child: formulario != null
-                    ? CamposCartaoMercadoPago(
-                        config: formulario,
-                        enviar: (dados) => _consultar(cartao: dados))
-                    : Center(
-                        child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(children: [
-                              Text(_mensagem,
-                                  textAlign: TextAlign.center,
-                                  style: tema.textTheme.bodyLarge),
-                              const SizedBox(height: 16),
-                              if (_desafio != null)
-                                FilledButton(
-                                    onPressed: _abrirBanco,
-                                    child: const Text('Confirmar no banco')),
-                              if (!_ocupado)
-                                Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    alignment: WrapAlignment.center,
-                                    children: [
-                                      if (_pendente)
-                                        OutlinedButton(
-                                            onPressed: () =>
-                                                _consultar(trocar: true),
-                                            child: const Text(
-                                                'Cancelar cobrança')),
-                                      if (!_rejeitado)
-                                        OutlinedButton(
-                                            onPressed: () => _consultar(),
-                                            child: const Text('Consultar')),
-                                      if (_rejeitado)
-                                        FilledButton(
-                                            onPressed: () =>
-                                                Navigator.of(context)
-                                                    .pop(false),
-                                            child: const Text(
-                                                'Voltar ao pagamento')),
-                                    ]),
-                            ])))),
-          ]),
-        ))),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Align(alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: formulario == null ? SingleChildScrollView(child: painel) : painel,
+              )),
+          ),
+        ),
       ),
     );
   }
@@ -333,7 +347,10 @@ class _CamposCartaoMercadoPagoState extends State<CamposCartaoMercadoPago> {
           'primaria': css(cores.primary),
           'sobre': css(cores.onPrimary),
           'texto': css(cores.onSurface),
-          'fundo': css(cores.surface),
+          'fundo': css(VisualAtendimento.superficie(context)),
+          'secundaria': css(cores.onSurfaceVariant),
+          'suave': css(cores.surfaceContainerLow),
+          'destaque': css(cores.primaryContainer),
           'borda': css(cores.outlineVariant),
           'erro': css(cores.error)
         };
@@ -380,14 +397,24 @@ class _CamposCartaoMercadoPagoState extends State<CamposCartaoMercadoPago> {
   Widget build(BuildContext context) {
     if (_erro) {
       return const Center(
-          child: Text(
-              'Não foi possível abrir os campos seguros. Confira a conexão e reabra o pagamento.',
-              textAlign: TextAlign.center));
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(16),
+          child: Text('Não foi possível abrir os campos seguros. Confira a conexão e reabra o pagamento.',
+            textAlign: TextAlign.center)),
+      );
     }
     return Stack(fit: StackFit.expand, children: [
       if (_windows != null) win.Webview(_windows!),
       if (_mobile != null) WebViewWidget(controller: _mobile!),
-      if (!_pronto) const Center(child: CircularProgressIndicator()),
+      if (!_pronto) ColoredBox(
+        color: VisualAtendimento.superficie(context),
+        child: const Center(child: SingleChildScrollView(
+          child: Column(children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 12),
+            Text('Carregando cartão…'),
+          ]))),
+      ),
     ]);
   }
 }

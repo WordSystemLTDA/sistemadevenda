@@ -6,36 +6,87 @@
 <title>Cartão de crédito</title>
 <style>
 * { box-sizing:border-box }
-body { margin:0; padding:12px; font:15px/1.4 "Segoe UI",sans-serif; color:var(--texto); background:var(--fundo) }
-select,button,#seguranca { width:100%; border:1px solid var(--borda); border-radius:8px; padding:10px; min-height:44px;
-  margin:6px 0 16px; background:var(--fundo); color:inherit; font:inherit }
-input { accent-color:var(--primaria); width:18px; height:18px; vertical-align:middle }
-button { background:var(--primaria); color:var(--sobre); font-weight:600; cursor:pointer }
-button:disabled { opacity:.6 }
+body { margin:0; padding:16px; font:15px/1.4 system-ui,sans-serif; color:var(--texto); background:var(--fundo) }
+header, .protecao, #consentimento label { display:flex; align-items:center; gap:8px }
+header { justify-content:space-between; margin-bottom:12px }
+h1 { margin:0; font-size:18px; font-weight:600; letter-spacing:-.02em }
+header svg { flex:none; color:var(--primaria) }
+.protecao { gap:4px; font-size:12px; color:var(--secundaria) }
+#cliente:not(:empty) { display:block; margin:0 0 12px; overflow-wrap:anywhere; font-weight:500 }
+#opcoes label, #salvo label, #consentimento b { font-size:14px; font-weight:600 }
+#cartoes, #parcelas, #pagar, #seguranca {
+  display:block; width:100%; min-width:0; border:1px solid var(--borda); border-radius:10px;
+  padding:10px 12px; min-height:48px; margin:6px 0 16px; background:var(--fundo); color:inherit; font:inherit
+}
+#cartoes:focus, #parcelas:focus, #seguranca:focus-within { outline:2px solid var(--primaria) }
+#pagar { background:var(--primaria); border-color:transparent; color:var(--sobre); font-size:16px; font-weight:600; cursor:pointer }
+#pagar:disabled { opacity:.6; cursor:wait }
 #seguranca { height:48px }
-#aviso { margin:6px 0; color:var(--erro) }
-#consentimento { margin:12px 0 }
+#aviso:not(:empty) { margin:12px 0; color:var(--erro); font-size:14px }
+#consentimento label { justify-content:space-between; margin-bottom:12px; padding:10px 12px; border-radius:8px; background:var(--suave); cursor:pointer }
+#consentimento small { display:block; margin-top:2px; font-size:12px; color:var(--secundaria) }
+#salvar { appearance:none; flex:none; width:38px; height:24px; padding:3px; margin:0; border-radius:16px; background:var(--secundaria); cursor:inherit }
+#salvar::before { content:""; display:block; width:18px; height:18px; background:var(--fundo); border-radius:50% }
+#salvar:checked { background:var(--primaria) }
+#salvar:checked::before { transform:translateX(14px); background:var(--sobre) }
+#salvar:disabled { opacity:.6; cursor:wait }
+#aviso, #cartoes, #parcelas, #pagar, #seguranca, #novo iframe { scroll-margin-block:24px }
 [hidden] { display:none!important }
+@media (prefers-reduced-motion:no-preference) { #salvar::before { transition:transform .16s ease } }
+@media (forced-colors:active) { #salvar { appearance:auto } #salvar::before { display:none } }
+@media (max-width:350px), (max-height:500px) {
+  body { padding:10px }
+  #consentimento label { padding:8px }
+  .ilustracao { width:56px; height:40px }
+}
+@media (min-width:334px) and (max-width:339px) { body { padding-inline:7px } }
 </style>
 <script src="https://sdk.mercadopago.com/js/v2" defer></script>
 <script src="https://www.mercadopago.com/v2/security.js" view="checkout" output="MP_DEVICE_SESSION_ID" async></script>
 </head>
 <body>
+<header>
+  <div>
+    <h1>Dados do cartão</h1>
+    <div class="protecao">
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>
+      </svg>
+      Protegido pelo Mercado Pago.
+    </div>
+  </div>
+  <svg class="ilustracao" aria-hidden="true" width="70" height="50" viewBox="0 0 70 50">
+    <rect x="11" y="5" width="55" height="35" rx="6" fill="var(--destaque)" transform="rotate(9 39 22)"/>
+    <g transform="rotate(-8 31 28)">
+      <rect x="3" y="11" width="56" height="35" rx="6" fill="currentColor"/>
+      <path d="M25 11h15l19 20v9q0 5-6 6Z" fill="var(--sobre)" opacity=".09"/>
+      <rect x="10" y="18" width="10" height="8" rx="2" fill="#ffda90"/>
+      <path d="M10 22h10m-5-4v8" stroke="currentColor" opacity=".4"/>
+      <path d="M45 20q2 2 0 4m3-6q4 4 0 8m3-10q6 6 0 12M11 37h5m4 0h5m4 0h5m4 0h5"
+        fill="none" stroke="var(--sobre)" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+  </svg>
+</header>
 <div id="aviso" role="alert"></div>
 <strong id="cliente"></strong>
 <div id="opcoes" hidden>
-  <label for="cartoes">Cartão</label>
+  <label for="cartoes">Cartão de crédito</label>
   <select id="cartoes"></select>
 </div>
 <div id="consentimento" hidden>
-  <label><input id="salvar" type="checkbox"> Autorizo salvar o cartão e o documento do titular para este cliente</label>
+  <label>
+    <span><b>Salvar cartão e documento</b>
+      <small>Autorizo salvar os dados do titular para este cliente. O CVV será pedido a cada compra.</small>
+    </span>
+    <input id="salvar" type="checkbox" role="switch">
+  </label>
 </div>
 <div id="novo"></div>
 <form id="salvo" hidden>
   <label for="parcelas">Parcelas</label>
   <select id="parcelas"></select>
-  <div>Código de segurança</div>
-  <div id="seguranca"></div>
+  <label id="rotulo-cvv">Código de segurança</label>
+  <div id="seguranca" role="group" aria-labelledby="rotulo-cvv"></div>
   <button type="submit" id="pagar" disabled>Pagar</button>
 </form>
 <script>
@@ -127,7 +178,22 @@ window.iniciar = async function(config, cores, canal) {
           initialization:{amount:valor,payer:config.email ? {email:config.email} : {}},
           customization:{
             paymentMethods:{minInstallments:1,maxInstallments:limite,types:{included:['credit_card']}},
-            visual:{hideFormTitle:true,style:{theme:config.escuro?'dark':'default',customVariables:{baseColor:cores.primaria}}}
+            visual:{
+              hideFormTitle:true,
+              texts:{
+                expirationDate:{label:'Validade',placeholder:'MM/AA'},
+                securityCode:{label:'Código de segurança',placeholder:'CVV'},
+                cardholderName:{label:'Nome no cartão',placeholder:'Como está no cartão'},
+                installmentsSectionTitle:'Parcelas',selectInstallments:'Escolha as parcelas',
+                emailSectionTitle:'Contato',formSubmit:'Pagar'
+              },
+              style:{theme:config.escuro?'dark':'default',customVariables:{
+                baseColor:cores.primaria,textPrimaryColor:cores.texto,textSecondaryColor:cores.secundaria,
+                outlinePrimaryColor:cores.borda,formPadding:'0px',borderRadiusMedium:'9px',
+                borderRadiusLarge:'10px',fontSizeLarge:'16px',inputBackgroundColor:cores.fundo,
+                inputFocusedBorderWidth:'1px'
+              }}
+            }
           },
           callbacks:{onReady:()=>avisar(''),onSubmit:novo,onError:()=>avisar('Confira os campos do cartão e a conexão.')}
         });

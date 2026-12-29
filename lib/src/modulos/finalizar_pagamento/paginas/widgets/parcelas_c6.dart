@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'painel_pagamento.dart';
+
 String planoCreditoC6(int total, int vezes) {
   if (vezes == 1) return '1x · Crédito à vista';
   final valor =
@@ -32,15 +34,23 @@ class _ParcelasC6State extends State<ParcelasC6> {
   @override
   Widget build(BuildContext context) {
     final moeda = NumberFormat.simpleCurrency(locale: 'pt_BR');
+    final tema = Theme.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(children: [
+          Icon(Icons.credit_card_rounded, color: tema.colorScheme.primary),
+          const SizedBox(width: 8),
+          Flexible(child: Text('Crédito · C6 Pay', style: tema.textTheme.titleMedium)),
+        ]),
+        const SizedBox(height: 16),
         DropdownButtonFormField<int>(
           initialValue: _vezes,
           isExpanded: true,
           menuMaxHeight: 280,
-          decoration: const InputDecoration(labelText: 'Parcelas'),
+          decoration: InputDecoration(labelText: 'Parcelas',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
           items: [
             for (var n = 1; n <= widget.maximo; n++)
               DropdownMenuItem(
@@ -52,14 +62,15 @@ class _ParcelasC6State extends State<ParcelasC6> {
           onChanged: (n) => setState(() => _vezes = n ?? 1),
         ),
         if (widget.minimo > 0) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text('Mínimo por parcela de ${moeda.format(widget.minimo / 100)}',
               style: Theme.of(context).textTheme.bodySmall),
         ],
         const SizedBox(height: 12),
         FilledButton.icon(
+          style: PainelPagamento.botaoPrincipal(context),
           onPressed: () => widget.confirmar(_vezes),
-          icon: const Icon(Icons.link),
+          icon: const Icon(Icons.credit_card_rounded),
           label: const Text('Gerar link C6 Pay'),
         ),
       ],

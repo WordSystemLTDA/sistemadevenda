@@ -2,16 +2,18 @@ import 'dart:async';
 
 import 'package:app/src/essencial/api/dio_cliente.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
+import 'package:app/src/essencial/widgets/visual_atendimento.dart';
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../modelos/banco_pix_modelo.dart';
 import '../../servicos/servico_c6.dart';
 import 'cartao_mercado_pago.dart';
+import 'codigo_pagamento.dart';
 import 'envio_pix_whatsapp.dart';
+import 'painel_pagamento.dart';
 import 'parcelas_c6.dart';
 
 /// Uma referência por tentativa. Reabrir ou repetir após falha de rede
@@ -72,7 +74,8 @@ class RecebimentoC6 {
     _aberto = true;
     try {
       final aprovou = forma.mercadoPagoCartao
-          ? await CartaoMercadoPago.abrir(context, centavos, cobranca.consultarCartao)
+          ? await CartaoMercadoPago.abrir(context, centavos, cobranca.consultarCartao,
+              titulo: cobranca.titulo)
           : await Navigator.of(context).push<bool>(MaterialPageRoute(
               builder: (_) => PaginaCobrancaC6(cobranca: cobranca, historico: this)));
       if (aprovou == false) {
@@ -114,7 +117,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
   ServicoC6 get _c => widget.cobranca;
   String get _valor =>
       NumberFormat.simpleCurrency(locale: 'pt_BR').format(_c.centavos / 100);
-  bool get _vencido => _limite != null && !DateTime.now().isBefore(_limite!);
+  bool get _vencido => _limite != null && !clock.now().isBefore(_limite!);
   bool get _ativa =>
       mounted &&
       !_encerrada &&
@@ -204,7 +207,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       if (dados['vence_em'] is int && dados['agora'] is int) {
         _estimado = dados['prazo_estimado'] == true;
         _vencimento = dados['vence_em'];
-        _limite = DateTime.now()
+        _limite = clock.now()
             .add(Duration(seconds: _vencimento! - (dados['agora'] as int)));
       }
       if (trocar) _trocando = false;
@@ -287,14 +290,9 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
     }
   }
 
-  Future<void> _usarCodigo() async {
-    if (!_ativa) return;
+  Future<void> _abrirLink() async {
+    if (!_ativa || _c.pix) return;
     try {
-      if (_c.pix) {
-        await Clipboard.setData(ClipboardData(text: _codigo));
-        if (mounted) setState(() => _aviso = 'Pix copiado.');
-        return;
-      }
       final url = Uri.tryParse(_codigo);
       if (url != null &&
           url.scheme == 'https' &&
@@ -302,146 +300,157 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
         return;
       }
     } catch (_) {}
-    if (mounted) {
-      setState(() => _aviso =
-          'Não foi possível ${_c.pix ? "copiar o Pix" : "abrir o C6 Pay"}.');
-    }
+    if (_ativa) setState(() => _aviso = 'Não foi possível abrir o C6 Pay.');
   }
 
   String get _tempo {
-    if (_limite == null || _vencido) return '';
-    final tempo = _limite!.difference(DateTime.now());
-    return '${_estimado ? "≈ " : ""}${tempo.inMinutes.toString().padLeft(2, "0")}:${(tempo.inSeconds % 60).toString().padLeft(2, "0")}';
+    if (_limite == null || !_ativa) return '';
+    final segundos = (_limite!.difference(clock.now()).inMilliseconds / 1000).ceil();
+    final minutos = (segundos ~/ 60).toString().padLeft(2, '0');
+    final resto = (segundos % 60).toString().padLeft(2, '0');
+    return '${_estimado ? "≈ " : ""}$minutos:$resto';
   }
 
-  Widget _acao(
-          IconData icone, String nome, VoidCallback? acao, DateTime? horario) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        FilledButton.icon(
-            onPressed: acao,
-            icon: Icon(icone),
-            label: Text(nome),
-            style: FilledButton.styleFrom(
-                backgroundColor: horario == null ? null : Colors.green.shade800,
-                minimumSize: const Size(0, 46))),
-        if (horario != null)
-          Text('Último envio às ${DateFormat.Hms().format(horario)}',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall),
-      ]);
+  String get _situacao {
+    if (_trocando) return 'Verificando troca';
+    if (_maximo > 0) return 'Escolha as parcelas';
+    if (_recusado) return 'Pagamento recusado';
+    if (_parou) return 'Pagamento não confirmado';
+    if (_vencido) return 'Prazo encerrado';
+    if (_mensagem.isNotEmpty) return 'Conferindo pagamento';
+    return _ativa ? 'Aguardando pagamento' : 'Preparando pagamento';
+  }
+
+  Widget _conteudo() {
+    if (_maximo > 0) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: ParcelasC6(
+          centavos: _c.centavos, maximo: _maximo, minimo: _minimo,
+          confirmar: _escolherParcelas,
+        ),
+      );
+    }
+    if (_trocando || _parou || _vencido || (!_ativa && _mensagem.isNotEmpty)) {
+      final texto = _trocando
+          ? 'Verificando a troca com o $_banco…'
+          : _parou ? _mensagem
+          : _vencido ? 'Consultando o banco. Se já pagou, aguarde a confirmação.'
+          : _mensagem;
+      return Padding(padding: const EdgeInsets.all(24),
+        child: Column(children: [
+          if (_parou)
+            Icon(Icons.error_outline_rounded, color: Theme.of(context).colorScheme.error, size: 40)
+          else
+            const CircularProgressIndicator(),
+          const SizedBox(height: 16),
+          Text(texto, textAlign: TextAlign.center),
+        ]),
+      );
+    }
+    return CodigoPagamento(
+      pix: _c.pix,
+      codigo: _codigo,
+      ativa: () => _ativa,
+      abrirLink: _abrirLink,
+      plano: _parcelas > 0 ? planoCreditoC6(_c.centavos, _parcelas) : '',
+    );
+  }
+
+  Widget _acao(IconData icone, String nome, VoidCallback? acao, [DateTime? horario]) {
+    final cor = horario == null ? null : VisualAtendimento.verde(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      OutlinedButton.icon(
+        onPressed: acao,
+        style: PainelPagamento.botaoSecundario(context),
+        icon: Icon(icone, color: cor),
+        label: Text(nome, textAlign: TextAlign.center, style: TextStyle(color: cor)),
+      ),
+      if (horario != null)
+        Text('Último envio às ${DateFormat.Hms().format(horario)}',
+          textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+    ]);
+  }
+
+  Widget _acoes(bool liberarSaida) {
+    final historico = widget.historico;
+    final trocar = _acao(Icons.swap_horiz_rounded,
+        _codigo.isEmpty ? 'Voltar' : 'Trocar pagamento', liberarSaida ? _trocar : null);
+    if (!_ativa) return liberarSaida ? trocar : const SizedBox.shrink();
+    final imprimir = _acao(Icons.print_outlined,
+      _imprimindo ? 'Imprimindo…'
+          : historico._impressao == null ? 'Imprimir QR Code' : 'Reimprimir QR Code',
+      _imprimindo ? null : _imprimir, historico._impressao);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_c.pix) ...[
+        _acao(Icons.chat_outlined,
+          historico._envio == null ? 'Enviar Pix pelo WhatsApp' : 'Reenviar Pix pelo WhatsApp',
+          _enviar, historico._envio),
+        const SizedBox(height: 8),
+      ],
+      LayoutBuilder(builder: (context, limites) {
+        final escala = MediaQuery.textScalerOf(context).scale(14) / 14;
+        if (limites.maxWidth < 344 * escala) {
+          return Column(children: [imprimir, const SizedBox(height: 8), trocar]);
+        }
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: imprimir), const SizedBox(width: 8), Expanded(child: trocar),
+        ]);
+      }),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final liberarSaida = !_imprimindo &&
-        !_trocando &&
+    final liberarSaida = !_imprimindo && !_trocando &&
         (_parou || _mensagem.isNotEmpty || _codigo.isNotEmpty);
+    final provedor = _c.forma.mercadoPagoPix ? 'Pix · Mercado Pago'
+        : _c.pix ? 'Pix · C6 Bank' : 'Crédito · C6 Bank';
+    final gerando = !_parou && !_trocando && !_vencido && _mensagem.isEmpty;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (voltou, _) {
         if (!voltou && liberarSaida) _trocar();
       },
       child: Scaffold(
-        appBar: AppBar(
-            title: const Text('Finalizar pagamento'),
-            automaticallyImplyLeading: false),
-        body: SafeArea(
-            child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Center(
-                    child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(_c.forma.nome,
-                            style: tema.textTheme.titleLarge,
-                            textAlign: TextAlign.center),
-                        if (_c.forma.mercadoPagoPix)
-                          Text('Pix · Mercado Pago', style: tema.textTheme.titleSmall, textAlign: TextAlign.center),
-                        Text('${_c.titulo}${_sandbox ? " · Sandbox" : ""}',
-                            textAlign: TextAlign.center),
-                        Text(_valor,
-                            style: tema.textTheme.headlineMedium
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                            textAlign: TextAlign.center),
-                        if (_parcelas > 0)
-                          Text(planoCreditoC6(_c.centavos, _parcelas),
-                              style: tema.textTheme.titleSmall,
-                              textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        if (_maximo > 0)
-                          ParcelasC6(
-                            centavos: _c.centavos,
-                            maximo: _maximo,
-                            minimo: _minimo,
-                            confirmar: _escolherParcelas,
-                          ),
-                        if (_ativa)
-                          Center(
-                              child: QrImageView(
-                                  data: _codigo,
-                                  size: 220,
-                                  backgroundColor: Colors.white)),
-                        if (!_ativa && !_parou) const LinearProgressIndicator(),
-                        const SizedBox(height: 12),
-                        if (!_parou)
-                          Card(
-                              color: tema.colorScheme.surfaceContainerHighest,
-                              child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Text(
-                                      _trocando
-                                          ? 'Verificando a troca com o $_banco…'
-                                          : _vencido
-                                              ? 'Prazo encerrado. Consultando o banco…'
-                                              : _codigo.isEmpty
-                                                  ? 'Gerando cobrança…'
-                                                  : 'Aguardando pagamento  $_tempo',
-                                      style: tema.textTheme.titleSmall,
-                                      textAlign: TextAlign.center))),
-                        if (_mensagem.isNotEmpty)
-                          Text(_mensagem,
-                              style: TextStyle(color: tema.colorScheme.error)),
-                        if (_ativa) ...[
-                          const SizedBox(height: 12),
-                          _acao(
-                              Icons.print_outlined,
-                              _imprimindo
-                                  ? 'Imprimindo…'
-                                  : widget.historico._impressao == null
-                                      ? 'Imprimir QR Code'
-                                      : 'Reimprimir QR Code',
-                              _imprimindo ? null : _imprimir,
-                              widget.historico._impressao),
-                          if (_c.pix) ...[
-                            const SizedBox(height: 10),
-                            _acao(
-                                Icons.chat_outlined,
-                                widget.historico._envio == null
-                                    ? 'Enviar Pix pelo WhatsApp'
-                                    : 'Reenviar Pix pelo WhatsApp',
-                                _enviar,
-                                widget.historico._envio),
-                          ],
-                          const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                              onPressed: _usarCodigo,
-                              icon:
-                                  Icon(_c.pix ? Icons.copy : Icons.open_in_new),
-                              label:
-                                  Text(_c.pix ? 'Copiar Pix' : 'Abrir C6 Pay')),
-                          if (_aviso.isNotEmpty)
-                            Text(_aviso, textAlign: TextAlign.center),
-                        ],
-                        TextButton.icon(
-                            onPressed: liberarSaida ? _trocar : null,
-                            icon: const Icon(Icons.swap_horiz),
-                            label: Text(_codigo.isEmpty
-                                ? 'Voltar'
-                                : 'Trocar pagamento')),
-                      ]),
-                )))),
+        appBar: barraPagamento(context, titulo: _c.titulo,
+          voltar: liberarSaida ? _trocar : null,
+          exibirAtualizar: _c.pix || _ativa,
+          atualizar: _ativa && !_consultando ? _acompanhar : null),
+        body: SafeArea(child: SingleChildScrollView(
+          padding: const EdgeInsets.all(12),
+          child: Center(child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              PainelPagamento(
+                centavos: _c.centavos, situacao: _situacao, tempo: _tempo,
+                sandbox: _sandbox,
+                aviso: _ativa || gerando
+                    ? _c.pix
+                        ? 'A confirmação do $_banco é automática. Mantenha esta tela aberta após o pagamento.'
+                        : 'Após pagar no C6 Pay, volte a esta tela para acompanhar a confirmação.'
+                    : '',
+                child: _conteudo(),
+              ),
+              if (_ativa && (_mensagem.isNotEmpty || _aviso.isNotEmpty))
+                Padding(padding: const EdgeInsets.only(top: 12),
+                  child: Text([_mensagem, _aviso].where((s) => s.isNotEmpty).join('\n'),
+                    textAlign: TextAlign.center,
+                    style: tema.textTheme.bodyMedium?.copyWith(color: tema.colorScheme.error))),
+              const SizedBox(height: 12),
+              _acoes(liberarSaida),
+              const SizedBox(height: 12),
+              Tooltip(message: _c.forma.nome,
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.lock_outline_rounded, size: 14, color: tema.colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(provedor,
+                    style: tema.textTheme.bodySmall?.copyWith(color: tema.colorScheme.onSurfaceVariant))),
+                ])),
+            ]),
+          )),
+        )),
       ),
     );
   }
