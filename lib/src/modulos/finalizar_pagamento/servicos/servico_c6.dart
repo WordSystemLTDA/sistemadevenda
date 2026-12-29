@@ -45,7 +45,6 @@ class ServicoC6 {
   }
 
   bool get pix => forma.mercadoPagoPix || forma.tipoBancoPix == 7;
-  Map<String, String>? pagador;
   bool get sessaoAtiva =>
       _token.isNotEmpty &&
       sessao.tokenC6 == _token &&
@@ -95,10 +94,8 @@ class ServicoC6 {
       {bool trocar = false, int parcelas = 0}) async {
     final dados = await _chamar({
       if (trocar) 'trocar': true,
-      if (forma.mercadoPagoPix && pagador != null) 'pagador': pagador,
       if (!pix) 'parcelas': parcelas,
     });
-    pagador = null;
     return _conferir(dados);
   }
 

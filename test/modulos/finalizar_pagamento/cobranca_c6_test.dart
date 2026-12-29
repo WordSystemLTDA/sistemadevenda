@@ -407,6 +407,7 @@ void main() {
                 ? 'integracoes/mercado_pago_pix.php'
                 : 'integracoes/c6_cobrar.php');
         expect(dados['tipo'], tipo);
+        expect(dados.containsKey('pagador'), isFalse);
         refs.add(dados['referencia']);
         handler.resolve(Response(requestOptions: op, data: {
           'sucesso': true,
@@ -439,7 +440,11 @@ void main() {
       expect(find.byType(QrImageView), findsOneWidget);
       expect(find.text('Enviar Pix pelo WhatsApp'),
           tipo != 8 ? findsOneWidget : findsNothing);
-      if (tipo == 5) expect(find.text('Pix · Mercado Pago'), findsOneWidget);
+      if (tipo == 5) {
+        expect(find.text('Pix · Mercado Pago'), findsOneWidget);
+        expect(find.byType(TextFormField), findsNothing);
+        expect(find.text('Gerar Pix'), findsNothing);
+      }
       expect(
           find.text(tipo != 8 ? 'Copiar Pix' : 'Abrir C6 Pay'), findsOneWidget);
       expect(comprovantes, isNull);

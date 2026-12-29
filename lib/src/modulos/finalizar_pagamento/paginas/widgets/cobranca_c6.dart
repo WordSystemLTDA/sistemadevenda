@@ -11,7 +11,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../modelos/banco_pix_modelo.dart';
 import '../../servicos/servico_c6.dart';
 import 'cartao_mercado_pago.dart';
-import 'dados_pagador_pix.dart';
 import 'envio_pix_whatsapp.dart';
 import 'parcelas_c6.dart';
 
@@ -106,7 +105,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       _imprimindo = false,
       _encerrada = false;
   bool _sandbox = false, _estimado = false, _parou = false;
-  bool _recusado = false, _pedirPagador = false;
+  bool _recusado = false;
   String get _banco => _c.forma.mercadoPagoPix ? 'Mercado Pago' : 'C6';
   int _parcelas = 0, _maximo = 0, _minimo = 0;
   String _codigo = '', _mensagem = '', _aviso = '';
@@ -179,9 +178,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       final status = dados['status'];
       _sandbox = dados['ambiente'] == 'sandbox';
       if (_c.forma.mercadoPagoPix && status == 'pagador') {
-        _pedirPagador = _parou = true;
-        _mensagem = dados['mensagem']?.toString() ?? 'Informe os dados do pagador.';
-        return;
+        throw StateError('Atualize a API do caixa para gerar o Pix do Mercado Pago automaticamente.');
       }
       if (!_c.pix && dados['parcelas'] is int) _parcelas = dados['parcelas'];
       if (!_c.pix && status == 'parcelas') {
@@ -403,20 +400,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
                                                   : 'Aguardando pagamento  $_tempo',
                                       style: tema.textTheme.titleSmall,
                                       textAlign: TextAlign.center))),
-                        if (_pedirPagador)
-                          DadosPagadorPix(
-                            mensagem: _mensagem,
-                            gerar: (dados) {
-                              if (!_pedirPagador || _encerrada) return;
-                              _c.pagador = dados;
-                              setState(() {
-                                _mensagem = '';
-                                _pedirPagador = _parou = false;
-                              });
-                              _acompanhar();
-                            },
-                          )
-                        else if (_mensagem.isNotEmpty)
+                        if (_mensagem.isNotEmpty)
                           Text(_mensagem,
                               style: TextStyle(color: tema.colorScheme.error)),
                         if (_ativa) ...[
