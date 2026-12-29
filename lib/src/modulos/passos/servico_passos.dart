@@ -42,6 +42,10 @@ class ServicoPassos extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _timer;
   _LeituraAoVivo? _leitura;
   Future<void>? _gravando;
+  Future<void>? _fechamento;
+
+  @visibleForTesting
+  Future<void>? get fechamentoBanco => _fechamento;
   bool _emPrimeiroPlano = false;
   bool _alternando = false;
   bool _observando = false;
@@ -381,10 +385,11 @@ class ServicoPassos extends ChangeNotifier with WidgetsBindingObserver {
     final operacao = _operacao ?? Future<void>.value();
     final banco = _banco;
     if (banco != null) {
-      unawaited(operacao.then((_) async {
+      final fechamento = _fechamento = operacao.then((_) async {
         await _gravando;
         await (await banco).close();
-      }).catchError((Object _) {}));
+      });
+      unawaited(fechamento.catchError((Object _) {}));
     }
     super.dispose();
   }
