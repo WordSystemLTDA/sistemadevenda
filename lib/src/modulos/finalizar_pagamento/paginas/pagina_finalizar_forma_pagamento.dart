@@ -509,7 +509,7 @@ class _PaginaFinalizarFormaPagamentoState
                         finalizando.value = true;
                         Map<String, String>? comprovantes;
                         final forma = widget.forma;
-                        if (forma != null && forma.exigeC6) {
+                        if (forma != null && forma.exigeCobranca) {
                           final valor =
                               double.tryParse(_dinheiroController.text) ?? 0;
                           if (!valor.isFinite ||

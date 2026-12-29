@@ -1386,7 +1386,7 @@ class ServicoDelivery {
       'produtosParaFinalizar': [],
     };
     if (FilaDeliveryOffline.local(pedido.id)) {
-      if (cobrancasC6 != null) throw StateError('Recebimentos pelo C6 exigem conexão.');
+      if (cobrancasC6 != null) throw StateError('Recebimentos integrados exigem conexão.');
       return (await _exigirFilaLocal()).pagar(pedido.id, dados);
     }
     return salvar('delivery/pagar_pedido.php', dados);

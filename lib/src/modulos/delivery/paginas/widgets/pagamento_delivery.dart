@@ -163,10 +163,10 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
         throw StateError('Selecione um vencimento posterior a hoje.');
       }
       final adicional = _adicionais[_forma];
-      if (adicional != null && adicional.exigeC6) {
+      if (adicional != null && adicional.exigeCobranca) {
         if (!mounted) return;
         if (valor > atual.restante + .001) {
-          throw StateError('O C6 não permite troco.');
+          throw StateError('O pagamento integrado não permite troco.');
         }
         comprovantes = await _c6.receber(context,
             dio: widget.servico.dio,

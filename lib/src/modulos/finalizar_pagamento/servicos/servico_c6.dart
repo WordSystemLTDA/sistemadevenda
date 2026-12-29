@@ -44,7 +44,8 @@ class ServicoC6 {
         .join();
   }
 
-  bool get pix => forma.tipoBancoPix == 7;
+  bool get pix => forma.mercadoPagoPix || forma.tipoBancoPix == 7;
+  Map<String, String>? pagador;
   bool get sessaoAtiva =>
       _token.isNotEmpty &&
       sessao.tokenC6 == _token &&
@@ -53,10 +54,14 @@ class ServicoC6 {
 
   Future<Map<String, dynamic>> _chamar(Map<String, dynamic> acao) async {
     if (!sessaoAtiva) {
-      throw StateError('Entre novamente no aplicativo para receber pelo C6.');
+      throw StateError('Entre novamente no aplicativo para receber pelo banco.');
     }
     final resposta = await dio.cliente.post(
-      'integracoes/c6_cobrar.php',
+      switch (forma.tipoBancoPix) {
+        5 => 'integracoes/mercado_pago_pix.php',
+        6 => 'integracoes/mercado_pago_cartao.php',
+        _ => 'integracoes/c6_cobrar.php',
+      },
       data: {
         'empresa': _empresa,
         'id_usuario': _usuario,
@@ -81,7 +86,7 @@ class ServicoC6 {
           dados['mensagem'] is String) {
         throw StateError(dados['mensagem']);
       }
-      throw const FormatException('Resposta do C6 não confirmada.');
+      throw const FormatException('Resposta do banco não confirmada.');
     }
     return Map<String, dynamic>.from(dados);
   }
@@ -90,10 +95,21 @@ class ServicoC6 {
       {bool trocar = false, int parcelas = 0}) async {
     final dados = await _chamar({
       if (trocar) 'trocar': true,
+      if (forma.mercadoPagoPix && pagador != null) 'pagador': pagador,
       if (!pix) 'parcelas': parcelas,
     });
+    pagador = null;
+    return _conferir(dados);
+  }
+
+  Future<Map<String, dynamic>> consultarCartao(Map<String, dynamic> acao) async {
+    if (!forma.mercadoPagoCartao) throw StateError('Forma de pagamento inválida.');
+    return _conferir(await _chamar(acao));
+  }
+
+  Map<String, dynamic> _conferir(Map<String, dynamic> dados) {
     final anterior = dados['referencia'];
-    final retomada = dados['status'] == 'approved' &&
+    final retomada = (forma.mercadoPagoPix || forma.mercadoPagoCartao || dados['status'] == 'approved') &&
         dados['referencia_solicitada'] == referencia &&
         anterior is String &&
         RegExp(r'^[0-9a-f]{32}$').hasMatch(anterior);

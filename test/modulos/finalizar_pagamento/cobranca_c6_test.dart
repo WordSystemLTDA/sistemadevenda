@@ -5,6 +5,7 @@ import 'package:app/src/essencial/provedores/usuario/usuario_modelo.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/banco_pix_modelo.dart';
 import 'package:app/src/modulos/finalizar_pagamento/modelos/bancos_ativos_pdv_modelo.dart';
+import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/cartao_mercado_pago.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/cobranca_c6.dart';
 import 'package:app/src/modulos/finalizar_pagamento/servicos/servico_c6.dart';
 import 'package:dio/dio.dart';
@@ -110,6 +111,102 @@ Future<void> _abrir(
 }
 
 void main() {
+  testWidgets(
+      'Crédito MP exige o cartão e um novo token após salvar. Só aprovação libera a baixa',
+      (tester) async {
+    final api = _Api();
+    final sessao = _Sessao();
+    final rotasCartao = <String>[];
+    final chamadas = <Map>[];
+    Map<String, String>? comprovante;
+    api.cliente.interceptors.add(InterceptorsWrapper(onRequest: (op, handler) {
+      final dados = op.data as Map;
+      chamadas.add(dados);
+      rotasCartao.add(op.path);
+      handler.resolve(Response(requestOptions: op, data: {
+        'sucesso': true,
+        'tipo': 6,
+        'ambiente': 'sandbox',
+        'centavos': 400,
+        'referencia': dados['referencia'],
+        'status': [
+          'cartao',
+          'salvo',
+          'pending',
+          'approved'
+        ][chamadas.length - 1],
+        if (chamadas.length == 1) ...{
+          'cards': [],
+          'publicKey': 'publica',
+          'canSave': true,
+          'maxInstallments': 3
+        },
+        if (chamadas.length == 2)
+          'linkedCard': {'id': 7, 'mercadoPagoCardId': 'c-7'},
+      }));
+    }));
+    final fluxo = RecebimentoC6();
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () async {
+                      comprovante = await fluxo.receber(context,
+                          dio: api,
+                          origem: 'delivery',
+                          pedido: '359',
+                          sessao: sessao,
+                          cliente: '2',
+                          forma: BancoPixModelo(
+                              id: '1000441',
+                              nome: 'Crédito MP',
+                              tipoBancoPix: 6),
+                          titulo: 'Delivery 359',
+                          centavos: 400);
+                    },
+                    child: const Text('Receber'))))));
+    await tester.tap(find.text('Receber'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(comprovante, isNull);
+    expect(chamadas.single.containsKey('cartao'), isFalse);
+    expect(find.byType(QrImageView), findsNothing);
+    final campos = tester
+        .widget<CamposCartaoMercadoPago>(find.byType(CamposCartaoMercadoPago));
+    expect(campos.config['canSave'], isTrue);
+    Map<String, dynamic>? salvo;
+    campos.enviar({
+      'saveCardConsent': true,
+      'payment': {'token': 'vinculo-teste'}
+    }).then((v) => salvo = v);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(salvo?['id'], 7);
+    expect(comprovante, isNull);
+    campos.enviar({
+      'payment': {'token': 'pagamento-teste', 'linkedCardId': 7}
+    });
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(chamadas.length, 3);
+    expect(comprovante, isNull);
+    expect(find.textContaining('Aguardando aprovação'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(chamadas.length, 4);
+    expect(rotasCartao,
+        everyElement(endsWith('integracoes/mercado_pago_cartao.php')));
+    for (final chamada in chamadas) {
+      expect(chamada['tipo'], 6);
+      expect(chamada['forma'].toString(), '441');
+      expect(chamada['centavos'], 400);
+    }
+    expect(chamadas.last.containsKey('cartao'), isFalse);
+    expect(chamadas.map((c) => c['referencia']).toSet().length, 1);
+    expect(comprovante, {'441': chamadas.first['referencia']});
+  });
+
   testWidgets('Cartão seleciona parcelas e informa a recusa sem repetir o POST',
       (t) async {
     final banco = _Banco()
@@ -151,6 +248,14 @@ void main() {
     final recorrente = bancos.paraFinalizar(recorrente: true).single;
     expect(normal.id, '1000440');
     expect(recorrente.id, '6');
+    for (final forma in [normal, recorrente]) {
+      expect(forma.exigeCobranca, isTrue);
+      expect(forma.exigeC6, isFalse);
+      expect(forma.permiteEnviarChavePix, isFalse);
+      expect(BancoPixModelo.fromMap(forma.toMap()).idCadastro, 440);
+    }
+    expect(bancos.paraFinalizar(offline: true), isEmpty);
+    expect(bancos.paraFinalizar(offline: true, recorrente: true), isEmpty);
     expect(normal.taxaCliente(1020), 26);
     expect(recorrente.taxaCliente(1020), 26);
   });
@@ -281,25 +386,33 @@ void main() {
     });
   }
 
-  for (final tipo in [7, 8]) {
+  for (final tipo in [5, 7, 8]) {
     testWidgets('só libera o comprovante do tipo $tipo após a confirmação',
         (tester) async {
       final api = _Api();
       final sessao = _Sessao();
       final cobranca = RecebimentoC6();
-      final forma =
-          BancoPixModelo(id: '1000438', nome: 'C6', tipoBancoPix: tipo);
+      final forma = BancoPixModelo(
+          id: '1000438',
+          nome: tipo == 5 ? 'Pix - MP' : 'C6',
+          tipoBancoPix: tipo);
       Map<String, String>? comprovantes;
       final refs = <String>[];
       api.cliente.interceptors
           .add(InterceptorsWrapper(onRequest: (op, handler) {
         final dados = op.data as Map;
+        expect(
+            op.path,
+            tipo == 5
+                ? 'integracoes/mercado_pago_pix.php'
+                : 'integracoes/c6_cobrar.php');
+        expect(dados['tipo'], tipo);
         refs.add(dados['referencia']);
         handler.resolve(Response(requestOptions: op, data: {
           'sucesso': true,
           'status': refs.length == 1 ? 'pending' : 'approved',
           'codigo':
-              tipo == 7 ? '000201010212BR.TESTE6304' : 'https://example.org/',
+              tipo != 8 ? '000201010212BR.TESTE6304' : 'https://example.org/',
           'ambiente': 'sandbox',
           'tipo': tipo,
           'referencia': dados['referencia'],
@@ -325,9 +438,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
       expect(find.text('Enviar Pix pelo WhatsApp'),
-          tipo == 7 ? findsOneWidget : findsNothing);
+          tipo != 8 ? findsOneWidget : findsNothing);
+      if (tipo == 5) expect(find.text('Pix · Mercado Pago'), findsOneWidget);
       expect(
-          find.text(tipo == 7 ? 'Copiar Pix' : 'Abrir C6 Pay'), findsOneWidget);
+          find.text(tipo != 8 ? 'Copiar Pix' : 'Abrir C6 Pay'), findsOneWidget);
       expect(comprovantes, isNull);
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();

@@ -166,7 +166,7 @@ class _PaginaMetodoPagamentoAtendimentoState
     setState(() => _etapa = _EtapaPagamento.processando);
     Map<String, String>? comprovantes;
     try {
-      if (widget.forma.exigeC6) {
+      if (widget.forma.exigeCobranca) {
         comprovantes = await _c6.receber(context,
             dio: _servico.dio,
             sessao: _servico.usuarioProvedor,

@@ -130,7 +130,7 @@ class ServicoFinalizarPagamento {
     bool enviarChavePixDelivery = false,
   }) async {
     if (salvarOffline && cobrancasC6 != null) {
-      throw StateError('Recebimentos pelo C6 exigem conexão.');
+      throw StateError('Recebimentos integrados exigem conexão.');
     }
     if (cupom != null && salvarOffline) {
       return (
@@ -430,7 +430,7 @@ class ServicoFinalizarPagamento {
               ((id.isEmpty || id == '0') &&
                   await sync.prepararAberturasOffline()))) {
         if (cobrancasC6 != null) {
-          throw StateError('Recebimentos pelo C6 exigem conexão.');
+          throw StateError('Recebimentos integrados exigem conexão.');
         }
         final dados = jsonDecode(jsonEncode(campos)) as Map<String, dynamic>;
         dados['produtos'] = produtos.map((p) => p.toMap()).toList();

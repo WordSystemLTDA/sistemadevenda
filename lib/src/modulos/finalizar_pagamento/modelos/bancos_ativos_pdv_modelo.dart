@@ -107,11 +107,12 @@ class BancosAtivosPdvModelo {
     );
   }
 
-  // As formas do C6 usam o ID real e nunca os códigos posicionais legados.
+  // Na recorrência, o lançamento mantém o código posicional. Para cobrar
+  // no Mercado Pago, preservamos também o ID real da forma selecionada.
   List<BancoPixModelo> paraFinalizar(
       {bool offline = false, bool recorrente = false}) {
     final opcoes = opcoesAdicionais(
-        usarSequencia: recorrente, incluirC6: !offline && !recorrente);
+        usarSequencia: recorrente, incluirC6: !offline && !recorrente, incluirMercadoPago: !offline);
     final porCodigo = {
       for (final forma in formasRecebimento ?? const <Map<String, dynamic>>[])
         forma[recorrente ? 'registro' : 'id'].toString(): forma,
@@ -120,6 +121,7 @@ class BancosAtivosPdvModelo {
       for (final e in opcoes.entries)
         BancoPixModelo.fromMap({
           ...?porCodigo[(e.key - (recorrente ? 4 : 1000000)).toString()],
+          if (recorrente) 'idCadastro': porCodigo[(e.key - 4).toString()]?['id'],
           'id': e.key.toString(),
           'nome': e.value,
         }),
@@ -127,12 +129,13 @@ class BancosAtivosPdvModelo {
   }
 
   Map<int, String> opcoesAdicionais(
-      {bool usarSequencia = false, bool incluirC6 = false}) {
+      {bool usarSequencia = false, bool incluirC6 = false, bool incluirMercadoPago = false}) {
     final cadastradas = formasRecebimento;
+    bool mpIndisponivel(Map<String, dynamic> forma) => !incluirMercadoPago && const {'5', '6'}.contains('${forma['tipoBancoPix']}');
     if (cadastradas == null || usarSequencia) {
       final reservados = {
         for (final forma in cadastradas ?? const <Map<String, dynamic>>[])
-          if (const {'7', '8'}.contains('${forma['tipoBancoPix']}'))
+          if (mpIndisponivel(forma) || const {'7', '8'}.contains('${forma['tipoBancoPix']}'))
             int.tryParse('${forma['registro']}'),
       };
       return {
@@ -151,7 +154,7 @@ class BancosAtivosPdvModelo {
     }
     final opcoes = <int, String>{};
     for (final forma in cadastradas) {
-      if (!incluirC6 && const {'7', '8'}.contains('${forma['tipoBancoPix']}')) {
+      if (mpIndisponivel(forma) || (!incluirC6 && const {'7', '8'}.contains('${forma['tipoBancoPix']}'))) {
         continue;
       }
       final id = int.tryParse(forma['id'].toString()) ?? 0;

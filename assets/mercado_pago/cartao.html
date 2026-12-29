@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cartão de crédito</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; padding:12px; font:15px/1.4 "Segoe UI",sans-serif; color:var(--texto); background:var(--fundo) }
+select,button,#seguranca { width:100%; border:1px solid var(--borda); border-radius:8px; padding:10px; min-height:44px;
+  margin:6px 0 16px; background:var(--fundo); color:inherit; font:inherit }
+input { accent-color:var(--primaria); width:18px; height:18px; vertical-align:middle }
+button { background:var(--primaria); color:var(--sobre); font-weight:600; cursor:pointer }
+button:disabled { opacity:.6 }
+#seguranca { height:48px }
+#aviso { margin:6px 0; color:var(--erro) }
+#consentimento { margin:12px 0 }
+[hidden] { display:none!important }
+</style>
+<script src="https://sdk.mercadopago.com/js/v2" defer></script>
+<script src="https://www.mercadopago.com/v2/security.js" view="checkout" output="MP_DEVICE_SESSION_ID" async></script>
+</head>
+<body>
+<div id="aviso" role="alert"></div>
+<strong id="cliente"></strong>
+<div id="opcoes" hidden>
+  <label for="cartoes">Cartão</label>
+  <select id="cartoes"></select>
+</div>
+<div id="consentimento" hidden>
+  <label><input id="salvar" type="checkbox"> Autorizo salvar o cartão e o documento do titular para este cliente</label>
+</div>
+<div id="novo"></div>
+<form id="salvo" hidden>
+  <label for="parcelas">Parcelas</label>
+  <select id="parcelas"></select>
+  <div>Código de segurança</div>
+  <div id="seguranca"></div>
+  <button type="submit" id="pagar" disabled>Pagar</button>
+</form>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const moeda = v => v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const enviar = dados => window.chrome?.webview
+  ? window.chrome.webview.postMessage(dados)
+  : window.CaixaMP.postMessage(JSON.stringify(dados));
+window.addEventListener('DOMContentLoaded', () => enviar({evento:'pronto'}));
+
+window.iniciar = async function(config, cores, canal) {
+  window.iniciar = null;
+  for (const [k,v] of Object.entries(cores)) document.documentElement.style.setProperty('--'+k,v);
+  const avisar = texto => el('aviso').textContent = texto;
+  const valor = config.centavos / 100;
+  const limite = config.maxInstallments;
+  const lista = el('cartoes');
+  const salvos = config.cards;
+  el('cliente').textContent = config.customerName || '';
+  const emitir = dados => enviar({evento:'cartao', canal, dados});
+  let sdk, brick, campo, emEnvio = false;
+  function ocupar(ativo) {
+    emEnvio = ativo;
+    lista.disabled = el('salvar').disabled = el('pagar').disabled = ativo;
+  }
+  function submeter(payment, payer = {}, salvar = false) {
+    const dados = {payment, payer};
+    if (salvar) dados.saveCardConsent = true;
+    if (window.MP_DEVICE_SESSION_ID) dados.deviceId = window.MP_DEVICE_SESSION_ID;
+    emitir(dados);
+  }
+  function adicionar(card) {
+    lista.add(new Option(card.brand+' •••• '+card.lastFourDigits, String(card.id)));
+  }
+  async function novo(dados, extra) {
+    if (emEnvio) return;
+    const parcelas = Number(dados.installments);
+    if (!dados.token || !dados.payment_method_id || !Number.isInteger(parcelas) || parcelas < 1 || parcelas > limite ||
+        (extra?.paymentTypeId && extra.paymentTypeId !== 'credit_card')) {
+      avisar('Confira o cartão de crédito e as parcelas.');
+      throw new Error('Cartão inválido');
+    }
+    ocupar(true);
+    avisar('');
+    const payment = {method:'credit_card', token:dados.token, paymentMethodId:dados.payment_method_id, installments:parcelas};
+    const identificacao = dados.payer?.identification;
+    const payer = {email:dados.payer?.email || config.email,
+      identification:{type:identificacao?.type, number:String(identificacao?.number || '')}};
+    if (config.canSave && el('salvar').checked) {
+      // O token usado para vincular o cartão não pode autorizar uma compra.
+      const card = await new Promise(resolve => {
+        window.vinculado = resolve;
+        submeter(payment,payer,true);
+      });
+      window.vinculado = null;
+      try {
+        const token = await sdk.fields.createCardToken({cardId:card.mercadoPagoCardId});
+        if (!token?.id || token.id === payment.token) throw new Error();
+        payment.token = token.id;
+        payment.linkedCardId = card.id;
+      } catch {
+        salvos.push(card);
+        adicionar(card);
+        el('opcoes').hidden = false;
+        lista.value = String(card.id);
+        ocupar(false);
+        await montar();
+        avisar('Cartão salvo. Confirme o código de segurança para pagar.');
+        return;
+      }
+    }
+    submeter(payment,payer);
+  }
+  async function montar() {
+    lista.disabled = true;
+    avisar('');
+    if (brick) await brick.unmount();
+    if (campo) campo.unmount();
+    brick = campo = null;
+    const card = salvos.find(c => String(c.id) === lista.value);
+    el('consentimento').hidden = !!card || !config.canSave;
+    el('salvar').checked = false;
+    el('novo').hidden = !!card;
+    el('salvo').hidden = !card;
+    try {
+      if (!card) {
+        brick = await sdk.bricks().create('cardPayment','novo',{
+          initialization:{amount:valor,payer:config.email ? {email:config.email} : {}},
+          customization:{
+            paymentMethods:{minInstallments:1,maxInstallments:limite,types:{included:['credit_card']}},
+            visual:{hideFormTitle:true,style:{theme:config.escuro?'dark':'default',customVariables:{baseColor:cores.primaria}}}
+          },
+          callbacks:{onReady:()=>avisar(''),onSubmit:novo,onError:()=>avisar('Confira os campos do cartão e a conexão.')}
+        });
+      } else {
+        const parcelas = el('parcelas');
+        parcelas.replaceChildren(new Option('À vista · '+moeda(valor),'1'));
+        el('pagar').disabled = true;
+        campo = sdk.fields.create('securityCode',{placeholder:'CVV',srLabel:'Código de segurança',
+          style:{height:'100%',width:'100%',color:cores.texto,fontSize:'16px'}});
+        campo.on('ready',()=>{ el('pagar').disabled = false; });
+        campo.on('error',()=>avisar('Confira o código de segurança.'));
+        campo.mount('seguranca');
+        campo.update({settings:{mode:'mandatory',length:card.securityCodeLength===4?4:3}});
+        if (limite > 1 && card.bin) {
+          try {
+            const planos = await sdk.getInstallments({amount:valor.toFixed(2),bin:card.bin,locale:'pt-BR'});
+            const plano = planos.find(p=>p.payment_method_id===card.paymentMethodId && (!card.issuerId || String(p.issuer?.id)===card.issuerId)) || planos[0];
+            for (const p of plano?.payer_costs || []) {
+              const quantidade = Number(p.installments);
+              if (Number.isInteger(quantidade) && quantidade > 1 && quantidade <= limite && p.total_amount > 0 && p.installment_amount > 0) {
+                const total = Math.round(p.total_amount*100) === config.centavos ? '' : ' · total '+moeda(Number(p.total_amount));
+                parcelas.add(new Option(quantidade+'x de '+moeda(Number(p.installment_amount))+total, String(quantidade)));
+              }
+            }
+          } catch { avisar('Parcelamento indisponível. Pagamento à vista disponível.'); }
+        }
+        el('salvo').onsubmit = async evt => {
+          evt.preventDefault();
+          if (emEnvio) return;
+          ocupar(true);
+          try {
+            const token = await sdk.fields.createCardToken({cardId:card.mercadoPagoCardId});
+            if (!token?.id) throw new Error();
+            submeter({method:'credit_card',token:token.id,paymentMethodId:card.paymentMethodId,
+              linkedCardId:card.id,installments:Number(parcelas.value)});
+          } catch { ocupar(false); avisar('Confira o código de segurança.'); }
+        };
+      }
+    } catch { avisar('Não foi possível abrir o formulário. Confira a conexão e tente novamente.'); }
+    if (!emEnvio) lista.disabled = false;
+  }
+  try {
+    sdk = new MercadoPago(config.publicKey,{locale:'pt-BR'});
+    lista.add(new Option('Novo cartão',''));
+    salvos.forEach(adicionar);
+    el('opcoes').hidden = !salvos.length;
+    lista.onchange = montar;
+    await montar();
+  } catch { avisar('Não foi possível carregar o Mercado Pago. Confira a conexão.'); }
+};
+</script>
+</body>
+</html>

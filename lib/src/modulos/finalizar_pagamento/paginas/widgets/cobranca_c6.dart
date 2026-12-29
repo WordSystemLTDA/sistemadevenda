@@ -10,6 +10,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../modelos/banco_pix_modelo.dart';
 import '../../servicos/servico_c6.dart';
+import 'cartao_mercado_pago.dart';
+import 'dados_pagador_pix.dart';
 import 'envio_pix_whatsapp.dart';
 import 'parcelas_c6.dart';
 
@@ -36,7 +38,8 @@ class RecebimentoC6 {
   }) async {
     if (_aberto) return null;
     final id = pedido.isEmpty ? 0 : int.tryParse(pedido);
-    if (!forma.exigeC6 ||
+    if (!forma.exigeCobranca ||
+        forma.idCadastro <= 0 ||
         offline ||
         id == null ||
         id < 0 ||
@@ -45,7 +48,7 @@ class RecebimentoC6 {
         sessao.tokenC6.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(sessao.tokenC6.isEmpty
-              ? 'Entre novamente com conexão para receber pelo C6.'
+              ? 'Entre novamente com conexão para receber pelo banco.'
               : 'Confira o valor e sincronize o pedido antes de cobrar.')));
       return null;
     }
@@ -69,9 +72,10 @@ class RecebimentoC6 {
     }
     _aberto = true;
     try {
-      final aprovou = await Navigator.of(context).push<bool>(MaterialPageRoute(
-          builder: (_) =>
-              PaginaCobrancaC6(cobranca: cobranca, historico: this)));
+      final aprovou = forma.mercadoPagoCartao
+          ? await CartaoMercadoPago.abrir(context, centavos, cobranca.consultarCartao)
+          : await Navigator.of(context).push<bool>(MaterialPageRoute(
+              builder: (_) => PaginaCobrancaC6(cobranca: cobranca, historico: this)));
       if (aprovou == false) {
         _atual = null;
         _impressao = null;
@@ -102,7 +106,8 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       _imprimindo = false,
       _encerrada = false;
   bool _sandbox = false, _estimado = false, _parou = false;
-  bool _recusado = false;
+  bool _recusado = false, _pedirPagador = false;
+  String get _banco => _c.forma.mercadoPagoPix ? 'Mercado Pago' : 'C6';
   int _parcelas = 0, _maximo = 0, _minimo = 0;
   String _codigo = '', _mensagem = '', _aviso = '';
   int? _vencimento;
@@ -173,6 +178,11 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       if (!mounted || _encerrada) return;
       final status = dados['status'];
       _sandbox = dados['ambiente'] == 'sandbox';
+      if (_c.forma.mercadoPagoPix && status == 'pagador') {
+        _pedirPagador = _parou = true;
+        _mensagem = dados['mensagem']?.toString() ?? 'Informe os dados do pagador.';
+        return;
+      }
       if (!_c.pix && dados['parcelas'] is int) _parcelas = dados['parcelas'];
       if (!_c.pix && status == 'parcelas') {
         _maximo = (dados['max_parcelas'] as int).clamp(1, 12);
@@ -191,7 +201,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       }
       if (status == 'incerta') {
         throw StateError(
-            'Confira a cobrança no C6 antes de receber novamente.');
+            'Confira a cobrança no $_banco antes de receber novamente.');
       }
       _codigo = status == 'pending' ? dados['codigo']?.toString() ?? '' : '';
       if (dados['vence_em'] is int && dados['agora'] is int) {
@@ -202,7 +212,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       }
       if (trocar) _trocando = false;
       _mensagem = trocar
-          ? 'O C6 ainda não confirmou a troca. Confira o pagamento antes de tentar novamente.'
+          ? 'O $_banco ainda não confirmou a troca. Confira o pagamento antes de tentar novamente.'
           : '';
     } on StateError catch (erro) {
       if (!mounted || _encerrada) return;
@@ -219,7 +229,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
         _codigo = '';
       }
       _mensagem =
-          'Sem confirmação do C6. Nova consulta automática em instantes.';
+          'Sem confirmação do $_banco. Nova consulta automática em instantes.';
       segundos = 10;
     } finally {
       _consultando = false;
@@ -350,6 +360,8 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
                         Text(_c.forma.nome,
                             style: tema.textTheme.titleLarge,
                             textAlign: TextAlign.center),
+                        if (_c.forma.mercadoPagoPix)
+                          Text('Pix · Mercado Pago', style: tema.textTheme.titleSmall, textAlign: TextAlign.center),
                         Text('${_c.titulo}${_sandbox ? " · Sandbox" : ""}',
                             textAlign: TextAlign.center),
                         Text(_valor,
@@ -383,7 +395,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
                                   padding: const EdgeInsets.all(14),
                                   child: Text(
                                       _trocando
-                                          ? 'Verificando a troca com o C6…'
+                                          ? 'Verificando a troca com o $_banco…'
                                           : _vencido
                                               ? 'Prazo encerrado. Consultando o banco…'
                                               : _codigo.isEmpty
@@ -391,7 +403,20 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
                                                   : 'Aguardando pagamento  $_tempo',
                                       style: tema.textTheme.titleSmall,
                                       textAlign: TextAlign.center))),
-                        if (_mensagem.isNotEmpty)
+                        if (_pedirPagador)
+                          DadosPagadorPix(
+                            mensagem: _mensagem,
+                            gerar: (dados) {
+                              if (!_pedirPagador || _encerrada) return;
+                              _c.pagador = dados;
+                              setState(() {
+                                _mensagem = '';
+                                _pedirPagador = _parou = false;
+                              });
+                              _acompanhar();
+                            },
+                          )
+                        else if (_mensagem.isNotEmpty)
                           Text(_mensagem,
                               style: TextStyle(color: tema.colorScheme.error)),
                         if (_ativa) ...[
