@@ -171,12 +171,15 @@ class _Resumo extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(sandbox && tempo.isNotEmpty ? 'Sandbox · $situacao' : situacao,
-              style: rotulo?.copyWith(fontWeight: FontWeight.w500, fontSize: curto ? 12 : 13)),
+                style: rotulo?.copyWith(fontWeight: FontWeight.w500, fontSize: curto ? 12 : 13)),
           ),
         ]),
         const SizedBox(height: 2),
-        FittedBox(fit: BoxFit.scaleDown, child: Text(valor,
-          style: destaque?.copyWith(fontSize: curto ? 24 : 28, height: 1.2, letterSpacing: -.7))),
+        FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(valor,
+                style: destaque?.copyWith(
+                    fontSize: curto ? 24 : 28, height: 1.2, letterSpacing: -.7))),
       ],
     );
     final prazo = Column(mainAxisSize: MainAxisSize.min, children: [
@@ -184,7 +187,7 @@ class _Resumo extends StatelessWidget {
       const SizedBox(height: 3),
       Container(
         decoration: BoxDecoration(
-          color: texto.withValues(alpha: .14), borderRadius: BorderRadius.circular(8)),
+            color: texto.withValues(alpha: .14), borderRadius: BorderRadius.circular(8)),
         padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 10),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(tempo.isEmpty ? Icons.science_outlined : Icons.schedule, color: texto, size: 17),
