@@ -23,6 +23,17 @@ PedidoDelivery pedidoOnline(
     });
 
 void main() {
+  test('pagamento integrado do caixa impede troca mesmo em Aguardando', () async {
+    final servico = ServicoDeliveryTeste();
+    final pedido = pedidoTeste(campos: {
+      'pagamento_integrado_confirmado': true,
+      'somaValorHistorico': '86.00',
+    });
+    expect(pedido.pagamentoOnlineObrigatorio, isFalse);
+    await expectLater(servico.acao('alterarPagamento', pedido, {'banco': '1'}), throwsStateError);
+    expect(servico.gravacoes, isEmpty);
+  });
+
   const metodos = {'5': 'Pix', '6': 'Cartão', '7': 'Pix C6', '8': 'Crédito C6'};
   for (final tipo in metodos.keys) {
     test('Tipo $tipo nunca libera preparo por pagamento manual ou Pagar Depois',
@@ -110,6 +121,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Ver Pedido'), findsOneWidget);
         expect(find.text('Cancelar Venda'), findsOneWidget);
+        expect(find.text('Enviar Pix do Mercado Pago'), tipo == '5' && !pago ? findsOneWidget : findsNothing);
+        expect(find.text('Enviar Chave Pix'), findsNothing);
         expect(find.text('Concluir Pagamento'), findsNothing);
         expect(find.text('Mudar Forma de Pagamento'), findsNothing);
         expect(find.text('Alterar Forma de Pagamento'), findsNothing);
