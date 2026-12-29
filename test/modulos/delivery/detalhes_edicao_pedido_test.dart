@@ -313,6 +313,9 @@ void main() {
     expect(servidor.mensagens.map((m) => m['tipoImpressao']), ['1', '3']);
     final preparo = jsonEncode(servidor.mensagens.first['produtos']);
     final entregador = jsonEncode(servidor.mensagens.last['produtos']);
+    final item = (servidor.mensagens.last['produtos'] as List).single;
+    expect(item['valorVenda'], '85.00');
+    expect(item['quantidade'], 1);
     for (final sabor in [
       'Mussarela',
       'Catupiry Especial',
@@ -382,6 +385,9 @@ void main() {
 
     expect(servidor.mensagens, hasLength(1));
     expect(servidor.mensagens.single['tipoImpressao'], '2');
+    final item = (servidor.mensagens.single['produtos'] as List).single;
+    expect(item['valorVenda'], '85.00');
+    expect(item['quantidade'], 1);
     expect(jsonEncode(servidor.mensagens.single['produtos']),
         contains('Catupiry Especial'));
   });
