@@ -2,7 +2,7 @@ import 'package:app/src/essencial/shared_prefs/chaves_sharedpreferences.dart';
 import 'package:app/src/essencial/shared_prefs/modelo_conexao.dart';
 
 class Apis {
-  static const versaoApiVenda = 50;
+  static const versaoApiVenda = 51;
   static const _caminhoApiVenda =
       '/sistema/apis_restaurantes/api_restaurantes_venda/api$versaoApiVenda/';
 
