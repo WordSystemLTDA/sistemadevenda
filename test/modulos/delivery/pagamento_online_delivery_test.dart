@@ -175,6 +175,8 @@ void main() {
       expect(servico.gravacoes.single.$2['confirmacaoPreparo'], isNotNull);
       expect(servico.atual.etapa, '2');
       for (final destino in ['3', '4']) {
+        await tester.tap(find.text(destino == '3' ? 'Em preparo (1)' : 'Em entrega (1)'));
+        await tester.pumpAndSettle();
         expect(find.text('${metodos[tipo]} Pendente'), findsNothing);
         expect(find.text('Preparo autorizado manualmente'), findsNothing);
         expect(servico.atual.pagamentoConcluido, isFalse);
