@@ -766,6 +766,10 @@ class ServicoDelivery {
       'id': id,
       if (pagarDepois) 'pagar_depois': true,
     });
+    await encerrarRascunhoConfirmado(id);
+  }
+
+  Future<void> encerrarRascunhoConfirmado(String id) async {
     atualizarPedidoEmSegundoPlano(id);
     try {
       await (await _filaLocal())?.encerrarVinculo(id);
@@ -1373,6 +1377,9 @@ class ServicoDelivery {
       bool enviarChavePix = false,
       String? dataLancamento,
       List<ParcelasModelo> parcelasLista = const []}) async {
+    if (pedido.pixCaixa != null) {
+      throw StateError('Consulte o Pix pendente em Aguardando.');
+    }
     if (pedido.pagamentoOnlineObrigatorio) {
       throw StateError(
           'O pagamento deste pedido é confirmado pelo site.');

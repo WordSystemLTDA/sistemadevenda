@@ -240,6 +240,7 @@ class _PaginaFinalizarFormaPagamentoState
     }
     final esperado = anterior?.restante ?? valorDelivery(widget.totalPedido);
     if (pedido.encerradoOperacional ||
+        pedido.pixCaixa != null ||
         pedido.pagamentoOnlineObrigatorio ||
         pedido.restante <= .009 ||
         (pedido.restante * 100).round() != (esperado * 100).round()) {
@@ -588,9 +589,29 @@ class _PaginaFinalizarFormaPagamentoState
                                   '${provedorCardapio.tipo.nome} ${provedor.idVenda == "0" ? "" : provedor.idVenda}',
                               pedido: provedor.idVenda,
                               cliente: provedorCardapio.idCliente,
+                              rascunho: carrinhoProvedor.contexto ?? carrinhoProvedor.itensCarrinho,
+                              ajustesDelivery: provedorCardapio.tipo != TipoCardapio.delivery ? null : {
+                                'taxa': _taxaCliente,
+                                if (provedor.pedidoDelivery?.possuiPagamentoRegistrado != true) ...{
+                                  'desconto': ((widget.cupom != null ? widget.desconto + valorDelivery(widget.acrescimo) : widget.desconto > 0 ? widget.desconto : 0) * 100).round(),
+                                  'acrescimo': ((widget.cupom != null ? valorDelivery(widget.acrescimo) : widget.desconto < 0 ? widget.desconto.abs() : 0) * 100).round(),
+                                },
+                                if (widget.cupom != null) 'cupom': widget.cupom,
+                              },
                               origem: provedorCardapio.tipo.nomeSimplificado,
                               centavos: (valor * 100).round() + _taxaCliente);
                           if (!context.mounted) return;
+                          if (_c6.adiouPix) {
+                            final contexto = carrinhoProvedor.contexto;
+                            if (contexto?.tipo == 'delivery' && contexto?.idAtendimento == provedor.idVenda) {
+                              await carrinhoProvedor.removerComandasPedidos(contexto: contexto!);
+                            }
+                            await Modular.get<ServicoDelivery>().encerrarRascunhoConfirmado(provedor.idVenda);
+                            if (!context.mounted) return;
+                            Navigator.of(context, rootNavigator: true).popUntil((rota) =>
+                                rota.settings.name == provedor.rotaRetornoDelivery || rota.isFirst);
+                            return;
+                          }
                           if (comprovantes == null) {
                             finalizando.value = false;
                             Navigator.pop(context);

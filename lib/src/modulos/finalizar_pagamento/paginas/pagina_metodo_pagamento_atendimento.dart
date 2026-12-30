@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'widgets/cobranca_c6.dart';
+import 'package:app/src/modulos/delivery/servicos/pix_delivery.dart';
 import 'widgets/dialogo_enviar_chave_pix.dart';
 
 import 'package:app/src/essencial/widgets/visual_atendimento.dart';
@@ -174,9 +175,23 @@ class _PaginaMetodoPagamentoAtendimentoState
             titulo: widget.fluxo.titulo,
             origem: widget.fluxo.tipo.nomeSimplificado,
             pedido: widget.fluxo.idAtendimento,
+            rascunho: widget.fluxo.produtosSelecionados.firstOrNull ?? widget.fluxo,
+            ajustesDelivery: widget.fluxo.tipo != TipoCardapio.delivery ? null : {
+              'taxa': _taxaCliente, 'desconto':widget.fluxo.valorDescontoCentavos,
+              'acrescimo':widget.fluxo.valorAcrescimoCentavos,
+              if (widget.fluxo.cupom != null) 'cupom':widget.fluxo.cupom,
+              if (widget.fluxo.modo == ModoRecebimentoAtendimento.porPessoa) 'pessoas':widget.fluxo.quantidadePessoas,
+              'base':widget.fluxo.baseInicialCentavos,
+              if (widget.fluxo.modo == ModoRecebimentoAtendimento.porProduto)
+                'itens':widget.fluxo.produtosSelecionados.map((p)=>itensPix(p.toMap())).toList(),
+            },
             centavos: _valorRegistradoCentavos + _taxaCliente,
             offline: widget.fluxo.offline);
         if (!mounted) return;
+        if (_c6.adiouPix) {
+          Navigator.pop(context, ResultadoFluxoAtendimento.aguardandoPix);
+          return;
+        }
         if (comprovantes == null) {
           Navigator.pop(context);
           return;

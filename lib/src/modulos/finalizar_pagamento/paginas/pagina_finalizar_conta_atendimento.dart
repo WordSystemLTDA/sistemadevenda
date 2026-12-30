@@ -365,6 +365,10 @@ class _PaginaFinalizarContaAtendimentoState
     ));
     if (!mounted) return;
     setState(() => _avancando = false);
+    if (resultado == ResultadoFluxoAtendimento.aguardandoPix) {
+      Navigator.pop(context, false);
+      return;
+    }
     if (resultado == ResultadoFluxoAtendimento.finalizou) {
       // O comprovante do Delivery já é emitido no fluxo de preparo.
       if (!widget.offline && widget.tipo != TipoCardapio.delivery) {

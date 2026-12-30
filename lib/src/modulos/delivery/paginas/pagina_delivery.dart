@@ -17,6 +17,8 @@ import 'package:app/src/modulos/delivery/paginas/widgets/acoes_menu_delivery.dar
 import 'package:app/src/modulos/delivery/provedores/provedor_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/impressao_delivery.dart';
 import 'package:app/src/modulos/delivery/servicos/servico_delivery.dart';
+import '../servicos/pix_delivery.dart';
+import 'widgets/pix_pendente_delivery.dart';
 import 'package:app/src/essencial/sincronizacao/sincronizador.dart';
 import 'package:app/src/essencial/sincronizacao/pendencias_sincronizacao.dart';
 import 'package:app/src/modulos/cardapio/provedores/provedor_cardapio.dart';
@@ -968,6 +970,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
             }
             return _CarrosselDelivery(
               etapas: _provedor.etapas,
+              servico: _provedor.servico,
               carregando: _provedor.carregando,
               filtros: filtros,
               atualizar: _provedor.listar,
@@ -999,6 +1002,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
 
 class _CarrosselDelivery extends StatefulWidget {
   final List<EtapaDelivery> etapas;
+  final ServicoDelivery servico;
   final Widget filtros;
   final String? ocupado, excluindo, imprimindo;
   final bool modoSelecao;
@@ -1022,6 +1026,7 @@ class _CarrosselDelivery extends StatefulWidget {
   ) avancarLote;
   const _CarrosselDelivery(
       {required this.etapas,
+      required this.servico,
       required this.carregando,
       required this.filtros,
       required this.atualizar,
@@ -1529,7 +1534,12 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                                       Curves.easeOutCubic,
                                                 ),
                                               ],
-                                              if (p.aguardandoPagamentoOnline)
+                                              if (p.pixCaixa != null)
+                                                PixPendenteDelivery(
+                                                  pix: PixDelivery(widget.servico.dio,widget.servico.usuario,p.id,p.pixCaixa!['referencia']),
+                                                  dados:p.pixCaixa!, atualizar:widget.atualizar,
+                                                )
+                                              else if (p.aguardandoPagamentoOnline)
                                                 Padding(
                                                   padding:
                                                       const EdgeInsets.only(

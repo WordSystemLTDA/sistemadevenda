@@ -19,6 +19,8 @@ class ServicoC6 {
   final int pedido;
   final String cliente;
   String _referencia;
+  final String? anteriorPix;
+  bool _iniciou = false;
   String get referencia => _referencia;
   final String _token;
   final String? _empresa, _usuario;
@@ -32,7 +34,9 @@ class ServicoC6 {
     required this.origem,
     required this.pedido,
     required this.cliente,
-  })  : _referencia = _novaReferencia(),
+    this.anteriorPix,
+    String? referencia,
+  })  : _referencia = referencia ?? _novaReferencia(),
         _token = sessao.tokenC6,
         _empresa = sessao.usuario?.empresa,
         _usuario = sessao.usuario?.id;
@@ -94,6 +98,8 @@ class ServicoC6 {
       {bool trocar = false, int parcelas = 0}) async {
     final dados = await _chamar({
       if (trocar) 'trocar': true,
+      if (!trocar && pix && !_iniciou) 'alterar_valor_pix': true,
+      if (!trocar && pix && !_iniciou && anteriorPix != null) 'anterior_pix': anteriorPix,
       if (!pix) 'parcelas': parcelas,
     });
     return _conferir(dados);
@@ -106,7 +112,7 @@ class ServicoC6 {
 
   Map<String, dynamic> _conferir(Map<String, dynamic> dados) {
     final anterior = dados['referencia'];
-    final retomada = (forma.mercadoPagoPix || forma.mercadoPagoCartao || dados['status'] == 'approved') &&
+    final retomada = (pix || forma.mercadoPagoCartao || dados['status'] == 'approved') &&
         dados['referencia_solicitada'] == referencia &&
         anterior is String &&
         RegExp(r'^[0-9a-f]{32}$').hasMatch(anterior);
@@ -116,6 +122,7 @@ class ServicoC6 {
         !const {'sandbox', 'producao'}.contains(dados['ambiente'])) {
       throw StateError('Os dados do pagamento mudaram. Confira a conta.');
     }
+    _iniciou = true;
     if (retomada) _referencia = anterior;
     return dados;
   }

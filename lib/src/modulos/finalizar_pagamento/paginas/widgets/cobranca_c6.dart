@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:app/src/modulos/delivery/servicos/pix_delivery.dart';
 
 import 'package:app/src/essencial/api/dio_cliente.dart';
 import 'package:app/src/essencial/provedores/usuario/usuario_provedor.dart';
@@ -22,6 +23,8 @@ class RecebimentoC6 {
   static const avisoBaixa =
       'O banco aprovou o pagamento. Confira o lançamento no caixa antes de cobrar novamente.';
   ServicoC6? _atual;
+  static final _avulsas = Expando<ServicoC6>();
+  bool adiouPix = false;
   DateTime? _impressao, _envio;
   bool _aberto = false;
 
@@ -36,8 +39,11 @@ class RecebimentoC6 {
     required int centavos,
     String cliente = '',
     bool offline = false,
+    Object? rascunho,
+    Map<String,dynamic>? ajustesDelivery,
   }) async {
     if (_aberto) return null;
+    adiouPix = false;
     final id = pedido.isEmpty ? 0 : int.tryParse(pedido);
     if (!forma.exigeCobranca ||
         forma.idCadastro <= 0 ||
@@ -53,7 +59,19 @@ class RecebimentoC6 {
               : 'Confira o valor e sincronize o pedido antes de cobrar.')));
       return null;
     }
+    final pix = forma.mercadoPagoPix || forma.tipoBancoPix == 7;
+    final avulsa = id == 0 && rascunho != null && pix;
+    final anterior = _atual ?? (avulsa ? _avulsas[rascunho] : null);
+    if (anterior != null && anterior.pix && pix && anterior.sessaoAtiva &&
+        anterior.origem == origem && anterior.pedido == id &&
+        anterior.forma.id == forma.id && anterior.centavos != centavos) {
+      _atual = null;
+      _impressao = _envio = null;
+    } else if (avulsa && anterior != null && anterior.sessaoAtiva) {
+      _atual = anterior;
+    }
     final cobranca = _atual ??= ServicoC6(
+        anteriorPix: avulsa && anterior?.sessaoAtiva == true ? anterior!.referencia : null,
         dio: dio,
         sessao: sessao,
         forma: forma,
@@ -71,13 +89,20 @@ class RecebimentoC6 {
           const SnackBar(content: Text('Confira a cobrança anterior antes de continuar.')));
       return null;
     }
+    if (avulsa) _avulsas[rascunho] = cobranca;
     _aberto = true;
     try {
       final aprovou = forma.mercadoPagoCartao
           ? await CartaoMercadoPago.abrir(context, centavos, cobranca.consultarCartao,
               titulo: cobranca.titulo)
           : await Navigator.of(context).push<bool>(MaterialPageRoute(
-              builder: (_) => PaginaCobrancaC6(cobranca: cobranca, historico: this)));
+              builder: (_) => PaginaCobrancaC6(cobranca: cobranca, historico: this,
+                adiar: origem == 'delivery' && pix && ajustesDelivery != null ? () async {
+                  if (!cobranca.sessaoAtiva) throw StateError('Entre novamente e confira o pedido.');
+                  await PixDelivery(dio,sessao,pedido,cobranca.referencia).aguardar(ajustesDelivery);
+                  adiouPix = true;
+                } : null)));
+      if (avulsa && aprovou != null) _avulsas[rascunho] = null;
       if (aprovou == false) {
         _atual = null;
         _impressao = null;
@@ -94,7 +119,8 @@ class RecebimentoC6 {
 class PaginaCobrancaC6 extends StatefulWidget {
   final ServicoC6 cobranca;
   final RecebimentoC6 historico;
-  const PaginaCobrancaC6({super.key, required this.cobranca, required this.historico});
+  final Future<void> Function()? adiar;
+  const PaginaCobrancaC6({super.key, required this.cobranca, required this.historico, this.adiar});
   @override
   State<PaginaCobrancaC6> createState() => _PaginaCobrancaC6State();
 }
@@ -106,6 +132,33 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
   bool _consultando = false, _trocando = false, _imprimindo = false, _encerrada = false;
   bool _sandbox = false, _estimado = false, _parou = false;
   bool _recusado = false;
+  bool _adiando = false;
+
+  void _voltar() {
+    if (_adiando) return;
+    if (_c.pix) {
+      _concluir(_recusado ? false : null);
+    } else {
+      _trocar();
+    }
+  }
+
+  Future<void> _outraVenda() async {
+    if (!_ativa || _adiando || _imprimindo || widget.adiar == null) return;
+    setState(() => _adiando = true);
+    _consulta?.cancel();
+    try {
+      await widget.adiar!();
+      _concluir(null);
+    } catch (e) {
+      if (!mounted || _encerrada) return;
+      setState(() {
+        _adiando = false;
+        _aviso = e is StateError ? e.message : 'Confira a conexão e tente novamente.';
+      });
+      unawaited(_acompanhar());
+    }
+  }
   String get _banco => _c.forma.mercadoPagoPix ? 'Mercado Pago' : 'C6';
   int _parcelas = 0, _maximo = 0, _minimo = 0;
   String _codigo = '', _mensagem = '', _aviso = '';
@@ -157,7 +210,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
   }
 
   Future<void> _acompanhar({bool manual = false}) async {
-    if (_consultando || _encerrada) return;
+    if (_consultando || _encerrada || _adiando) return;
     _consulta?.cancel();
     _consultando = true;
     if (manual) setState(() {});
@@ -165,7 +218,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
     var segundos = 5;
     try {
       final dados = await _c.acompanhar(trocar: trocar, parcelas: _parcelas);
-      if (!mounted || _encerrada) return;
+      if (!mounted || _encerrada || _adiando) return;
       final status = dados['status'];
       _sandbox = dados['ambiente'] == 'sandbox';
       if (_c.forma.mercadoPagoPix && status == 'pagador') {
@@ -219,7 +272,7 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
       segundos = 10;
     } finally {
       _consultando = false;
-      if (mounted && !_encerrada) {
+      if (mounted && !_encerrada && !_adiando) {
         if (!_ativa) _fecharEnvio();
         _atualizarRelogio();
         setState(() {});
@@ -376,8 +429,9 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
 
   Widget _acoes(bool liberarSaida) {
     final historico = widget.historico;
-    final trocar = _acao(Icons.swap_horiz_rounded, _codigo.isEmpty ? 'Voltar' : 'Trocar pagamento',
+    final trocar = _acao(Icons.swap_horiz_rounded, _codigo.isEmpty ? 'Voltar' : _c.pix ? 'Cancelar Pix' : 'Trocar pagamento',
         liberarSaida ? _trocar : null);
+    if (_adiando) return const Center(child: CircularProgressIndicator());
     if (!_ativa) return liberarSaida ? trocar : const SizedBox.shrink();
     final imprimir = _acao(
         Icons.print_outlined,
@@ -390,6 +444,12 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
         historico._impressao);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_c.pix) ...[
+        if (widget.adiar != null && _c.origem == 'delivery') ...[
+          FilledButton.icon(onPressed: _imprimindo ? null : _outraVenda,
+            icon: const Icon(Icons.add_shopping_cart),
+            label: const Text('Continuar outra venda')),
+          const SizedBox(height: 8),
+        ],
         _acao(
             Icons.chat_outlined,
             historico._envio == null ? 'Enviar Pix pelo WhatsApp' : 'Reenviar Pix pelo WhatsApp',
@@ -423,17 +483,19 @@ class _PaginaCobrancaC6State extends State<PaginaCobrancaC6> {
             : 'Crédito · C6 Bank';
     final gerando = !_parou && !_trocando && !_vencido && _mensagem.isEmpty;
     final aviso = _c.pix
-        ? 'A confirmação do $_banco é automática. Mantenha esta tela aberta após o pagamento.'
+        ? widget.adiar != null
+            ? 'O Pix continua válido. Você pode abri-lo de novo em Aguardando.'
+            : 'A confirmação do $_banco é automática. Mantenha esta tela aberta após o pagamento.'
         : 'Após pagar no C6 Pay, volte a esta tela para acompanhar a confirmação.';
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (voltou, _) {
-        if (!voltou && liberarSaida) _trocar();
+        if (!voltou && liberarSaida) _voltar();
       },
       child: Scaffold(
         appBar: barraPagamento(context,
             titulo: _c.titulo,
-            voltar: liberarSaida ? _trocar : null,
+            voltar: liberarSaida ? _voltar : null,
             exibirAtualizar: _c.pix || _ativa,
             atualizar: _ativa && !_consultando ? () => _acompanhar(manual: true) : null),
         body: SafeArea(

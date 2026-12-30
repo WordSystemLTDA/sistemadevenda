@@ -107,7 +107,7 @@ Future<AcaoPedidoDelivery?> mostrarMenuPedidoDelivery(
             icone
           ),
         if (pedido.pixMercadoPagoPendente ||
-            (!pedido.pagamentoOnlineObrigatorio && !pedido.pagamentoIntegradoConfirmado))
+            (pedido.pixCaixa == null && !pedido.pagamentoOnlineObrigatorio && !pedido.pagamentoIntegradoConfirmado))
           (AcaoPedidoDelivery.pix, pedido.pixMercadoPagoPendente ? 'Enviar Pix do Mercado Pago' : 'Enviar Chave Pix', Icons.pix_outlined),
         (
           AcaoPedidoDelivery.endereco,
@@ -135,7 +135,7 @@ Future<AcaoPedidoDelivery?> mostrarMenuPedidoDelivery(
       'Financeiro',
       [
         if (pedido.quantidade > 0 &&
-            !pedido.pagamentoOnlineObrigatorio &&
+            pedido.pixCaixa == null && !pedido.pagamentoOnlineObrigatorio &&
             !pedido.encerradoOperacional &&
             !pedido.pagamentoConcluido)
           (
@@ -143,7 +143,7 @@ Future<AcaoPedidoDelivery?> mostrarMenuPedidoDelivery(
             'Concluir Pagamento',
             Icons.task_alt_outlined
           ),
-        if (pedido.quantidade > 0 && !pedido.pagamentoOnlineObrigatorio &&
+        if (pedido.quantidade > 0 && pedido.pixCaixa == null && !pedido.pagamentoOnlineObrigatorio &&
             !pedido.pagamentoIntegradoConfirmado)
           (
             AcaoPedidoDelivery.pagamento,

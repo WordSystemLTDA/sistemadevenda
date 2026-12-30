@@ -34,6 +34,8 @@ class _Banco extends Fake implements ServicoC6 {
   @override
   String get titulo => 'Comanda 5';
   @override
+  String origem = 'comandas';
+  @override
   bool get pix => forma.tipoBancoPix == 7;
   final impressao = Completer<void>();
   final enviados = <String>[];
@@ -95,7 +97,7 @@ class _Banco extends Fake implements ServicoC6 {
 }
 
 Future<void> _abrir(
-    WidgetTester tester, _Banco banco, ValueChanged<bool?> retorno) async {
+    WidgetTester tester, _Banco banco, ValueChanged<bool?> retorno, {Future<void> Function()? adiar}) async {
   await tester.pumpWidget(MaterialApp(
       home: Builder(
           builder: (context) => Scaffold(
@@ -103,7 +105,7 @@ Future<void> _abrir(
                   onPressed: () async => retorno(await Navigator.of(context)
                       .push<bool>(MaterialPageRoute(
                           builder: (_) => PaginaCobrancaC6(
-                              cobranca: banco, historico: RecebimentoC6())))),
+                              cobranca: banco, historico: RecebimentoC6(), adiar: adiar)))),
                   child: const Text('Pagar'))))));
   await tester.tap(find.text('Pagar'));
   await tester.pumpAndSettle();
@@ -111,6 +113,29 @@ Future<void> _abrir(
 }
 
 void main() {
+  testWidgets('Delivery permite outra venda e não cancela o Pix', (t) async {
+    final banco = _Banco()..origem = 'delivery';
+    var aguardando = false;
+    bool? resultado = true;
+    await _abrir(t,banco,(v)=>resultado=v,adiar:() async { aguardando = true; });
+    final botao = find.text('Continuar outra venda');
+    await t.ensureVisible(botao);
+    await t.tap(botao);
+    await t.pumpAndSettle();
+    expect(aguardando, isTrue);
+    expect(resultado,isNull);
+    expect(banco.trocas,0);
+  });
+
+  testWidgets('Voltar na comanda conserva o Pix e não libera outra venda', (t) async {
+    final banco = _Banco();
+    await _abrir(t,banco,(_){});
+    expect(find.text('Continuar outra venda'),findsNothing);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(banco.trocas,0);
+    expect(find.text('Pagar'), findsOneWidget);
+  });
   testWidgets(
       'Crédito MP exige o cartão e um novo token após salvar. Só aprovação libera a baixa',
       (tester) async {
@@ -356,8 +381,8 @@ void main() {
     final banco = _Banco()..perderRespostaTroca = true;
     final retornos = <bool?>[];
     await _abrir(tester, banco, retornos.add);
-    await tester.ensureVisible(find.text('Trocar pagamento'));
-    await tester.tap(find.text('Trocar pagamento'));
+    await tester.ensureVisible(find.text('Cancelar Pix'));
+    await tester.tap(find.text('Cancelar Pix'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(QrImageView), findsNothing);
@@ -378,8 +403,8 @@ void main() {
       final retornos = <bool?>[];
       await _abrir(tester, banco, retornos.add);
       banco.aprovado = pago;
-      await tester.ensureVisible(find.text('Trocar pagamento'));
-      await tester.tap(find.text('Trocar pagamento'));
+      await tester.ensureVisible(find.text('Cancelar Pix'));
+      await tester.tap(find.text('Cancelar Pix'));
       await tester.pumpAndSettle();
       expect(retornos, [pago]);
       expect(banco.consultas, 2);

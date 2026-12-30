@@ -4,7 +4,7 @@ import 'package:app/src/modulos/cardapio/modelos/modelo_produto.dart';
 import 'package:app/src/modulos/cardapio/paginas/pagina_cardapio.dart';
 import 'package:app/src/modulos/finalizar_pagamento/uteis/calculo_finalizacao_atendimento.dart';
 
-enum ResultadoFluxoAtendimento { registrado, finalizou, recarregar }
+enum ResultadoFluxoAtendimento { registrado, finalizou, recarregar, aguardandoPix }
 
 class FluxoFinalizacaoAtendimento {
   final String idAtendimento;

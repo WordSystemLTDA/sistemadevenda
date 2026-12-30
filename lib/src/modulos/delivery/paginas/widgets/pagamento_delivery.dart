@@ -175,8 +175,13 @@ class _PagamentoDeliveryState extends State<_PagamentoDelivery> {
             titulo: 'Delivery #${atual.numero}',
             origem: 'delivery',
             pedido: atual.id,
+            ajustesDelivery: {'taxa':_taxaCliente,'recorrente':widget.confirmarRecorrente},
             centavos: (valor * 100).round() + _taxaCliente,
             offline: FilaDeliveryOffline.local(atual.id));
+        if (mounted && _c6.adiouPix) {
+          Navigator.pop(context, true);
+          return;
+        }
         if (!mounted || comprovantes == null) return;
       }
       final resposta = await widget.servico.pagar(atual, _forma, valor,

@@ -176,6 +176,7 @@ class PedidoDelivery {
   bool get pagamentoIntegradoConfirmado =>
       valorDeliverySim(dados['pagamento_integrado_confirmado']);
 
+  Map<String,dynamic>? get pixCaixa => dados['pix_caixa'] is Map ? Map<String,dynamic>.from(dados['pix_caixa']) : null;
   bool get pagamentoOnlineObrigatorio =>
       valorDeliverySim(dados['pagamento_online_obrigatorio']);
   String get pagamentoOnlineStatus => texto('pagamento_online_status');
@@ -204,7 +205,7 @@ class PedidoDelivery {
             'rejected',
           }.contains(pagamentoOnlineStatus.trim().toLowerCase()));
 
-  bool get aguardandoPagamentoOnline =>
+  bool get aguardandoPagamentoOnline => pixCaixa != null ||
       pagamentoOnlineObrigatorio &&
       !(valorDeliverySim(dados['pagamento_online_liberado']) &&
           pagamentoOnlineStatus.trim().toLowerCase() == 'approved');
