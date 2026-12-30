@@ -887,7 +887,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
                       enableSuggestions: false,
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
-                          hintText: 'Pedido, cliente ou telefone',
+                          hintText: 'Pesquisar Pedidos',
                           prefixIcon: const Tooltip(
                             message: 'Pedido, cliente, telefone, ID da transação ou Pix Copia e Cola',
                             child: Icon(Icons.search),

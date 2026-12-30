@@ -15,13 +15,13 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
   final bool manual;
 
   ({String titulo, String detalhe}) get _texto {
-    final metodo = switch (tipo.trim()) {
-      '5' => 'Pix',
-      '7' => 'Pix C6',
-      '8' => 'Crédito C6',
-      _ => 'Cartão'
-    };
-    if (manual) return (titulo: '$metodo ${status == 'rejected' ? 'não aprovado' : 'Pendente'}', detalhe: 'Preparo autorizado manualmente');
+    final metodo =
+        switch (tipo.trim()) { '5' => 'Pix', '7' => 'Pix C6', '8' => 'Crédito C6', _ => 'Cartão' };
+    if (manual)
+      return (
+        titulo: '$metodo ${status == 'rejected' ? 'não aprovado' : 'Pendente'}',
+        detalhe: 'Preparo autorizado manualmente'
+      );
     const detalhe = 'Confira o pagamento antes de avançar';
     return switch (status.trim().toLowerCase()) {
       'in_process' || 'processing' || 'authorized' => (
@@ -32,10 +32,7 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
           titulo: 'Confirme o pagamento',
           detalhe: 'Cliente precisa confirmar no banco'
         ),
-      'rejected' => (
-          titulo: '$metodo não aprovado',
-          detalhe: 'Preparo aguarda pagamento aprovado'
-        ),
+      'rejected' => (titulo: '$metodo não aprovado', detalhe: 'Preparo aguarda pagamento aprovado'),
       'expired' || 'canceled' || 'cancelled' => (
           titulo: '$metodo encerrado',
           detalhe: 'Preparo aguarda pagamento aprovado'
@@ -44,10 +41,7 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
           titulo: 'Pagamento devolvido',
           detalhe: 'Preparo não liberado'
         ),
-      'charged_back' => (
-          titulo: 'Pagamento contestado',
-          detalhe: 'Preparo não liberado'
-        ),
+      'charged_back' => (titulo: 'Pagamento contestado', detalhe: 'Preparo não liberado'),
       'approved' => (
           titulo: 'Confirmando pagamento',
           detalhe: 'Preparo liberado após a confirmação'
@@ -71,7 +65,8 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
-            color: Color.alphaBlend(cores.error.withValues(alpha: escuro ? .09 : .045), cores.surface),
+            color:
+                Color.alphaBlend(cores.error.withValues(alpha: escuro ? .09 : .045), cores.surface),
             border: Border.all(color: cores.error.withValues(alpha: escuro ? .32 : .18)),
             borderRadius: BorderRadius.circular(8),
           ),
@@ -81,12 +76,17 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(const {'5', '7'}.contains(tipo.trim()) ? Icons.pix : Icons.credit_card_outlined,
-                      size: 16, color: cores.error),
+                  Icon(
+                      const {'5', '7'}.contains(tipo.trim())
+                          ? Icons.pix
+                          : Icons.credit_card_outlined,
+                      size: 16,
+                      color: cores.error),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(texto.titulo,
-                        style: tema.textTheme.bodySmall?.copyWith(color: cores.error, fontWeight: FontWeight.w700)),
+                        style: tema.textTheme.bodySmall
+                            ?.copyWith(color: cores.error, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
@@ -94,7 +94,9 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
               FittedBox(
                 alignment: Alignment.centerLeft,
                 fit: BoxFit.scaleDown,
-                child: Text(texto.detalhe, maxLines: 1, softWrap: false,
+                child: Text(texto.detalhe,
+                    maxLines: 1,
+                    softWrap: false,
                     style: tema.textTheme.bodySmall?.copyWith(color: cores.onSurfaceVariant)),
               ),
             ],

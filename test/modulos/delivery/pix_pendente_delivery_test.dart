@@ -76,6 +76,8 @@ void main() {
           atualizacoes++;
         },
       ))));
+      final dica = t.widget<Tooltip>(find.descendant(of: find.byType(PixPendenteDelivery), matching: find.byType(Tooltip)));
+      expect(dica.richMessage!.toPlainText(), contains(tipo == 7 ? 'txid' : 'mpqrinter'));
       for (var i = 0; i < 2; i++) {
         await t.tap(find.textContaining('Pix Pendente'));
         await t.pumpAndSettle();
