@@ -167,7 +167,8 @@ void main() {
       final botao = find.byKey(const ValueKey('avancar-delivery-25'));
       final alerta = find.text('Avançar com pagamento pendente?');
       await tester.tap(botao);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(alerta, findsOneWidget);
       await tester.tap(find.text('Conferi e quero avançar'));
       await tester.pumpAndSettle();
