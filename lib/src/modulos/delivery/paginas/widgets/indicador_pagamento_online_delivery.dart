@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dica_consulta_pagamento_delivery.dart';
 
 /// Situação financeira recebida pela API; não libera preparo nem presume prazo.
 class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
@@ -61,7 +62,7 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
     final cores = tema.colorScheme;
     final texto = _texto;
     final escuro = tema.brightness == Brightness.dark;
-    return Semantics(
+    final indicador = Semantics(
       container: true,
       liveRegion: true,
       label: '${texto.titulo}. ${texto.detalhe}.',
@@ -101,5 +102,7 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
         ),
       ),
     );
+    if (status.trim().toLowerCase() == 'approved') return indicador;
+    return DicaConsultaPagamentoDelivery(tipo: tipo, child: indicador);
   }
 }

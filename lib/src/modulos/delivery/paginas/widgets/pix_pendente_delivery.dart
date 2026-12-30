@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:app/src/modulos/finalizar_pagamento/paginas/widgets/envio_pix_whatsapp.dart';
 import '../../servicos/pix_delivery.dart';
+import 'dica_consulta_pagamento_delivery.dart';
 
 class PixPendenteDelivery extends StatefulWidget {
   const PixPendenteDelivery(
@@ -46,7 +47,7 @@ class _PixPendenteDeliveryState extends State<PixPendenteDelivery> {
     final banco = widget.dados['tipo'] == 5 ? 'Mercado Pago' : 'C6 Bank';
     final valor = NumberFormat.simpleCurrency(locale: 'pt_BR')
         .format((widget.dados['centavos'] as num) / 100);
-    return OutlinedButton.icon(
+    final botao = OutlinedButton.icon(
       icon: const Icon(Icons.qr_code_2, size: 20),
       label: Text(
           aprovado
@@ -61,6 +62,8 @@ class _PixPendenteDeliveryState extends State<PixPendenteDelivery> {
         if (mounted) await widget.atualizar();
       },
     );
+    if (aprovado) return botao;
+    return DicaConsultaPagamentoDelivery(tipo: '${widget.dados['tipo']}', child: botao);
   }
 }
 
