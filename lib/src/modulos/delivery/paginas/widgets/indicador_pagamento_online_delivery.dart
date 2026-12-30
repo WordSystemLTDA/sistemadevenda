@@ -17,11 +17,12 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
   ({String titulo, String detalhe}) get _texto {
     final metodo =
         switch (tipo.trim()) { '5' => 'Pix', '7' => 'Pix C6', '8' => 'Crédito C6', _ => 'Cartão' };
-    if (manual)
+    if (manual) {
       return (
         titulo: '$metodo ${status == 'rejected' ? 'não aprovado' : 'Pendente'}',
         detalhe: 'Preparo autorizado manualmente'
       );
+    }
     const detalhe = 'Confira o pagamento antes de avançar';
     return switch (status.trim().toLowerCase()) {
       'in_process' || 'processing' || 'authorized' => (
