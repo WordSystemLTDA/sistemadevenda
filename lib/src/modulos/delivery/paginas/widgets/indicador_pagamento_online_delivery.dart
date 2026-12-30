@@ -20,7 +20,7 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
       '8' => 'Crédito C6',
       _ => 'Cartão'
     };
-    if (manual) return (titulo: '$metodo ${status == 'rejected' ? 'não aprovado' : 'pendente'}', detalhe: 'Preparo autorizado manualmente');
+    if (manual) return (titulo: '$metodo ${status == 'rejected' ? 'não aprovado' : 'Pendente'}', detalhe: 'Preparo autorizado manualmente');
     const detalhe = 'Confira o pagamento antes de avançar';
     return switch (status.trim().toLowerCase()) {
       'in_process' || 'processing' || 'authorized' => (
@@ -51,7 +51,7 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
           titulo: 'Confirmando pagamento',
           detalhe: 'Preparo liberado após a confirmação'
         ),
-      _ => (titulo: '$metodo pendente', detalhe: detalhe),
+      _ => (titulo: '$metodo Pendente', detalhe: detalhe),
     };
   }
 
@@ -68,42 +68,33 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
       child: ExcludeSemantics(
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
-            color: Color.alphaBlend(
-                cores.error.withValues(alpha: escuro ? .09 : .045),
-                cores.surface),
-            border: Border.all(
-                color: cores.error.withValues(alpha: escuro ? .32 : .18)),
+            color: Color.alphaBlend(cores.error.withValues(alpha: escuro ? .09 : .045), cores.surface),
+            border: Border.all(color: cores.error.withValues(alpha: escuro ? .32 : .18)),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Icon(
-                    const {'5', '7'}.contains(tipo.trim())
-                        ? Icons.pix
-                        : Icons.credit_card_outlined,
-                    size: 20,
-                    color: cores.error),
+              Row(
+                children: [
+                  Icon(const {'5', '7'}.contains(tipo.trim()) ? Icons.pix : Icons.credit_card_outlined,
+                      size: 16, color: cores.error),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(texto.titulo,
+                        style: tema.textTheme.bodySmall?.copyWith(color: cores.error, fontWeight: FontWeight.w700)),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(texto.titulo,
-                        style: tema.textTheme.bodySmall?.copyWith(
-                            color: cores.error, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    Text(texto.detalhe,
-                        style: tema.textTheme.bodySmall
-                            ?.copyWith(color: cores.onSurfaceVariant)),
-                  ],
-                ),
+              const SizedBox(height: 2),
+              FittedBox(
+                alignment: Alignment.centerLeft,
+                fit: BoxFit.scaleDown,
+                child: Text(texto.detalhe, maxLines: 1, softWrap: false,
+                    style: tema.textTheme.bodySmall?.copyWith(color: cores.onSurfaceVariant)),
               ),
             ],
           ),

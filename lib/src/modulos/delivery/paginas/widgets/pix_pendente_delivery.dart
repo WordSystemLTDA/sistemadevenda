@@ -51,7 +51,7 @@ class _PixPendenteDeliveryState extends State<PixPendenteDelivery> {
       label: Text(
           aprovado
               ? 'Pix aprovado · Conferir baixa'
-              : 'Pix pendente · $valor\nAbrir ou compartilhar',
+              : 'Pix Pendente · $valor\nAbrir ou compartilhar',
           textAlign: TextAlign.center),
       onPressed: () async {
         await showDialog<void>(

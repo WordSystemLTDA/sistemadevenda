@@ -9,6 +9,8 @@ import 'package:app/src/modulos/delivery/modelos/modelo_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/pagina_detalhes_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/pagina_novo_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/busca_delivery.dart';
+import 'widgets/consulta_comprovantes_delivery.dart';
+import '../servicos/pesquisa_pedidos_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/filtros_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/indicador_pagamento_online_delivery.dart';
 import 'package:app/src/modulos/delivery/paginas/widgets/indicador_pedido_recorrente.dart';
@@ -44,7 +46,13 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
     with WidgetsBindingObserver {
   late final _provedor = widget.provedor ?? Modular.get<ProvedorDelivery>();
   final _busca = TextEditingController();
-  Timer? _debounce;
+  late final _pesquisa = PesquisaPedidosDelivery(
+    consultar: (termo) => _provedor.servico.consultarComprovante(termo),
+    filtrar: (termo) {
+      _provedor.pesquisa = termo;
+      _provedor.listar();
+    },
+  );
   late final MonitorAtualizacaoTela _monitorAtualizacao;
   StreamSubscription<PedidoDelivery>? _atualizacoes;
   StreamSubscription<({String idLocal, PedidoDelivery pedido})>? _confirmacoes;
@@ -67,6 +75,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
         _provedor.receberDeliveryConfirmado(evento.idLocal, evento.pedido);
       }
     });
+    _provedor.pesquisa = '';
     _provedor.listar();
     _monitorAtualizacao = MonitorAtualizacaoTela(
       atualizar: () => _provedor.listar(mostrarCarregamento: false),
@@ -96,7 +105,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _monitorAtualizacao.dispose();
-    _debounce?.cancel();
+    _pesquisa.dispose();
     _atualizacoes?.cancel();
     _confirmacoes?.cancel();
     _busca.dispose();
@@ -854,7 +863,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
             IconButton(
                 tooltip: 'Atualizar pedidos',
                 onPressed: _ocupado == null && !_processandoLote
-                    ? _provedor.listar
+                    ? () => _pesquisa.pesquisar(_busca.text, agora: true)
                     : null,
                 icon: const Icon(Icons.refresh)),
           ]),
@@ -874,35 +883,32 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
                     Expanded(
                         child: TextField(
                       controller: _busca,
+                      autocorrect: false,
+                      enableSuggestions: false,
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
                           hintText: 'Pedido, cliente ou telefone',
-                          prefixIcon: const Icon(Icons.search),
+                          prefixIcon: const Tooltip(
+                            message: 'Pedido, cliente, telefone, ID da transação ou Pix Copia e Cola',
+                            child: Icon(Icons.search),
+                          ),
                           suffixIcon: _busca.text.isEmpty
                               ? null
                               : IconButton(
                                   tooltip: 'Limpar busca',
                                   icon: const Icon(Icons.close),
                                   onPressed: () {
-                                    _debounce?.cancel();
-                                    _busca.clear();
-                                    _provedor.pesquisa = '';
-                                    _provedor.listar();
+                                    setState(_busca.clear);
+                                    _pesquisa.pesquisar('');
                                   }),
                           isDense: true,
                           border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8))),
                       onChanged: (v) {
                         setState(() {});
-                        _debounce?.cancel();
-                        _provedor.pesquisa = v.trim();
-                        _debounce = Timer(const Duration(milliseconds: 350),
-                            _provedor.listar);
+                        _pesquisa.pesquisar(v);
                       },
-                      onSubmitted: (_) {
-                        _debounce?.cancel();
-                        _provedor.listar();
-                      },
+                      onSubmitted: (v) => _pesquisa.pesquisar(v, agora: true),
                     )),
                     const SizedBox(width: 8),
                     IconButton.filledTonal(
@@ -948,6 +954,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
                         '${_provedor.etapas.fold<int>(0, (s, e) => s + e.pedidos.length)} pedidos',
                         style: const TextStyle(fontSize: 12)),
                   ])),
+              ConsultaComprovantesDelivery(pesquisa: _pesquisa),
               SizedBox(
                   height: 2,
                   child: _provedor.carregando

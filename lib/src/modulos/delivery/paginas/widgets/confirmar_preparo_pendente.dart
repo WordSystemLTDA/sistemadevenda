@@ -10,6 +10,7 @@ Future<bool> confirmarPreparoPendente(
 }) async {
   final cores = Theme.of(context).colorScheme;
   final texto = Theme.of(context).textTheme;
+  final compacto = MediaQuery.sizeOf(context).width < 380;
   final metodo = switch (tipo) {
     '5' => 'Pix · Mercado Pago',
     '6' => 'Crédito · Mercado Pago',
@@ -22,45 +23,65 @@ Future<bool> confirmarPreparoPendente(
         barrierDismissible: false,
         builder: (context) => AlertDialog(
           scrollable: true,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          constraints: const BoxConstraints(maxWidth: 440),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          icon: CircleAvatar(
-            backgroundColor: cores.errorContainer,
-            foregroundColor: cores.onErrorContainer,
-            child: const Icon(Icons.pending_actions_outlined),
+          backgroundColor: cores.surface,
+          surfaceTintColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          constraints: const BoxConstraints(maxWidth: 420),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          titlePadding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+          contentPadding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+          actionsPadding: const EdgeInsets.fromLTRB(12, 12, 16, 14),
+          title: Row(
+            children: [
+              Icon(Icons.pending_actions_outlined, size: 22, color: cores.error),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('Avançar com pagamento pendente?',
+                    style: texto.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+              ),
+            ],
           ),
-          title: Text('Avançar com pagamento pendente?', style: texto.titleLarge),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: cores.surfaceContainer, borderRadius: BorderRadius.circular(8)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Wrap(spacing: 16, runSpacing: 4, children: [
-                    Text('Pedido #$numero', style: texto.titleMedium),
-                    Text(valor, style: texto.titleMedium?.copyWith(color: cores.primary)),
-                  ]),
-                  if (cliente.trim().isNotEmpty) Text(cliente),
-                  const SizedBox(height: 4),
-                  Text(metodo, style: texto.bodySmall),
-                ]),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 2,
+                children: [
+                  Text('Pedido #$numero', style: texto.titleMedium),
+                  Text(valor,
+                      style: texto.titleLarge
+                          ?.copyWith(color: cores.primary, fontWeight: FontWeight.w600)),
+                ],
               ),
-              const SizedBox(height: 16),
-              const Text('O banco ainda não confirmou o recebimento. Confira se o comprovante é deste pedido.'),
-              const SizedBox(height: 8),
-              Text('Ao avançar, o sistema registra sua autorização e envia as impressões da etapa. O pagamento continua pendente.',
+              if (cliente.trim().isNotEmpty) Text(cliente.trim(), style: texto.bodyMedium),
+              const SizedBox(height: 2),
+              Text(metodo, style: texto.bodySmall?.copyWith(color: cores.onSurfaceVariant)),
+              const SizedBox(height: 14),
+              Text(
+                  'O banco ainda não confirmou o pagamento. Confira o pedido e o valor no comprovante.',
                   style: texto.bodyMedium),
+              const SizedBox(height: 6),
+              Text(
+                  'Avançar registra sua autorização e envia as impressões da etapa. O pagamento continua pendente.',
+                  style: texto.bodySmall?.copyWith(color: cores.onSurfaceVariant)),
             ],
           ),
-          actionsOverflowButtonSpacing: 8,
+          actionsOverflowButtonSpacing: 4,
           actions: [
-            TextButton(autofocus: true, onPressed: () => Navigator.pop(context, false), child: const Text('Voltar')),
+            TextButton(
+                autofocus: true,
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Voltar')),
             FilledButton.icon(
+              style: compacto
+                  ? FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12))
+                  : null,
               onPressed: () => Navigator.pop(context, true),
-              icon: const Icon(Icons.arrow_forward, size: 18),
+              icon: compacto ? null : const Icon(Icons.arrow_forward, size: 18),
               label: const Text('Conferi e quero avançar'),
             ),
           ],

@@ -46,6 +46,27 @@ class ServicoDelivery {
   final UsuarioProvedor usuario;
   ServicoDelivery(this.dio, this.usuario);
 
+  Future<({List<Map<String, dynamic>> itens, bool incompleto})> consultarComprovante(String busca) async {
+    final conta = usuario.usuario;
+    final token = usuario.tokenC6;
+    if (conta == null || token.isEmpty) {
+      throw const FormatException('Entre novamente para consultar pagamentos.');
+    }
+    final resposta = await _requisicao('delivery/consultar_comprovante.php',
+        {'busca': busca, 'token_c6': token}, true, receiveTimeout: const Duration(seconds: 24));
+    if (conta != usuario.usuario || token != usuario.tokenC6) {
+      throw const FormatException('Sessão alterada. Pesquise novamente.');
+    }
+    if (resposta is! Map || resposta['sucesso'] != true || resposta['itens'] is! List) {
+      throw FormatException(resposta is Map && resposta['mensagem'] is String
+          ? resposta['mensagem'] : 'Não foi possível consultar os pagamentos.');
+    }
+    return (
+      itens: (resposta['itens'] as List).whereType<Map>().map(Map<String, dynamic>.from).toList(),
+      incompleto: resposta['incompleto'] == true,
+    );
+  }
+
   Future<PagamentoRecorrente?> pagamentoRecorrente(String id) =>
       FilaDeliveryOffline.local(id)
           ? Future.value(null)

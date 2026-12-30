@@ -185,8 +185,12 @@ void main() {
         await tester.pumpAndSettle();
         final botao = find.byKey(const ValueKey('avancar-delivery-25'));
         expect(provedor.etapas.first.pedidos.single.id, '25');
-        expect(find.text('${metodos[tipo]} pendente'), findsOneWidget);
-        expect(find.text('Confira o pagamento antes de avançar'), findsOneWidget);
+        expect(find.text('${metodos[tipo]} Pendente'), findsOneWidget);
+        final aviso = find.text('Confira o pagamento antes de avançar');
+        expect(aviso, findsOneWidget);
+        expect(tester.widget<Text>(aviso).maxLines, 1);
+        expect(tester.widget<Text>(aviso).softWrap, isFalse);
+        expect(find.ancestor(of: aviso, matching: find.byType(FittedBox)), findsWidgets);
         expect(tester.widget<FilledButton>(botao).onPressed, isNotNull);
         await tester.ensureVisible(botao);
         await tester.tap(botao);

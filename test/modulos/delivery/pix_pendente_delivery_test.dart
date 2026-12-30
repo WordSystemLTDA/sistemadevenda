@@ -77,7 +77,7 @@ void main() {
         },
       ))));
       for (var i = 0; i < 2; i++) {
-        await t.tap(find.textContaining('Pix pendente'));
+        await t.tap(find.textContaining('Pix Pendente'));
         await t.pumpAndSettle();
         expect(find.byType(QrImageView), findsOneWidget);
         expect(find.text('Enviar pelo WhatsApp'), findsOneWidget);
