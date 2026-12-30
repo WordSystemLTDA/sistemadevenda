@@ -678,11 +678,18 @@ class ServicoDelivery {
       PedidoDelivery pedido, EtapaDelivery destino,
       {String entregador = '',
       String valorEntrega = '0',
-      List<String> impressoes = const []}) async {
-    if (pedido.aguardandoPagamentoOnline) {
+      List<String> impressoes = const [], bool preparoManual = false}) async {
+    if (pedido.aguardandoPagamentoOnline && !(preparoManual && pedido.podeSolicitarPreparo && destino.impressao != '3')) {
       throw StateError(avisoPagamentoOnlineDelivery);
     }
     return salvar('delivery/mudar_status_delivery.php', {
+      if (preparoManual) ...{
+        'token_c6': usuario.tokenC6,
+        'confirmacaoPreparo': {
+          'confirmado': true, 'centavos': (pedido.total * 100).round(),
+          'situacao': pedido.pagamentoOnlineStatus, 'tipo': pedido.pagamentoOnlineTipo, 'revisao': pedido.revisaoPagamento,
+        },
+      },
       'id': pedido.id,
       'status': destino.id,
       'statusOrigem': pedido.etapa,

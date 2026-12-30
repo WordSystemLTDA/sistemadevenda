@@ -6,10 +6,12 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
     super.key,
     required this.tipo,
     required this.status,
+    this.manual = false,
   });
 
   final String tipo;
   final String status;
+  final bool manual;
 
   ({String titulo, String detalhe}) get _texto {
     final metodo = switch (tipo.trim()) {
@@ -18,7 +20,8 @@ class IndicadorPagamentoOnlineDelivery extends StatelessWidget {
       '8' => 'Crédito C6',
       _ => 'Cartão'
     };
-    const detalhe = 'Preparo liberado após o pagamento';
+    if (manual) return (titulo: '$metodo ${status == 'rejected' ? 'não aprovado' : 'pendente'}', detalhe: 'Preparo autorizado manualmente');
+    const detalhe = 'Confira o pagamento antes de avançar';
     return switch (status.trim().toLowerCase()) {
       'in_process' || 'processing' || 'authorized' => (
           titulo: '$metodo em análise',

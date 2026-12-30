@@ -190,7 +190,11 @@ class PedidoDelivery {
       pagamentoOnlineObrigatorio &&
       const {'5', '6', '7', '8'}.contains(pagamentoOnlineTipo.trim());
 
-  // O painel acompanha a cobrança. Só a confirmação da API libera o preparo.
+  bool get podeSolicitarPreparo => pagamentoIntegrado && pixCaixa == null && !encerradoOperacional &&
+      const {'pending', 'processing', 'in_process', 'unknown', 'authorized', 'action_required'}.contains(pagamentoOnlineStatus.trim().toLowerCase());
+  bool get preparoManual => valorDeliverySim(dados['preparo_manual']);
+  int get revisaoPagamento => int.tryParse(texto('pagamento_online_revisao')) ?? 0;
+
   bool get visivelNoPainelDelivery =>
       !encerradoOperacional &&
       (!pagamentoIntegrado ||

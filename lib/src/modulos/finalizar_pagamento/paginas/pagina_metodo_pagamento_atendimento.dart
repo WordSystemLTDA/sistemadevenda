@@ -175,6 +175,7 @@ class _PaginaMetodoPagamentoAtendimentoState
             titulo: widget.fluxo.titulo,
             origem: widget.fluxo.tipo.nomeSimplificado,
             pedido: widget.fluxo.idAtendimento,
+            cliente: widget.fluxo.idCliente,
             rascunho: widget.fluxo.produtosSelecionados.firstOrNull ?? widget.fluxo,
             ajustesDelivery: widget.fluxo.tipo != TipoCardapio.delivery ? null : {
               'taxa': _taxaCliente, 'desconto':widget.fluxo.valorDescontoCentavos,

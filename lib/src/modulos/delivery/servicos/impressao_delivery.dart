@@ -27,11 +27,12 @@ class ImpressaoDelivery {
   /// Monta todos os destinos antes de alterar a etapa do pedido.
   static Future<List<String>> prepararMensagens(
       ServicoDelivery servico, PedidoDelivery pedido,
-      {bool preparo = false,
+      {bool preparoManual = false,
+      bool preparo = false,
       bool ambos = false,
       String? chaveRecorrente,
       ConfigDelivery? config}) async {
-    if (pedido.aguardandoPagamentoOnline) {
+    if (pedido.aguardandoPagamentoOnline && !(preparoManual && pedido.podeSolicitarPreparo)) {
       throw StateError(avisoPagamentoOnlineDelivery);
     }
     if ((await servico.pedidosComCancelamentoLocal()).contains(pedido.id)) {
@@ -78,7 +79,7 @@ class ImpressaoDelivery {
         ),
       if (!preparo || ambos)
         ...comprovantes(servico, pedidoConfirmado.comEndereco(dados), produtos,
-            config: configuracao, dadosCardapio: dados),
+            config: configuracao, dadosCardapio: dados, preparoManual: preparoManual),
     ];
     return chaveRecorrente == null
         ? mensagens
@@ -568,9 +569,10 @@ class ImpressaoDelivery {
   static List<String> comprovantes(ServicoDelivery servico,
       PedidoDelivery pedido, List<Modelowordprodutos> produtos,
       {TipoCardapio tipo = TipoCardapio.delivery,
+      bool preparoManual = false,
       ConfigDelivery? config,
       Modeloworddadoscardapio? dadosCardapio}) {
-    if (pedido.aguardandoPagamentoOnline) {
+    if (pedido.aguardandoPagamentoOnline && !(preparoManual && pedido.podeSolicitarPreparo)) {
       throw StateError(avisoPagamentoOnlineDelivery);
     }
     final numeroPedido = numeroPedidoParaImpressao(pedido.numeroOperacional);

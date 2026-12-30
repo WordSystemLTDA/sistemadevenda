@@ -186,10 +186,15 @@ void main() {
         final botao = find.byKey(const ValueKey('avancar-delivery-25'));
         expect(provedor.etapas.first.pedidos.single.id, '25');
         expect(find.text('${metodos[tipo]} pendente'), findsOneWidget);
-        expect(find.text('Preparo liberado após o pagamento'), findsOneWidget);
-        expect(tester.widget<FilledButton>(botao).onPressed, isNull);
+        expect(find.text('Confira o pagamento antes de avançar'), findsOneWidget);
+        expect(tester.widget<FilledButton>(botao).onPressed, isNotNull);
         await tester.ensureVisible(botao);
         await tester.tap(botao);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('Avançar com pagamento pendente?'), findsOneWidget);
+        expect(servico.gravacoes, isEmpty);
+        await tester.tap(find.text('Voltar'));
         await tester.pumpAndSettle();
         expect(recebimentos, 0);
         final selecao = find.byKey(const ValueKey('modo-selecao-delivery'));
@@ -209,7 +214,7 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
         await tester.pumpAndSettle();
         expect(servico.consultas, greaterThan(consultasInicial));
-        expect(find.text('Preparo liberado após o pagamento'), findsNothing);
+        expect(find.text('Confira o pagamento antes de avançar'), findsNothing);
         expect(botao, findsOneWidget);
         expect(tester.widget<FilledButton>(botao).onPressed, isNotNull);
         await tester.ensureVisible(botao);

@@ -28,6 +28,7 @@ import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_finalizar_con
 import 'package:app/src/modulos/finalizar_pagamento/paginas/pagina_selecionar_pagamento.dart';
 import 'package:brasil_fields/brasil_fields.dart';
 import 'package:flutter/material.dart';
+import 'widgets/confirmar_preparo_pendente.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:intl/intl.dart';
 
@@ -470,7 +471,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
       return false;
     }
     if (_ocupado != null) return false;
-    if (pedido.aguardandoPagamentoOnline) {
+    if (pedido.aguardandoPagamentoOnline && (!exibirFalha || !gerenciarOcupado || !pedido.podeSolicitarPreparo || destino == null || destino.impressao == '3')) {
       if (exibirFalha) {
         _mensagem(avisoPagamentoOnlineDelivery);
       }
@@ -485,10 +486,17 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
     try {
       var atual = await _provedor.servico.pedido(pedido.id);
       if (!mounted) return false;
-      if (atual.aguardandoPagamentoOnline) {
-        throw StateError(avisoPagamentoOnlineDelivery);
+      final manual = atual.aguardandoPagamentoOnline;
+      if (manual) {
+        if (!gerenciarOcupado || !exibirFalha || !atual.podeSolicitarPreparo || origem.impressao == '3' ||
+            destino == null || destino.impressao == '3' || atual.etapa != origem.id) {
+          throw StateError(avisoPagamentoOnlineDelivery);
+        }
+        final confirmou = await confirmarPreparoPendente(context, numero: atual.numero,
+            cliente: atual.nome, tipo: atual.pagamentoOnlineTipo, total: atual.total);
+        if (!mounted || !confirmou) return false;
       }
-      if (!atual.podeAvancar(origem) || atual.etapa != origem.id) {
+      if ((!manual && !atual.podeAvancar(origem)) || atual.etapa != origem.id) {
         throw StateError(
             'O pedido foi atualizado em outro aparelho. Confira a etapa atual.');
       }
@@ -529,7 +537,9 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
       // consulta aqui só é necessária quando houve espera em outro diálogo.
       final conferido =
           precisaRevalidar ? await _provedor.servico.pedido(pedido.id) : atual;
-      if (!conferido.podeAvancar(origem) ||
+      if ((manual ? (!conferido.podeSolicitarPreparo || conferido.pagamentoOnlineTipo != atual.pagamentoOnlineTipo ||
+              conferido.revisaoPagamento != atual.revisaoPagamento || conferido.pagamentoOnlineStatus != atual.pagamentoOnlineStatus)
+              : !conferido.podeAvancar(origem)) ||
           conferido.etapa != origem.id ||
           (conferido.total - atual.total).abs() > .009 ||
           config.exigePagamento(conferido, alvo)) {
@@ -543,7 +553,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
               config.imprimirPreparoNoComprovanteConsumacao);
       final mensagens = imprimirPreparo || imprimirComprovante
           ? await ImpressaoDelivery.prepararMensagens(
-              _provedor.servico, conferido.comEtapa(alvo.id),
+              _provedor.servico, conferido.comEtapa(alvo.id), preparoManual: manual,
               preparo: imprimirPreparo,
               ambos: imprimirPreparo && imprimirComprovante,
               config: config)
@@ -555,7 +565,7 @@ class _PaginaDeliveryState extends State<PaginaDelivery>
         await _provedor.servico.concluir(conferido, enviarChavePix: false);
       }
       if (destino != null) {
-        final res = await _provedor.servico.avancar(conferido, alvo,
+        final res = await _provedor.servico.avancar(conferido, alvo, preparoManual: manual,
             entregador: entregador, valorEntrega: taxa, impressoes: mensagens);
         if (valorDeliverySim(res['ativarselecaoentregador']) &&
             entregador.isEmpty) {
@@ -1234,7 +1244,7 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                 ? ''
                                 : '${DateTime.now().difference(p.abertura!).inMinutes.clamp(0, 99999)} min';
                             final label = p.aguardandoPagamentoOnline
-                                ? 'Preparar'
+                                ? (p.preparoManual ? 'Avançar' : 'Preparar')
                                 : p.recebidoNaRede && !p.preparandoNaRede
                                     ? 'Preparar'
                                     : p.salvoNoAparelho
@@ -1256,7 +1266,8 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                                     : etapa.botao;
                             final podeAvancar = p.salvoNoAparelho
                                 ? !p.preparandoNaRede
-                                : p.podeAvancar(etapa) && destino != null;
+                                : destino != null && (p.podeAvancar(etapa) ||
+                                    (p.podeSolicitarPreparo && etapa.impressao != '3' && destino.impressao != '3'));
                             final podeVerDetalhes = etapa.impressao == '3' &&
                                 !p.salvoNoAparelho &&
                                 !p.encerradoOperacional;
@@ -1547,6 +1558,7 @@ class _CarrosselDeliveryState extends State<_CarrosselDelivery>
                                                   child: IndicadorPagamentoOnlineDelivery(
                                                     tipo: p.pagamentoOnlineTipo,
                                                     status: p.pagamentoOnlineStatus,
+                                                    manual: p.preparoManual,
                                                   ),
                                                 ),
                                               if (p.pago > 0 &&
