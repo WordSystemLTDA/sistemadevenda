@@ -700,12 +700,13 @@ class ServicoDelivery {
       {String entregador = '',
       String valorEntrega = '0',
       List<String> impressoes = const [], bool preparoManual = false}) async {
-    if (pedido.aguardandoPagamentoOnline && !(preparoManual && pedido.podeSolicitarPreparo && destino.impressao != '3')) {
+    if (pedido.aguardandoPagamentoOnline && !pedido.podeContinuarPreparo &&
+        !(preparoManual && pedido.podeSolicitarPreparo && destino.impressao != '3')) {
       throw StateError(avisoPagamentoOnlineDelivery);
     }
     return salvar('delivery/mudar_status_delivery.php', {
+      if (pedido.aguardandoPagamentoOnline) 'token_c6': usuario.tokenC6,
       if (preparoManual) ...{
-        'token_c6': usuario.tokenC6,
         'confirmacaoPreparo': {
           'confirmado': true, 'centavos': (pedido.total * 100).round(),
           'situacao': pedido.pagamentoOnlineStatus, 'tipo': pedido.pagamentoOnlineTipo, 'revisao': pedido.revisaoPagamento,
@@ -725,7 +726,7 @@ class ServicoDelivery {
 
   Future<void> concluir(PedidoDelivery pedido,
       {bool enviarChavePix = true}) async {
-    if (pedido.aguardandoPagamentoOnline) {
+    if (pedido.aguardandoPagamentoOnline && !pedido.podeContinuarPreparo) {
       throw StateError(avisoPagamentoOnlineDelivery);
     }
     if (FilaDeliveryOffline.local(pedido.id)) {
@@ -733,6 +734,7 @@ class ServicoDelivery {
       return;
     }
     await salvar('delivery/finalizar_pedido_delivery.php', {
+      if (pedido.podeContinuarPreparo) 'token_c6': usuario.tokenC6,
       'id_delivery': pedido.id,
       'cliente': pedido.cliente,
       'enviarChavePix': enviarChavePix

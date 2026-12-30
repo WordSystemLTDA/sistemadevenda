@@ -193,6 +193,7 @@ class PedidoDelivery {
   bool get podeSolicitarPreparo => pagamentoIntegrado && pixCaixa == null && !encerradoOperacional &&
       const {'pending', 'processing', 'in_process', 'unknown', 'authorized', 'action_required'}.contains(pagamentoOnlineStatus.trim().toLowerCase());
   bool get preparoManual => valorDeliverySim(dados['preparo_manual']);
+  bool get podeContinuarPreparo => preparoManual && podeSolicitarPreparo;
   int get revisaoPagamento => int.tryParse(texto('pagamento_online_revisao')) ?? 0;
 
   bool get visivelNoPainelDelivery =>
@@ -216,7 +217,7 @@ class PedidoDelivery {
   // A venda pode estar paga antes de o pedido entrar em preparo.
   bool podeAvancar(EtapaDelivery origem) =>
       !encerradoOperacional &&
-      !aguardandoPagamentoOnline &&
+      (!aguardandoPagamentoOnline || podeContinuarPreparo) &&
       origem.impressao != '3';
   double get taxaEntrega =>
       tipoEntrega == '1' ? valorDelivery(dados['valordaentrega']) : 0;

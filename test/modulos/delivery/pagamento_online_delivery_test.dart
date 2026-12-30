@@ -144,6 +144,55 @@ void main() {
       });
     }
 
+    testWidgets('Tipo $tipo pede autorização uma vez e conclui sem cobrar novamente', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1500, 850);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final servico = ServicoDeliveryTeste()..atual = pedidoOnline(tipo: tipo);
+      servico.respostaLista = () async => [
+        for (final etapa in etapasTeste())
+          EtapaDelivery.fromMap({
+            'id': etapa.id,
+            'nomeOpcao': etapa.nome,
+            'nomeBotao': etapa.botao,
+            'tipodeimpressao': etapa.impressao == '3' ? '3' : '0',
+            'vendas': servico.atual.etapa == etapa.id ? [servico.atual.dados] : [],
+          }),
+      ];
+      final provedor = ProvedorDelivery(servico);
+      addTearDown(provedor.dispose);
+      await tester.pumpWidget(MaterialApp(home: PaginaDelivery(provedor: provedor)));
+      await tester.pumpAndSettle();
+      final botao = find.byKey(const ValueKey('avancar-delivery-25'));
+      final alerta = find.text('Avançar com pagamento pendente?');
+      await tester.tap(botao);
+      await tester.pumpAndSettle();
+      expect(alerta, findsOneWidget);
+      await tester.tap(find.text('Conferi e quero avançar'));
+      await tester.pumpAndSettle();
+      expect(servico.gravacoes.single.$2['confirmacaoPreparo'], isNotNull);
+      expect(servico.atual.etapa, '2');
+      for (final destino in ['3', '4']) {
+        expect(find.text('${metodos[tipo]} Pendente'), findsNothing);
+        expect(find.text('Preparo autorizado manualmente'), findsNothing);
+        expect(servico.atual.pagamentoConcluido, isFalse);
+        await tester.ensureVisible(botao);
+        await tester.tap(botao);
+        await tester.pumpAndSettle();
+        expect(alerta, findsNothing);
+        expect(servico.atual.etapa, destino);
+      }
+      expect(servico.gravacoes.skip(1).every((g) => !g.$2.containsKey('confirmacaoPreparo')), isTrue);
+      expect(servico.gravacoes.map((g) => g.$1), [
+        'delivery/mudar_status_delivery.php',
+        'delivery/mudar_status_delivery.php',
+        'delivery/finalizar_pedido_delivery.php',
+        'delivery/mudar_status_delivery.php',
+      ]);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     for (final largura in [320.0, 1180.0]) {
       testWidgets(
           'Tipo $tipo em $largura exibe pendência e habilita preparo após confirmação',

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// A decisão do operador libera apenas a próxima etapa, sem dar baixa.
+/// A decisão do operador libera o preparo e a entrega, sem dar baixa.
 Future<bool> confirmarPreparoPendente(
   BuildContext context, {
   required String numero,
@@ -66,7 +66,7 @@ Future<bool> confirmarPreparoPendente(
                   style: texto.bodyMedium),
               const SizedBox(height: 6),
               Text(
-                  'Avançar registra sua autorização e envia as impressões da etapa. O pagamento continua pendente.',
+                  'Sua autorização permite seguir até a entrega. O pagamento continua pendente até a confirmação do banco.',
                   style: texto.bodySmall?.copyWith(color: cores.onSurfaceVariant)),
             ],
           ),

@@ -156,8 +156,11 @@ class ServicoDeliveryTeste extends ServicoDelivery {
       String rota, Map<String, dynamic> campos) async {
     gravacoes.add((rota, campos));
     if (rota == 'delivery/mudar_status_delivery.php') {
-      atual = PedidoDelivery.fromMap(
-          {...atual.dados, 'idopcoescarrossel': campos['status']});
+      atual = PedidoDelivery.fromMap({
+        ...atual.dados,
+        'idopcoescarrossel': campos['status'],
+        if (campos['confirmacaoPreparo'] != null) 'preparo_manual': true,
+      });
     }
     return {
       'sucesso': true,

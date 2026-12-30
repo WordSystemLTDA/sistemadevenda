@@ -308,7 +308,7 @@ class _PaginaDetalhesDeliveryState extends State<PaginaDetalhesDelivery> {
                           tooltip: 'Tentar novamente',
                           onPressed: _listar,
                           icon: const Icon(Icons.refresh))),
-                if (pedido != null && pedido.aguardandoPagamentoOnline)
+                if (pedido != null && pedido.aguardandoPagamentoOnline && !pedido.podeContinuarPreparo)
                   IndicadorPagamentoOnlineDelivery(
                     tipo: pedido.pagamentoOnlineTipo,
                     status: pedido.pagamentoOnlineStatus,
