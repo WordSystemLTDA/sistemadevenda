@@ -190,8 +190,10 @@ class PedidoDelivery {
       pagamentoOnlineObrigatorio &&
       const {'5', '6', '7', '8'}.contains(pagamentoOnlineTipo.trim());
 
+  bool get _pixEncerradoEmPreparo => preparoManual && const {'5', '7'}.contains(pagamentoOnlineTipo.trim()) &&
+      const {'expired', 'canceled', 'cancelled', 'rejected'}.contains(pagamentoOnlineStatus.trim().toLowerCase());
   bool get podeSolicitarPreparo => pagamentoIntegrado && pixCaixa == null && !encerradoOperacional &&
-      const {'pending', 'processing', 'in_process', 'unknown', 'authorized', 'action_required'}.contains(pagamentoOnlineStatus.trim().toLowerCase());
+      (_pixEncerradoEmPreparo || const {'pending', 'processing', 'in_process', 'unknown', 'authorized', 'action_required'}.contains(pagamentoOnlineStatus.trim().toLowerCase()));
   bool get preparoManual => valorDeliverySim(dados['preparo_manual']);
   bool get podeContinuarPreparo => preparoManual && podeSolicitarPreparo;
   int get revisaoPagamento => int.tryParse(texto('pagamento_online_revisao')) ?? 0;
@@ -200,6 +202,7 @@ class PedidoDelivery {
       !encerradoOperacional &&
       (!pagamentoIntegrado ||
           !aguardandoPagamentoOnline ||
+          _pixEncerradoEmPreparo ||
           const {
             'pending',
             'unknown',

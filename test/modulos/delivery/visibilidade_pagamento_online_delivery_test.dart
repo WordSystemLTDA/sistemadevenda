@@ -38,6 +38,18 @@ EtapaDelivery _etapa(List<PedidoDelivery> pedidos) =>
     EtapaDelivery.comPedidos(etapasTeste().first, pedidos);
 
 void main() {
+  for (final tipo in ['5', '7']) {
+    test('Pix $tipo encerrado após a autorização preserva o pedido e a entrega', () {
+      for (final status in ['canceled', 'expired', 'rejected']) {
+        final pedido = pedidoOnline(tipo: tipo, status: status, campos: {'preparo_manual': true});
+        expect(pedido.visivelNoPainelDelivery, isTrue);
+        expect(pedido.podeContinuarPreparo, isTrue);
+        expect(pedido.aguardandoPagamentoOnline, isTrue);
+        expect(pedidoOnline(tipo: tipo, status: status).podeContinuarPreparo, isFalse);
+      }
+    });
+  }
+
   for (final tipo in ['5', '6', '7', '8']) {
     test('tipo $tipo exibe cobranças em andamento sem liberar o preparo', () {
       for (final status in [
